@@ -1,0 +1,449 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.data.settings.AppSettings
+import com.example.ui.SettingsDraftState
+import com.example.ui.components.DarkOutlinedPillButton
+import com.example.ui.components.GothicAtmosphereBackdrop
+import com.example.ui.components.MagentaPillButton
+import com.example.ui.components.WingOrnamentMode
+import com.example.ui.theme.MagentaAccentText
+import com.example.ui.theme.MagentaBannerBg
+import com.example.ui.theme.MagentaBg
+import com.example.ui.theme.MagentaBorder
+import com.example.ui.theme.MagentaCard
+import com.example.ui.theme.MagentaInputBg
+import com.example.ui.theme.MagentaOutlineButtonBorder
+import com.example.ui.theme.MagentaPrimary
+import com.example.ui.theme.MagentaPrimaryBright
+import com.example.ui.theme.MagentaText
+import com.example.ui.theme.MagentaTextMuted
+import com.example.ui.theme.StatusError
+import com.example.ui.theme.StatusGreen
+
+private val SettingsFieldShape = RoundedCornerShape(14.dp)
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+    settings: AppSettings,
+    draft: SettingsDraftState,
+    onBackClick: () -> Unit,
+    onServerUrlChange: (String) -> Unit,
+    onApiKeyChange: (String) -> Unit,
+    onModelNameChange: (String) -> Unit,
+    onFetchModels: () -> Unit,
+    onSelectModel: (String) -> Unit,
+    onDismissModelsSheet: () -> Unit,
+    onPickHermesFolder: () -> Unit,
+    onSaveAndTest: () -> Unit,
+    onOpenDashboard: () -> Unit,
+    onOpenOpenCodeWeb: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var apiKeyVisible by remember { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MagentaBg),
+    ) {
+        GothicAtmosphereBackdrop(
+            wingMode = WingOrnamentMode.TOP_RIGHT_ONLY,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 600.dp)
+                .align(Alignment.Center)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+        ) {
+            // Header matching mockup
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                IconButton(
+                    onClick = onBackClick,
+                    modifier = Modifier.testTag("settings_back_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Kembali ke Home",
+                        tint = MagentaText,
+                    )
+                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Pengaturan",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MagentaText,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Alamat 9Router
+            SettingsLabel("Alamat 9Router")
+            Spacer(modifier = Modifier.height(6.dp))
+            SettingsTextField(
+                value = draft.serverUrl,
+                onValueChange = onServerUrlChange,
+                placeholder = AppSettings.DEFAULT_SERVER_URL,
+                keyboardType = KeyboardType.Uri,
+                testTag = "settings_url_input",
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // API key
+            SettingsLabel("API key")
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = draft.apiKey,
+                onValueChange = onApiKeyChange,
+                placeholder = { Text("Masukkan API key 9Router", color = MagentaTextMuted) },
+                singleLine = true,
+                visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                trailingIcon = {
+                    IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
+                        Icon(
+                            imageVector = if (apiKeyVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                            contentDescription = if (apiKeyVisible) "Sembunyikan API key" else "Tampilkan API key",
+                            tint = MagentaTextMuted,
+                        )
+                    }
+                },
+                shape = SettingsFieldShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MagentaCard.copy(alpha = 0.92f),
+                    unfocusedContainerColor = MagentaCard.copy(alpha = 0.92f),
+                    focusedBorderColor = MagentaPrimary,
+                    unfocusedBorderColor = MagentaBorder,
+                    focusedTextColor = MagentaText,
+                    unfocusedTextColor = MagentaText,
+                    cursorColor = MagentaPrimaryBright,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_apikey_input"),
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Nama model + ambil daftar model
+            SettingsLabel("Nama model")
+            Spacer(modifier = Modifier.height(6.dp))
+            OutlinedTextField(
+                value = draft.modelName,
+                onValueChange = onModelNameChange,
+                placeholder = { Text(AppSettings.DEFAULT_MODEL_NAME, color = MagentaTextMuted) },
+                singleLine = true,
+                trailingIcon = {
+                    IconButton(
+                        onClick = onFetchModels,
+                        enabled = !draft.isFetchingModels,
+                        modifier = Modifier.testTag("settings_fetch_models_button"),
+                    ) {
+                        if (draft.isFetchingModels) {
+                            CircularProgressIndicator(
+                                color = MagentaAccentText,
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.CloudDownload,
+                                contentDescription = "Ambil daftar model",
+                                tint = MagentaAccentText,
+                            )
+                        }
+                    }
+                },
+                shape = SettingsFieldShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MagentaCard.copy(alpha = 0.92f),
+                    unfocusedContainerColor = MagentaCard.copy(alpha = 0.92f),
+                    focusedBorderColor = MagentaPrimary,
+                    unfocusedBorderColor = MagentaBorder,
+                    focusedTextColor = MagentaText,
+                    unfocusedTextColor = MagentaText,
+                    cursorColor = MagentaPrimaryBright,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("settings_model_input"),
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Folder Hermes
+            SettingsLabel("Folder Hermes")
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Surface(
+                    shape = SettingsFieldShape,
+                    color = MagentaCard.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, MagentaBorder),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier.padding(horizontal = 14.dp),
+                    ) {
+                        Text(
+                            text = settings.hermesFolderLabel.ifBlank { "Belum dipilih" },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (settings.hermesFolderLabel.isBlank()) MagentaTextMuted else MagentaText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                OutlinedButton(
+                    onClick = onPickHermesFolder,
+                    shape = SettingsFieldShape,
+                    border = BorderStroke(1.dp, MagentaOutlineButtonBorder),
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+                    modifier = Modifier
+                        .height(50.dp)
+                        .testTag("settings_pick_hermes_button"),
+                ) {
+                    Text(
+                        text = if (settings.hermesTreeUri.isNullOrBlank()) "Pilih" else "Ganti",
+                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                        color = MagentaText,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // Simpan & tes koneksi
+            MagentaPillButton(
+                text = "Simpan & tes koneksi",
+                onClick = onSaveAndTest,
+                icon = Icons.Rounded.Check,
+                isLoading = draft.isTestingConnection,
+                testTag = "settings_save_test_button",
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            if (draft.testFeedback != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                val isOk = draft.testSuccess == true
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = if (isOk) StatusGreen.copy(alpha = 0.12f) else StatusError.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, if (isOk) StatusGreen else StatusError),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = draft.testFeedback,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isOk) StatusGreen else MagentaText,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // WebView Shortcuts matching mockup
+            DarkOutlinedPillButton(
+                text = "Dashboard 9Router",
+                onClick = onOpenDashboard,
+                icon = Icons.Rounded.BarChart,
+                testTag = "settings_dashboard_button",
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            DarkOutlinedPillButton(
+                text = "OpenCode Web",
+                onClick = onOpenOpenCodeWeb,
+                icon = Icons.Rounded.Code,
+                testTag = "settings_opencode_button",
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+
+    if (draft.showModelsSheet) {
+        ModalBottomSheet(
+            onDismissRequest = onDismissModelsSheet,
+            containerColor = MagentaCard,
+            contentColor = MagentaText,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+            ) {
+                Text(
+                    text = "Pilih Model 9Router",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "${draft.fetchedModels.size} model tersedia",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.heightIn(max = 360.dp),
+                ) {
+                    items(draft.fetchedModels) { model ->
+                        val selected = model == draft.modelName
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = if (selected) MagentaBannerBg.copy(alpha = 0.55f) else MagentaInputBg,
+                            border = BorderStroke(1.dp, if (selected) MagentaPrimary else MagentaBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { onSelectModel(model) },
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            ) {
+                                Text(
+                                    text = model,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MagentaText,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = "Aktif",
+                                        tint = MagentaAccentText,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsLabel(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelLarge.copy(
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+        ),
+        color = MagentaTextMuted,
+    )
+}
+
+@Composable
+private fun SettingsTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    testTag: String? = null,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = { Text(placeholder, color = MagentaTextMuted) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+        shape = SettingsFieldShape,
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = MagentaCard.copy(alpha = 0.92f),
+            unfocusedContainerColor = MagentaCard.copy(alpha = 0.92f),
+            focusedBorderColor = MagentaPrimary,
+            unfocusedBorderColor = MagentaBorder,
+            focusedTextColor = MagentaText,
+            unfocusedTextColor = MagentaText,
+            cursorColor = MagentaPrimaryBright,
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .let { if (testTag != null) it.testTag(testTag) else it },
+    )
+}

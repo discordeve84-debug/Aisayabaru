@@ -1,0 +1,934 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.files.HermesFileCategory
+import com.example.data.local.ChatMessageEntity
+import com.example.data.local.ChatRepository
+import com.example.data.local.ChatSessionEntity
+import com.example.data.local.MessageAttachmentBadge
+import com.example.data.model.KafkaModelSheet
+import com.example.ui.PendingAttachmentUi
+import com.example.ui.components.GothicAtmosphereBackdrop
+import com.example.ui.components.WingOrnamentMode
+import com.example.ui.theme.MagentaAccentText
+import com.example.ui.theme.MagentaBannerBg
+import com.example.ui.theme.MagentaBg
+import com.example.ui.theme.MagentaBorder
+import com.example.ui.theme.MagentaCard
+import com.example.ui.theme.MagentaChipBg
+import com.example.ui.theme.MagentaInputBg
+import com.example.ui.theme.MagentaOutlineButtonBorder
+import com.example.ui.theme.MagentaPrimary
+import com.example.ui.theme.MagentaPrimaryBright
+import com.example.ui.theme.MagentaPrimaryDeep
+import com.example.ui.theme.MagentaText
+import com.example.ui.theme.MagentaTextMuted
+import com.example.ui.theme.StatusError
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ChatScreen(
+    modelName: String,
+    kafkaExpressionId: String,
+    messages: List<ChatMessageEntity>,
+    sessions: List<ChatSessionEntity>,
+    activeSessionId: Long,
+    inputText: String,
+    pendingAttachments: List<PendingAttachmentUi>,
+    isSending: Boolean,
+    isPreparingFile: Boolean,
+    onBackClick: () -> Unit,
+    onNewChat: () -> Unit,
+    onSelectSession: (Long) -> Unit,
+    onDeleteSession: (Long) -> Unit,
+    onInputChange: (String) -> Unit,
+    onOpenFilePicker: () -> Unit,
+    onRemoveAttachment: (String) -> Unit,
+    onSend: () -> Unit,
+    onCancelSend: () -> Unit,
+    onShowMessage: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val listState = rememberLazyListState()
+    val clipboard = LocalClipboardManager.current
+    var showHistorySheet by remember { mutableStateOf(false) }
+    val avatarRes = KafkaModelSheet.expressionDrawable(kafkaExpressionId)
+
+    LaunchedEffect(messages.size, isSending) {
+        val total = messages.size + if (isSending) 1 else 0
+        if (total > 0) {
+            listState.animateScrollToItem(total - 1)
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(MagentaBg)
+            .imePadding(),
+    ) {
+        GothicAtmosphereBackdrop(
+            wingMode = WingOrnamentMode.SUBTLE_BOTH,
+            modifier = Modifier.fillMaxSize(),
+        )
+
+        // Faded portrait watermark matching UI mockup middle panel
+        Box(modifier = Modifier.fillMaxSize()) {
+            Image(
+                painter = painterResource(id = R.drawable.chat_latar),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(top = 64.dp)
+                    .alpha(0.36f),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                MagentaBg.copy(alpha = 0.90f),
+                                MagentaBg.copy(alpha = 0.25f),
+                                MagentaBg.copy(alpha = 0.92f),
+                            ),
+                        ),
+                    ),
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 720.dp)
+                .align(Alignment.Center),
+        ) {
+            // Top Chat Header matching mockup
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                IconButton(
+                    onClick = onBackClick,
+                    modifier = Modifier.testTag("chat_back_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                        contentDescription = "Kembali ke Home",
+                        tint = MagentaText,
+                    )
+                }
+
+                Image(
+                    painter = painterResource(id = avatarRes),
+                    contentDescription = "Avatar Kafka",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .border(1.5.dp, MagentaPrimaryBright, CircleShape),
+                )
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Chat",
+                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp),
+                        color = MagentaText,
+                    )
+                    Text(
+                        text = "${KafkaModelSheet.CHARACTER_NAME} • $modelName",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MagentaTextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                IconButton(
+                    onClick = { showHistorySheet = true },
+                    modifier = Modifier.testTag("chat_history_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.History,
+                        contentDescription = "Riwayat chat",
+                        tint = MagentaAccentText,
+                    )
+                }
+
+                // + Chat baru pill matching mockup
+                Surface(
+                    shape = CircleShape,
+                    color = MagentaInputBg.copy(alpha = 0.9f),
+                    border = BorderStroke(1.dp, MagentaOutlineButtonBorder),
+                    modifier = Modifier
+                        .height(38.dp)
+                        .clip(CircleShape)
+                        .clickable(onClick = onNewChat)
+                        .testTag("chat_new_button"),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 10.dp),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(20.dp)
+                                .clip(CircleShape)
+                                .background(MagentaPrimaryBright),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = MagentaText,
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Chat baru",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MagentaText,
+                        )
+                    }
+                }
+            }
+
+            // Messages List
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+            ) {
+                if (messages.isEmpty() && !isSending) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(horizontal = 28.dp),
+                    ) {
+                        Image(
+                            painter = painterResource(id = avatarRes),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(76.dp)
+                                .clip(CircleShape)
+                                .border(2.dp, MagentaPrimaryBright, CircleShape),
+                        )
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = "Mulai percakapan baru",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MagentaText,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "Ketik pesan di bawah atau lampirkan file dari Folder Hermes untuk dianalisis.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MagentaTextMuted,
+                        )
+                    }
+                } else {
+                    LazyColumn(
+                        state = listState,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        items(messages, key = { it.id }) { msg ->
+                            when (msg.role) {
+                                "user" -> UserChatBubble(message = msg)
+                                "error" -> ErrorChatBubble(
+                                    message = msg,
+                                    avatarRes = avatarRes,
+                                    onCopy = {
+                                        clipboard.setText(AnnotatedString(msg.content))
+                                        onShowMessage("Pesan error disalin")
+                                    },
+                                )
+                                else -> AssistantChatBubble(
+                                    message = msg,
+                                    avatarRes = avatarRes,
+                                    onCopy = {
+                                        clipboard.setText(AnnotatedString(msg.content))
+                                        onShowMessage("Teks disalin")
+                                    },
+                                )
+                            }
+                        }
+
+                        if (isSending) {
+                            item(key = "loading_indicator") {
+                                AssistantLoadingBubble(
+                                    avatarRes = avatarRes,
+                                    onCancel = onCancelSend,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Pending Attachments Chips + Unified Mockup Input Bar
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                if (pendingAttachments.isNotEmpty() || isPreparingFile) {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                    ) {
+                        if (isPreparingFile) {
+                            item {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MagentaCard,
+                                    border = BorderStroke(1.dp, MagentaBorder),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        CircularProgressIndicator(
+                                            color = MagentaAccentText,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Memproses file…",
+                                            style = MaterialTheme.typography.labelMedium,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        items(pendingAttachments, key = { it.file.documentId }) { att ->
+                            PendingAttachmentChip(
+                                item = att,
+                                onRemove = { onRemoveAttachment(att.file.documentId) },
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    // + File pill matching mockup
+                    Surface(
+                        shape = CircleShape,
+                        color = MagentaInputBg.copy(alpha = 0.94f),
+                        border = BorderStroke(1.dp, MagentaOutlineButtonBorder),
+                        modifier = Modifier
+                            .height(50.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onOpenFilePicker)
+                            .testTag("chat_add_file_button"),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(horizontal = 12.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = null,
+                                tint = MagentaText,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "File",
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                                color = MagentaText,
+                            )
+                        }
+                    }
+
+                    // Unified Input Pill containing text field + Kirim pill matching mockup
+                    val canSend = (inputText.isNotBlank() || pendingAttachments.isNotEmpty()) && !isSending
+                    val sendGradient = if (canSend) {
+                        Brush.verticalGradient(listOf(Color(0xFFF35B9D), MagentaPrimary, MagentaPrimaryDeep))
+                    } else {
+                        Brush.horizontalGradient(listOf(MagentaBorder, MagentaBorder))
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(26.dp),
+                        color = MagentaCard.copy(alpha = 0.94f),
+                        border = BorderStroke(1.dp, MagentaBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 50.dp),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.CenterStart,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(vertical = 8.dp),
+                            ) {
+                                if (inputText.isEmpty()) {
+                                    Text(
+                                        text = "Tulis pesan…",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MagentaTextMuted,
+                                    )
+                                }
+                                BasicTextField(
+                                    value = inputText,
+                                    onValueChange = onInputChange,
+                                    maxLines = 4,
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MagentaText),
+                                    cursorBrush = SolidColor(MagentaPrimaryBright),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("chat_message_input"),
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(8.dp))
+
+                            Surface(
+                                shape = CircleShape,
+                                color = Color.Transparent,
+                                modifier = Modifier
+                                    .height(40.dp)
+                                    .clip(CircleShape)
+                                    .background(sendGradient)
+                                    .clickable(enabled = canSend, onClick = onSend)
+                                    .testTag("chat_send_button"),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                                        contentDescription = "Kirim pesan",
+                                        tint = if (canSend) MagentaText else MagentaTextMuted,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(5.dp))
+                                    Text(
+                                        text = "Kirim",
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                                        color = if (canSend) MagentaText else MagentaTextMuted,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showHistorySheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showHistorySheet = false },
+            containerColor = MagentaCard,
+            contentColor = MagentaText,
+            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp)
+                    .padding(bottom = 24.dp),
+            ) {
+                Text(
+                    text = "Riwayat Chat Lokal",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                if (sessions.isEmpty()) {
+                    Text(
+                        text = "Belum ada riwayat chat.",
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(vertical = 16.dp),
+                    )
+                } else {
+                    val formatter = remember { SimpleDateFormat("dd MMM, HH:mm", Locale.getDefault()) }
+                    LazyColumn(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        items(sessions, key = { it.id }) { session ->
+                            val isCurrent = session.id == activeSessionId
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (isCurrent) MagentaBannerBg.copy(alpha = 0.5f) else MagentaInputBg,
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (isCurrent) MagentaPrimary else MagentaBorder,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable {
+                                        onSelectSession(session.id)
+                                        showHistorySheet = false
+                                    },
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = session.title,
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = "${session.modelName} • ${formatter.format(Date(session.updatedAt))}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MagentaTextMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    IconButton(onClick = { onDeleteSession(session.id) }) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = "Hapus riwayat",
+                                            tint = MagentaTextMuted,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UserChatBubble(message: ChatMessageEntity) {
+    val badges = remember(message.attachmentsJson) {
+        ChatRepository.decodeAttachments(message.attachmentsJson)
+    }
+
+    Row(
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.End,
+            modifier = Modifier.weight(1f, fill = false),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp),
+                color = Color.Transparent,
+                modifier = Modifier
+                    .widthIn(max = 270.dp)
+                    .clip(RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(Color(0xFF9C1E57), MagentaPrimary),
+                        ),
+                    ),
+            ) {
+                SelectionContainer {
+                    Text(
+                        text = message.content,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MagentaText,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
+            }
+            if (badges.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(6.dp))
+                badges.forEach { badge ->
+                    AttachmentBadgePill(badge = badge)
+                }
+            }
+        }
+        Spacer(modifier = Modifier.width(8.dp))
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(28.dp)
+                .clip(CircleShape)
+                .background(MagentaCard)
+                .border(1.dp, MagentaBorder, CircleShape),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.Person,
+                contentDescription = null,
+                tint = MagentaAccentText,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AssistantChatBubble(
+    message: ChatMessageEntity,
+    avatarRes: Int,
+    onCopy: () -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.Start,
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Image(
+            painter = painterResource(id = avatarRes),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .border(1.dp, MagentaPrimaryBright, CircleShape),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Surface(
+            shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp),
+            color = MagentaCard.copy(alpha = 0.88f),
+            border = BorderStroke(1.dp, MagentaBorder),
+            modifier = Modifier.widthIn(max = 280.dp),
+        ) {
+            Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp)) {
+                SelectionContainer {
+                    Text(
+                        text = message.content,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MagentaText,
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.End,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    TextButton(
+                        onClick = onCopy,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        modifier = Modifier.height(30.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ContentCopy,
+                            contentDescription = "Salin jawaban",
+                            tint = MagentaAccentText,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Salin",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MagentaAccentText,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ErrorChatBubble(
+    message: ChatMessageEntity,
+    avatarRes: Int,
+    onCopy: () -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.Start,
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Image(
+            painter = painterResource(id = avatarRes),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .border(1.dp, StatusError, CircleShape),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = Color(0xFF331422),
+            border = BorderStroke(1.dp, StatusError.copy(alpha = 0.7f)),
+            modifier = Modifier.widthIn(max = 280.dp),
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                Text(
+                    text = "Error dari server",
+                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                    color = StatusError,
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                SelectionContainer {
+                    Text(
+                        text = message.content,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MagentaText,
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.End,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    TextButton(
+                        onClick = onCopy,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                        modifier = Modifier.height(28.dp),
+                    ) {
+                        Text(
+                            text = "Salin",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MagentaAccentText,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssistantLoadingBubble(
+    avatarRes: Int,
+    onCancel: () -> Unit,
+) {
+    Row(
+        horizontalArrangement = Arrangement.Start,
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Image(
+            painter = painterResource(id = avatarRes),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(34.dp)
+                .clip(CircleShape)
+                .border(1.dp, MagentaPrimaryBright, CircleShape),
+        )
+        Spacer(modifier = Modifier.width(8.dp))
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = MagentaCard,
+            border = BorderStroke(1.dp, MagentaBorder),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            ) {
+                CircularProgressIndicator(
+                    color = MagentaPrimaryBright,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Text(
+                    text = "Menunggu jawaban…",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MagentaText,
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = MagentaInputBg,
+                    border = BorderStroke(1.dp, MagentaOutlineButtonBorder),
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .clickable(onClick = onCancel)
+                        .testTag("chat_cancel_button"),
+                ) {
+                    Text(
+                        text = "Batal",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MagentaAccentText,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PendingAttachmentChip(
+    item: PendingAttachmentUi,
+    onRemove: () -> Unit,
+) {
+    val icon = when (item.file.category) {
+        HermesFileCategory.IMAGE -> Icons.Outlined.Image
+        HermesFileCategory.PDF -> Icons.Outlined.PictureAsPdf
+        else -> Icons.Outlined.Description
+    }
+    Surface(
+        shape = CircleShape,
+        color = MagentaChipBg,
+        border = BorderStroke(1.dp, MagentaOutlineButtonBorder),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(start = 10.dp, end = 6.dp, top = 5.dp, bottom = 5.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MagentaAccentText,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = item.file.name,
+                style = MaterialTheme.typography.labelMedium,
+                color = MagentaText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 160.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = "Hapus lampiran ${item.file.name}",
+                tint = MagentaTextMuted,
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onRemove)
+                    .padding(2.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun AttachmentBadgePill(badge: MessageAttachmentBadge) {
+    val icon = when (badge.type) {
+        "image" -> Icons.Outlined.Image
+        "pdf" -> Icons.Outlined.PictureAsPdf
+        else -> Icons.Outlined.Description
+    }
+    Surface(
+        shape = CircleShape,
+        color = MagentaCard.copy(alpha = 0.9f),
+        border = BorderStroke(1.dp, MagentaBorder),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MagentaPrimaryBright,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = badge.name,
+                style = MaterialTheme.typography.labelMedium,
+                color = MagentaText,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}

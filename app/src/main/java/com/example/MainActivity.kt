@@ -1,0 +1,504 @@
+package com.example
+
+import android.content.Intent
+import android.graphics.Color
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.example.data.settings.AppSettings
+import com.example.ui.AiSayaViewModel
+import com.example.ui.components.HermesFilePickerSheet
+import com.example.ui.screens.ChatScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.WebViewScreen
+import com.example.ui.theme.AiSayaTheme
+import com.example.ui.theme.MagentaAccentText
+import com.example.ui.theme.MagentaBannerBg
+import com.example.ui.theme.MagentaBg
+import com.example.ui.theme.MagentaBorder
+import com.example.ui.theme.MagentaCard
+import com.example.ui.theme.MagentaNavBarBg
+import com.example.ui.theme.MagentaPrimary
+import com.example.ui.theme.MagentaPrimaryBright
+import com.example.ui.theme.MagentaText
+import com.example.ui.theme.MagentaTextMuted
+import kotlinx.coroutines.launch
+
+object Routes {
+    const val HOME = "home"
+    const val CHAT = "chat"
+    const val SETTINGS = "settings"
+    const val WEBVIEW = "webview/{title}/{url}"
+
+    fun webView(title: String, url: String): String =
+        "webview/${Uri.encode(title)}/${Uri.encode(url)}"
+}
+
+private data class BottomNavTab(
+    val route: String,
+    val label: String,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String,
+)
+
+private val TopLevelTabs = listOf(
+    BottomNavTab(
+        route = Routes.HOME,
+        label = "Home",
+        selectedIcon = Icons.Rounded.Home,
+        unselectedIcon = Icons.Outlined.Home,
+        testTag = "nav_home",
+    ),
+    BottomNavTab(
+        route = Routes.CHAT,
+        label = "Chat",
+        selectedIcon = Icons.Rounded.ChatBubble,
+        unselectedIcon = Icons.Outlined.ChatBubbleOutline,
+        testTag = "nav_chat",
+    ),
+    BottomNavTab(
+        route = Routes.SETTINGS,
+        label = "Pengaturan",
+        selectedIcon = Icons.Rounded.Settings,
+        unselectedIcon = Icons.Outlined.Settings,
+        testTag = "nav_settings",
+    ),
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
+        setContent {
+            AiSayaTheme {
+                AiSayaApp()
+            }
+        }
+    }
+}
+
+@Composable
+fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
+    val context = LocalContext.current
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route
+
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val routerStatus by viewModel.routerStatus.collectAsStateWithLifecycle()
+    val sessions by viewModel.sessions.collectAsStateWithLifecycle()
+    val activeSessionId by viewModel.activeSessionId.collectAsStateWithLifecycle()
+    val messages by viewModel.messages.collectAsStateWithLifecycle()
+    val chatInput by viewModel.chatInput.collectAsStateWithLifecycle()
+    val pendingAttachments by viewModel.pendingAttachments.collectAsStateWithLifecycle()
+    val isSending by viewModel.isSending.collectAsStateWithLifecycle()
+    val isPreparingFile by viewModel.isPreparingFile.collectAsStateWithLifecycle()
+    val hermesFiles by viewModel.hermesFiles.collectAsStateWithLifecycle()
+    val hermesLoading by viewModel.hermesLoading.collectAsStateWithLifecycle()
+    val hermesError by viewModel.hermesError.collectAsStateWithLifecycle()
+    val hermesSearch by viewModel.hermesSearch.collectAsStateWithLifecycle()
+    val folderStack by viewModel.folderStack.collectAsStateWithLifecycle()
+    val settingsDraft by viewModel.settingsDraft.collectAsStateWithLifecycle()
+
+    var showHermesSheet by remember { mutableStateOf(false) }
+    var navigateToChatAfterAttach by remember { mutableStateOf(false) }
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) {
+        viewModel.snackbarEvents.collect { msg ->
+            snackbarHostState.currentSnackbarData?.dismiss()
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    val hermesTreeLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree(),
+    ) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                )
+            } catch (_: Throwable) {
+                // Best effort; some providers don't support persistable grants
+            }
+            viewModel.onHermesFolderSelected(uri)
+        }
+    }
+
+    val navigateToTab: (String) -> Unit = { route ->
+        if (route == Routes.HOME) {
+            viewModel.checkRouterStatus()
+        } else if (route == Routes.SETTINGS) {
+            viewModel.syncSettingsDraftFromStored()
+        }
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    val openHermesSheet: (Boolean) -> Unit = { goToChatOnPick ->
+        navigateToChatAfterAttach = goToChatOnPick
+        viewModel.openHermesFolderListing()
+        showHermesSheet = true
+    }
+
+    val showTopLevelNav = currentRoute in setOf(Routes.HOME, Routes.CHAT, Routes.SETTINGS)
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MagentaBg),
+    ) {
+        val useNavRail = maxWidth >= 600.dp
+
+        Scaffold(
+            containerColor = MagentaBg,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                SnackbarHost(hostState = snackbarHostState) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = MagentaCard,
+                        contentColor = MagentaText,
+                        actionColor = MagentaAccentText,
+                        shape = RoundedCornerShape(16.dp),
+                    )
+                }
+            },
+            bottomBar = {
+                if (showTopLevelNav && !useNavRail) {
+                    AiSayaBottomBar(
+                        currentRoute = currentRoute,
+                        onTabClick = navigateToTab,
+                    )
+                }
+            },
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                if (showTopLevelNav && useNavRail) {
+                    NavigationRail(
+                        containerColor = MagentaNavBarBg,
+                        contentColor = MagentaText,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .statusBarsPadding(),
+                    ) {
+                        TopLevelTabs.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { navigateToTab(tab.route) },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = tab.label,
+                                    )
+                                },
+                                label = { Text(tab.label) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = MagentaPrimaryBright,
+                                    selectedTextColor = MagentaAccentText,
+                                    indicatorColor = MagentaBannerBg.copy(alpha = 0.7f),
+                                    unselectedIconColor = MagentaTextMuted,
+                                    unselectedTextColor = MagentaTextMuted,
+                                ),
+                                modifier = Modifier.testTag(tab.testTag),
+                            )
+                        }
+                    }
+                    VerticalDivider(thickness = 1.dp, color = MagentaBorder.copy(alpha = 0.7f))
+                }
+
+                Box(modifier = Modifier.weight(1f).fillMaxSize()) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = Routes.HOME,
+                    ) {
+                        composable(Routes.HOME) {
+                            HomeScreen(
+                                settings = settings,
+                                routerStatus = routerStatus,
+                                onCheckStatus = { viewModel.checkRouterStatus() },
+                                onStartChat = { navigateToTab(Routes.CHAT) },
+                                onOpenHermesFiles = { openHermesSheet(true) },
+                                onSelectImagePreset = { viewModel.setHomeImagePreset(it) },
+                                onSelectKafkaExpression = { viewModel.setKafkaExpression(it) },
+                                onPickCustomImageUri = { viewModel.setCustomHomeImage(it) },
+                                modifier = Modifier.statusBarsPadding(),
+                            )
+                        }
+
+                        composable(Routes.CHAT) {
+                            ChatScreen(
+                                modelName = settings.modelName,
+                                kafkaExpressionId = settings.kafkaExpressionId,
+                                messages = messages,
+                                sessions = sessions,
+                                activeSessionId = activeSessionId,
+                                inputText = chatInput,
+                                pendingAttachments = pendingAttachments,
+                                isSending = isSending,
+                                isPreparingFile = isPreparingFile,
+                                onBackClick = { navigateToTab(Routes.HOME) },
+                                onNewChat = { viewModel.startNewChat() },
+                                onSelectSession = { viewModel.selectSession(it) },
+                                onDeleteSession = { viewModel.deleteSession(it) },
+                                onInputChange = { viewModel.updateChatInput(it) },
+                                onOpenFilePicker = { openHermesSheet(false) },
+                                onRemoveAttachment = { viewModel.removePendingAttachment(it) },
+                                onSend = { viewModel.sendMessage() },
+                                onCancelSend = { viewModel.cancelSending() },
+                                onShowMessage = { msg ->
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                },
+                                modifier = Modifier.statusBarsPadding(),
+                            )
+                        }
+
+                        composable(Routes.SETTINGS) {
+                            SettingsScreen(
+                                settings = settings,
+                                draft = settingsDraft,
+                                onBackClick = { navigateToTab(Routes.HOME) },
+                                onServerUrlChange = { viewModel.updateDraftServerUrl(it) },
+                                onApiKeyChange = { viewModel.updateDraftApiKey(it) },
+                                onModelNameChange = { viewModel.updateDraftModelName(it) },
+                                onFetchModels = { viewModel.fetchModelsForSettings() },
+                                onSelectModel = { viewModel.selectModelFromSheet(it) },
+                                onDismissModelsSheet = { viewModel.dismissModelsSheet() },
+                                onPickHermesFolder = { hermesTreeLauncher.launch(null) },
+                                onSaveAndTest = { viewModel.saveAndTestSettings() },
+                                onOpenDashboard = {
+                                    navController.navigate(
+                                        Routes.webView("Dashboard 9Router", AppSettings.DASHBOARD_URL),
+                                    )
+                                },
+                                onOpenOpenCodeWeb = {
+                                    navController.navigate(
+                                        Routes.webView("OpenCode Web", AppSettings.OPENCODE_URL),
+                                    )
+                                },
+                                modifier = Modifier.statusBarsPadding(),
+                            )
+                        }
+
+                        composable(
+                            route = Routes.WEBVIEW,
+                            arguments = listOf(
+                                navArgument("title") { type = NavType.StringType },
+                                navArgument("url") { type = NavType.StringType },
+                            ),
+                        ) { entry ->
+                            val title = Uri.decode(entry.arguments?.getString("title").orEmpty())
+                            val url = Uri.decode(entry.arguments?.getString("url").orEmpty())
+                            WebViewScreen(
+                                title = title,
+                                initialUrl = url,
+                                onClose = { navController.popBackStack() },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showHermesSheet) {
+        HermesFilePickerSheet(
+            files = hermesFiles,
+            breadcrumbs = folderStack,
+            searchQuery = hermesSearch,
+            isLoading = hermesLoading,
+            errorMessage = hermesError,
+            hasFolderConfigured = !settings.hermesTreeUri.isNullOrBlank(),
+            onSearchChange = { viewModel.updateHermesSearch(it) },
+            onRefresh = { viewModel.reloadCurrentHermesDirectory() },
+            onBreadcrumbClick = { viewModel.navigateBreadcrumb(it) },
+            onFileClick = { item ->
+                if (item.isDirectory) {
+                    viewModel.enterSubfolder(item)
+                } else {
+                    viewModel.attachHermesFile(item) {
+                        showHermesSheet = false
+                        if (navigateToChatAfterAttach) {
+                            navigateToTab(Routes.CHAT)
+                        }
+                    }
+                }
+            },
+            onPickFolderClick = { hermesTreeLauncher.launch(null) },
+            onDismiss = { showHermesSheet = false },
+        )
+    }
+}
+
+@Composable
+private fun AiSayaBottomBar(
+    currentRoute: String?,
+    onTabClick: (String) -> Unit,
+) {
+    Surface(
+        color = MagentaNavBarBg,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding(),
+        ) {
+            HorizontalDivider(thickness = 1.dp, color = MagentaBorder.copy(alpha = 0.75f))
+            Row(
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(62.dp)
+                    .padding(horizontal = 8.dp),
+            ) {
+                TopLevelTabs.forEach { tab ->
+                    val selected = currentRoute == tab.route
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable { onTabClick(tab.route) }
+                            .padding(vertical = 6.dp)
+                            .testTag(tab.testTag),
+                    ) {
+                        Icon(
+                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                            contentDescription = tab.label,
+                            tint = if (selected) MagentaPrimaryBright else MagentaTextMuted,
+                            modifier = Modifier.size(22.dp),
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Text(
+                            text = tab.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 11.sp,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                            ),
+                            color = if (selected) MagentaAccentText else MagentaTextMuted,
+                        )
+                        Spacer(modifier = Modifier.height(3.dp))
+                        Box(
+                            modifier = Modifier
+                                .width(28.dp)
+                                .height(2.5.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (selected) {
+                                        Brush.horizontalGradient(
+                                            listOf(MagentaPrimary, MagentaPrimaryBright, MagentaAccentText),
+                                        )
+                                    } else {
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                androidx.compose.ui.graphics.Color.Transparent,
+                                                androidx.compose.ui.graphics.Color.Transparent,
+                                            ),
+                                        )
+                                    },
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

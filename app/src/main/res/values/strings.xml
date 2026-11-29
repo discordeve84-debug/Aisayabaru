@@ -1,0 +1,27 @@
+<resources>
+    <string name="app_name">AI Saya</string>
+    <string name="app_subtitle">Asisten pribadi di HP Anda</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_chat">Chat</string>
+    <string name="nav_settings">Pengaturan</string>
+    <string name="status_connected">9Router terhubung</string>
+    <string name="status_disconnected">Tidak terhubung</string>
+    <string name="status_checking">Memeriksa 9Router…</string>
+    <string name="status_termux_hint">Buka Termux, ketik ai, pilih 1 atau 2</string>
+    <string name="btn_start_chat">Mulai chat</string>
+    <string name="btn_open_hermes">Buka file Hermes</string>
+    <string name="btn_new_chat">Chat baru</string>
+    <string name="btn_add_file">+ File</string>
+    <string name="btn_send">Kirim</string>
+    <string name="btn_cancel">Batal</string>
+    <string name="hint_write_message">Tulis pesan…</string>
+    <string name="settings_title">Pengaturan</string>
+    <string name="label_server_url">Alamat 9Router</string>
+    <string name="label_api_key">API key</string>
+    <string name="label_model_name">Nama model</string>
+    <string name="label_hermes_folder">Folder Hermes</string>
+    <string name="btn_change">Ganti</string>
+    <string name="btn_save_test">Simpan &amp; tes koneksi</string>
+    <string name="btn_dashboard_9router">Dashboard 9Router</string>
+    <string name="btn_opencode_web">OpenCode Web</string>
+</resources>
