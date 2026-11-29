@@ -32,6 +32,7 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -60,9 +61,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.settings.AppSettings
+import com.example.ui.RouterStatus
 import com.example.ui.SettingsDraftState
 import com.example.ui.components.DarkOutlinedPillButton
 import com.example.ui.components.GothicAtmosphereBackdrop
+import com.example.ui.components.LiveConnectionIndicator
 import com.example.ui.components.MagentaPillButton
 import com.example.ui.components.WingOrnamentMode
 import com.example.ui.theme.MagentaAccentText
@@ -86,6 +89,8 @@ private val SettingsFieldShape = RoundedCornerShape(14.dp)
 fun SettingsScreen(
     settings: AppSettings,
     draft: SettingsDraftState,
+    routerStatus: RouterStatus,
+    onCheckStatus: () -> Unit,
     onBackClick: () -> Unit,
     onServerUrlChange: (String) -> Unit,
     onApiKeyChange: (String) -> Unit,
@@ -97,6 +102,7 @@ fun SettingsScreen(
     onSaveAndTest: () -> Unit,
     onOpenDashboard: () -> Unit,
     onOpenOpenCodeWeb: () -> Unit,
+    onOpenDebugLogs: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var apiKeyVisible by remember { mutableStateOf(false) }
@@ -139,6 +145,13 @@ fun SettingsScreen(
                     text = "Pengaturan",
                     style = MaterialTheme.typography.headlineSmall,
                     color = MagentaText,
+                    modifier = Modifier.weight(1f),
+                )
+                LiveConnectionIndicator(
+                    status = routerStatus,
+                    compact = true,
+                    onClick = onCheckStatus,
+                    testTag = "settings_status_indicator",
                 )
             }
 
@@ -333,6 +346,16 @@ fun SettingsScreen(
                 onClick = onOpenOpenCodeWeb,
                 icon = Icons.Rounded.Code,
                 testTag = "settings_opencode_button",
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            DarkOutlinedPillButton(
+                text = "Log Debug Termux",
+                onClick = onOpenDebugLogs,
+                icon = Icons.Rounded.Terminal,
+                testTag = "settings_debug_button",
                 modifier = Modifier.fillMaxWidth(),
             )
 

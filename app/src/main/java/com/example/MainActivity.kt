@@ -1,8 +1,12 @@
 package com.example
 
+import android.Manifest
+import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -52,11 +56,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,22 +74,25 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
 import com.example.data.settings.AppSettings
+import com.example.termux.TermuxController
 import com.example.ui.AiSayaViewModel
 import com.example.ui.components.HermesFilePickerSheet
 import com.example.ui.screens.ChatScreen
+import com.example.ui.screens.DebugScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
-import com.example.ui.screens.WebViewScreen
 import com.example.ui.theme.AiSayaTheme
 import com.example.ui.theme.MagentaAccentText
 import com.example.ui.theme.MagentaBannerBg
@@ -95,16 +104,14 @@ import com.example.ui.theme.MagentaPrimary
 import com.example.ui.theme.MagentaPrimaryBright
 import com.example.ui.theme.MagentaText
 import com.example.ui.theme.MagentaTextMuted
+import com.example.util.BrowserLauncher
 import kotlinx.coroutines.launch
 
 object Routes {
     const val HOME = "home"
     const val CHAT = "chat"
     const val SETTINGS = "settings"
-    const val WEBVIEW = "webview/{title}/{url}"
-
-    fun webView(title: String, url: String): String =
-        "webview/${Uri.encode(title)}/${Uri.encode(url)}"
+    const val DEBUG = "debug"
 }
 
 private data class BottomNavTab(
@@ -176,17 +183,101 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val hermesSearch by viewModel.hermesSearch.collectAsStateWithLifecycle()
     val folderStack by viewModel.folderStack.collectAsStateWithLifecycle()
     val settingsDraft by viewModel.settingsDraft.collectAsStateWithLifecycle()
+    val termuxPermissionDenied by viewModel.termuxPermissionDenied.collectAsStateWithLifecycle()
+    val termuxErrorMessage by viewModel.termuxErrorMessage.collectAsStateWithLifecycle()
+    val termuxLogs by viewModel.termuxLogs.collectAsStateWithLifecycle()
+    val isServiceRunning by viewModel.isServiceRunning.collectAsStateWithLifecycle()
+    val isWatchdogActive by viewModel.isWatchdogActive.collectAsStateWithLifecycle()
 
     var showHermesSheet by remember { mutableStateOf(false) }
     var navigateToChatAfterAttach by remember { mutableStateOf(false) }
+    var hasRequestedPermissions by rememberSaveable { mutableStateOf(false) }
+    var skipNextStartForConfigChange by rememberSaveable { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(Unit) {
         viewModel.snackbarEvents.collect { msg ->
             snackbarHostState.currentSnackbarData?.dismiss()
             snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    val runtimePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) {
+        when {
+            !TermuxController.isTermuxInstalled(context) -> {
+                viewModel.onTermuxNotInstalled()
+            }
+            TermuxController.hasRunCommandPermission(context) -> {
+                viewModel.onAppForegrounded()
+            }
+            else -> {
+                viewModel.onRunCommandPermissionDenied()
+            }
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> {
+                    if (skipNextStartForConfigChange) {
+                        skipNextStartForConfigChange = false
+                        return@LifecycleEventObserver
+                    }
+                    if (!TermuxController.isTermuxInstalled(context)) {
+                        viewModel.onTermuxNotInstalled()
+                    } else if (TermuxController.hasRunCommandPermission(context)) {
+                        viewModel.onAppForegrounded()
+                        if (
+                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                            ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            ) != PackageManager.PERMISSION_GRANTED &&
+                            !hasRequestedPermissions
+                        ) {
+                            hasRequestedPermissions = true
+                            runtimePermissionLauncher.launch(
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                            )
+                        }
+                    } else if (!hasRequestedPermissions) {
+                        hasRequestedPermissions = true
+                        val toRequest = buildList {
+                            add(TermuxController.PERMISSION_RUN_COMMAND)
+                            if (
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.POST_NOTIFICATIONS,
+                                ) != PackageManager.PERMISSION_GRANTED
+                            ) {
+                                add(Manifest.permission.POST_NOTIFICATIONS)
+                            }
+                        }
+                        runtimePermissionLauncher.launch(toRequest.toTypedArray())
+                    } else {
+                        viewModel.onRunCommandPermissionDenied()
+                    }
+                }
+                Lifecycle.Event.ON_STOP -> {
+                    if ((context as? Activity)?.isChangingConfigurations == true) {
+                        skipNextStartForConfigChange = true
+                    } else {
+                        viewModel.onAppBackgrounded()
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -307,6 +398,16 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             HomeScreen(
                                 settings = settings,
                                 routerStatus = routerStatus,
+                                termuxPermissionDenied = termuxPermissionDenied,
+                                termuxErrorMessage = termuxErrorMessage,
+                                onOpenAppInfo = {
+                                    if (!TermuxController.openAppInfoSettings(context)) {
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            snackbarHostState.showSnackbar("Tidak dapat membuka Info Aplikasi")
+                                        }
+                                    }
+                                },
                                 onCheckStatus = { viewModel.checkRouterStatus() },
                                 onStartChat = { navigateToTab(Routes.CHAT) },
                                 onOpenHermesFiles = { openHermesSheet(true) },
@@ -321,6 +422,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             ChatScreen(
                                 modelName = settings.modelName,
                                 kafkaExpressionId = settings.kafkaExpressionId,
+                                routerStatus = routerStatus,
                                 messages = messages,
                                 sessions = sessions,
                                 activeSessionId = activeSessionId,
@@ -328,6 +430,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                 pendingAttachments = pendingAttachments,
                                 isSending = isSending,
                                 isPreparingFile = isPreparingFile,
+                                onCheckStatus = { viewModel.checkRouterStatus() },
                                 onBackClick = { navigateToTab(Routes.HOME) },
                                 onNewChat = { viewModel.startNewChat() },
                                 onSelectSession = { viewModel.selectSession(it) },
@@ -351,6 +454,8 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             SettingsScreen(
                                 settings = settings,
                                 draft = settingsDraft,
+                                routerStatus = routerStatus,
+                                onCheckStatus = { viewModel.checkRouterStatus() },
                                 onBackClick = { navigateToTab(Routes.HOME) },
                                 onServerUrlChange = { viewModel.updateDraftServerUrl(it) },
                                 onApiKeyChange = { viewModel.updateDraftApiKey(it) },
@@ -361,32 +466,56 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                 onPickHermesFolder = { hermesTreeLauncher.launch(null) },
                                 onSaveAndTest = { viewModel.saveAndTestSettings() },
                                 onOpenDashboard = {
-                                    navController.navigate(
-                                        Routes.webView("Dashboard 9Router", AppSettings.DASHBOARD_URL),
-                                    )
+                                    BrowserLauncher.openUrl(context, AppSettings.DASHBOARD_URL).onFailure { err ->
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            snackbarHostState.showSnackbar(
+                                                err.message ?: "Tidak dapat membuka Dashboard 9Router",
+                                            )
+                                        }
+                                    }
                                 },
                                 onOpenOpenCodeWeb = {
-                                    navController.navigate(
-                                        Routes.webView("OpenCode Web", AppSettings.OPENCODE_URL),
-                                    )
+                                    BrowserLauncher.openUrl(context, AppSettings.OPENCODE_URL).onFailure { err ->
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            snackbarHostState.showSnackbar(
+                                                err.message ?: "Tidak dapat membuka OpenCode Web",
+                                            )
+                                        }
+                                    }
                                 },
+                                onOpenDebugLogs = { navController.navigate(Routes.DEBUG) },
                                 modifier = Modifier.statusBarsPadding(),
                             )
                         }
 
-                        composable(
-                            route = Routes.WEBVIEW,
-                            arguments = listOf(
-                                navArgument("title") { type = NavType.StringType },
-                                navArgument("url") { type = NavType.StringType },
-                            ),
-                        ) { entry ->
-                            val title = Uri.decode(entry.arguments?.getString("title").orEmpty())
-                            val url = Uri.decode(entry.arguments?.getString("url").orEmpty())
-                            WebViewScreen(
-                                title = title,
-                                initialUrl = url,
-                                onClose = { navController.popBackStack() },
+                        composable(Routes.DEBUG) {
+                            DebugScreen(
+                                routerStatus = routerStatus,
+                                logs = termuxLogs,
+                                isTermuxInstalled = TermuxController.isTermuxInstalled(context),
+                                hasRunCommandPermission = TermuxController.hasRunCommandPermission(context),
+                                isServiceRunning = isServiceRunning,
+                                isWatchdogActive = isWatchdogActive,
+                                onBackClick = { navController.popBackStack() },
+                                onRestartTermux = { viewModel.triggerManualRestart() },
+                                onCheckStatus = { viewModel.checkRouterStatus() },
+                                onClearLogs = { viewModel.clearTermuxLogs() },
+                                onOpenAppInfo = {
+                                    if (!TermuxController.openAppInfoSettings(context)) {
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            snackbarHostState.showSnackbar("Tidak dapat membuka Info Aplikasi")
+                                        }
+                                    }
+                                },
+                                onShowMessage = { msg ->
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                },
                             )
                         }
                     }

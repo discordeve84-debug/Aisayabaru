@@ -43,4 +43,31 @@ class ExampleUnitTest {
             com.example.data.model.KafkaModelSheet.expressionDrawable("calm"),
         )
     }
+
+    @Test
+    fun termuxAndBrowserConstantsMatchSpec() {
+        assertEquals("com.termux", com.example.termux.TermuxController.TERMUX_PACKAGE)
+        assertEquals("com.termux.app.RunCommandService", com.example.termux.TermuxController.TERMUX_RUN_COMMAND_SERVICE)
+        assertEquals("com.termux.RUN_COMMAND", com.example.termux.TermuxController.ACTION_RUN_COMMAND)
+        assertEquals("/data/data/com.termux/files/usr/bin/ai", com.example.termux.TermuxController.AI_COMMAND_PATH)
+        assertEquals("/data/data/com.termux/files/home", com.example.termux.TermuxController.TERMUX_WORKDIR)
+        assertEquals("2", com.example.termux.TermuxController.ARG_START)
+        assertEquals("3", com.example.termux.TermuxController.ARG_STOP)
+        assertEquals("com.android.chrome", com.example.util.BrowserLauncher.CHROME_PACKAGE)
+        assertEquals("http://127.0.0.1:20128/dashboard", com.example.data.settings.AppSettings.DASHBOARD_URL)
+        assertEquals("http://127.0.0.1:4096", com.example.data.settings.AppSettings.OPENCODE_URL)
+    }
+
+    @Test
+    fun termuxLoggerRecordsAndClearsEntries() {
+        com.example.termux.TermuxLogger.clear()
+        com.example.termux.TermuxLogger.info("Termux", "Mengirim perintah 2")
+        com.example.termux.TermuxLogger.error("Watchdog", "Server terputus")
+        val logs = com.example.termux.TermuxLogger.logs.value
+        assertEquals(2, logs.size)
+        assertEquals(com.example.termux.TermuxLogLevel.INFO, logs[0].level)
+        assertEquals(com.example.termux.TermuxLogLevel.ERROR, logs[1].level)
+        com.example.termux.TermuxLogger.clear()
+        assertEquals(0, com.example.termux.TermuxLogger.logs.value.size)
+    }
 }

@@ -1,5 +1,12 @@
 package com.example.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -47,8 +54,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +77,7 @@ import com.example.data.files.HermesFileCategory
 import com.example.data.files.HermesFileItem
 import com.example.data.files.HermesFileRepository
 import com.example.ui.FolderBreadcrumb
+import com.example.ui.RouterStatus
 import com.example.ui.theme.MagentaAccentText
 import com.example.ui.theme.MagentaBannerBg
 import com.example.ui.theme.MagentaBg
@@ -81,6 +91,9 @@ import com.example.ui.theme.MagentaPrimaryBright
 import com.example.ui.theme.MagentaPrimaryDeep
 import com.example.ui.theme.MagentaText
 import com.example.ui.theme.MagentaTextMuted
+import com.example.ui.theme.StatusError
+import com.example.ui.theme.StatusGreen
+import com.example.ui.theme.StatusWarning
 
 enum class WingOrnamentMode {
     BOTH,
@@ -688,3 +701,112 @@ private fun HermesFileRow(
         }
     }
 }
+
+@Composable
+fun LiveConnectionIndicator(
+    status: RouterStatus,
+    compact: Boolean = false,
+    onClick: (() -> Unit)? = null,
+    testTag: String = "live_connection_indicator",
+    modifier: Modifier = Modifier,
+) {
+    val targetColor = when (status) {
+        is RouterStatus.Connected -> StatusGreen
+        is RouterStatus.Starting -> StatusWarning
+        RouterStatus.Checking -> MagentaPrimaryBright
+        is RouterStatus.Disconnected -> StatusError
+    }
+    val animatedColor by animateColorAsState(
+        targetValue = targetColor,
+        animationSpec = tween(durationMillis = 350),
+        label = "status_dot_color",
+    )
+
+    val label = when {
+        status is RouterStatus.Connected && compact -> "Aktif"
+        status is RouterStatus.Connected -> "9Router terhubung"
+        status is RouterStatus.Starting && compact -> "Menyalakan"
+        status is RouterStatus.Starting -> "Menyalakan..."
+        status is RouterStatus.Checking && compact -> "Cek…"
+        status is RouterStatus.Checking -> "Memeriksa 9Router…"
+        compact -> "Terputus"
+        else -> "Tidak terhubung"
+    }
+
+    val isAnimated = status is RouterStatus.Connected ||
+        status is RouterStatus.Starting ||
+        status is RouterStatus.Checking
+
+    val pulseTransition = rememberInfiniteTransition(label = "status_pulse")
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.85f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "pulse_alpha",
+    )
+
+    val borderColor by animateColorAsState(
+        targetValue = when (status) {
+            is RouterStatus.Connected -> StatusGreen.copy(alpha = 0.45f)
+            is RouterStatus.Starting -> StatusWarning.copy(alpha = 0.55f)
+            RouterStatus.Checking -> MagentaPrimaryBright.copy(alpha = 0.50f)
+            is RouterStatus.Disconnected -> MagentaBorder
+        },
+        animationSpec = tween(durationMillis = 350),
+        label = "status_border_color",
+    )
+
+    Surface(
+        shape = CircleShape,
+        color = MagentaInputBg.copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, borderColor),
+        modifier = modifier
+            .then(if (onClick != null) Modifier.minimumInteractiveComponentSize() else Modifier)
+            .clip(CircleShape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .testTag(testTag),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(
+                horizontal = if (compact) 10.dp else 16.dp,
+                vertical = if (compact) 5.dp else 8.dp,
+            ),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(if (compact) 12.dp else 14.dp),
+            ) {
+                if (isAnimated) {
+                    Box(
+                        modifier = Modifier
+                            .size(if (compact) 12.dp else 14.dp)
+                            .clip(CircleShape)
+                            .background(animatedColor.copy(alpha = pulseAlpha * 0.38f)),
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(if (compact) 7.dp else 9.dp)
+                        .clip(CircleShape)
+                        .background(animatedColor),
+                )
+            }
+            Spacer(modifier = Modifier.width(if (compact) 6.dp else 8.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontSize = if (compact) 11.sp else 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
+                color = if (compact) animatedColor else MagentaText,
+                maxLines = 1,
+            )
+        }
+    }
+}
+

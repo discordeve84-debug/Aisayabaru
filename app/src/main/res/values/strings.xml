@@ -24,4 +24,13 @@
     <string name="btn_save_test">Simpan &amp; tes koneksi</string>
     <string name="btn_dashboard_9router">Dashboard 9Router</string>
     <string name="btn_opencode_web">OpenCode Web</string>
+    <string name="status_starting">Menyalakan...</string>
+    <string name="termux_permission_denied">Izin Termux (RUN_COMMAND) ditolak</string>
+    <string name="btn_open_app_info">Buka Info Aplikasi</string>
+    <string name="termux_not_installed">Termux (com.termux) belum terpasang di perangkat</string>
+    <string name="notification_channel_name">Status AI Saya</string>
+    <string name="notification_channel_desc">Menampilkan status layanan AI lokal Termux yang aktif</string>
+    <string name="notification_title_active">AI Saya aktif</string>
+    <string name="notification_text_active">Layanan AI Termux sedang berjalan</string>
+    <string name="notification_action_stop">Matikan</string>
 </resources>

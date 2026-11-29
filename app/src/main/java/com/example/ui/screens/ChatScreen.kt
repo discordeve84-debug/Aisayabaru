@@ -79,7 +79,9 @@ import com.example.data.local.ChatSessionEntity
 import com.example.data.local.MessageAttachmentBadge
 import com.example.data.model.KafkaModelSheet
 import com.example.ui.PendingAttachmentUi
+import com.example.ui.RouterStatus
 import com.example.ui.components.GothicAtmosphereBackdrop
+import com.example.ui.components.LiveConnectionIndicator
 import com.example.ui.components.WingOrnamentMode
 import com.example.ui.theme.MagentaAccentText
 import com.example.ui.theme.MagentaBannerBg
@@ -104,6 +106,7 @@ import java.util.Locale
 fun ChatScreen(
     modelName: String,
     kafkaExpressionId: String,
+    routerStatus: RouterStatus,
     messages: List<ChatMessageEntity>,
     sessions: List<ChatSessionEntity>,
     activeSessionId: Long,
@@ -111,6 +114,7 @@ fun ChatScreen(
     pendingAttachments: List<PendingAttachmentUi>,
     isSending: Boolean,
     isPreparingFile: Boolean,
+    onCheckStatus: () -> Unit,
     onBackClick: () -> Unit,
     onNewChat: () -> Unit,
     onSelectSession: (Long) -> Unit,
@@ -209,11 +213,22 @@ fun ChatScreen(
                 Spacer(modifier = Modifier.width(10.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Chat",
-                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp),
-                        color = MagentaText,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            text = "Chat",
+                            style = MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp),
+                            color = MagentaText,
+                        )
+                        LiveConnectionIndicator(
+                            status = routerStatus,
+                            compact = true,
+                            onClick = onCheckStatus,
+                            testTag = "chat_status_indicator",
+                        )
+                    }
                     Text(
                         text = "${KafkaModelSheet.CHARACTER_NAME} • $modelName",
                         style = MaterialTheme.typography.bodySmall,

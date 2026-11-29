@@ -82,6 +82,7 @@ import com.example.ui.RouterStatus
 import com.example.ui.components.DarkOutlinedPillButton
 import com.example.ui.components.GothicAtmosphereBackdrop
 import com.example.ui.components.GothicStarEmblem
+import com.example.ui.components.LiveConnectionIndicator
 import com.example.ui.components.MagentaPillButton
 import com.example.ui.components.WingOrnamentMode
 import com.example.ui.theme.MagentaAccentText
@@ -104,6 +105,9 @@ import java.io.File
 fun HomeScreen(
     settings: AppSettings,
     routerStatus: RouterStatus,
+    termuxPermissionDenied: Boolean,
+    termuxErrorMessage: String?,
+    onOpenAppInfo: () -> Unit,
     onCheckStatus: () -> Unit,
     onStartChat: () -> Unit,
     onOpenHermesFiles: () -> Unit,
@@ -186,12 +190,60 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 // Status Pill (clickable to re-check)
-                RouterStatusPill(
+                LiveConnectionIndicator(
                     status = routerStatus,
+                    compact = false,
                     onClick = onCheckStatus,
+                    testTag = "home_status_pill",
                 )
 
-                AnimatedVisibility(visible = routerStatus is RouterStatus.Disconnected) {
+                AnimatedVisibility(visible = termuxPermissionDenied) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) {
+                        Text(
+                            text = "Izin Termux (RUN_COMMAND) ditolak",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = StatusError,
+                            textAlign = TextAlign.Center,
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Surface(
+                            shape = CircleShape,
+                            color = MagentaInputBg.copy(alpha = 0.94f),
+                            border = BorderStroke(1.dp, MagentaPrimary),
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .clip(CircleShape)
+                                .clickable(onClick = onOpenAppInfo)
+                                .testTag("home_app_info_button"),
+                        ) {
+                            Text(
+                                text = "Buka Info Aplikasi",
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                                color = MagentaAccentText,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(visible = !termuxPermissionDenied && termuxErrorMessage != null) {
+                    Text(
+                        text = termuxErrorMessage.orEmpty(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MagentaAccentText,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = !termuxPermissionDenied &&
+                        termuxErrorMessage == null &&
+                        routerStatus is RouterStatus.Disconnected,
+                ) {
                     Text(
                         text = "Buka Termux, ketik ai, pilih 1 atau 2",
                         style = MaterialTheme.typography.labelMedium,
@@ -261,7 +313,7 @@ fun HomeScreen(
                     when {
                         customFileExists -> {
                             AsyncImage(
-                                model = File(settings.customHomeImagePath!!),
+                                model = File(settings.customHomeImagePath.orEmpty()),
                                 contentDescription = "Karakter AI Saya",
                                 contentScale = ContentScale.Fit,
                                 modifier = imageModifier,
@@ -464,61 +516,6 @@ fun HomeScreen(
                     },
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun RouterStatusPill(
-    status: RouterStatus,
-    onClick: () -> Unit,
-) {
-    val dotColor = when (status) {
-        is RouterStatus.Connected -> StatusGreen
-        is RouterStatus.Disconnected -> StatusError
-        RouterStatus.Checking -> MagentaAccentText
-    }
-    val label = when (status) {
-        is RouterStatus.Connected -> "9Router terhubung"
-        is RouterStatus.Disconnected -> "Tidak terhubung"
-        RouterStatus.Checking -> "Memeriksa 9Router…"
-    }
-
-    Surface(
-        shape = CircleShape,
-        color = MagentaInputBg.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, MagentaBorder),
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .testTag("home_status_pill"),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-        ) {
-            if (status is RouterStatus.Checking) {
-                CircularProgressIndicator(
-                    color = MagentaAccentText,
-                    strokeWidth = 2.dp,
-                    modifier = Modifier.size(11.dp),
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(9.dp)
-                        .clip(CircleShape)
-                        .background(dotColor),
-                )
-            }
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                color = MagentaText,
-            )
         }
     }
 }

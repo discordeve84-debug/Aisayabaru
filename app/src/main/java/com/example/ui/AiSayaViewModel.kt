@@ -19,8 +19,15 @@ import com.example.data.network.OutgoingChatMessage
 import com.example.data.settings.AppSettings
 import com.example.data.settings.HomeImageMode
 import com.example.data.settings.SettingsRepository
+import com.example.service.TermuxAiService
+import com.example.service.TermuxServiceState
+import com.example.termux.TermuxController
+import com.example.termux.TermuxLogEntry
+import com.example.termux.TermuxLogger
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -37,6 +44,7 @@ import kotlinx.coroutines.launch
 
 sealed class RouterStatus {
     data object Checking : RouterStatus()
+    data object Starting : RouterStatus()
     data class Connected(val modelCount: Int) : RouterStatus()
     data class Disconnected(val reason: String) : RouterStatus()
 }
@@ -123,6 +131,18 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     private val _settingsDraft = MutableStateFlow(SettingsDraftState())
     val settingsDraft: StateFlow<SettingsDraftState> = _settingsDraft.asStateFlow()
 
+    private val _termuxPermissionDenied = MutableStateFlow(false)
+    val termuxPermissionDenied: StateFlow<Boolean> = _termuxPermissionDenied.asStateFlow()
+
+    private val _termuxErrorMessage = MutableStateFlow<String?>(null)
+    val termuxErrorMessage: StateFlow<String?> = _termuxErrorMessage.asStateFlow()
+
+    private val _isWatchdogActive = MutableStateFlow(false)
+    val isWatchdogActive: StateFlow<Boolean> = _isWatchdogActive.asStateFlow()
+
+    val termuxLogs: StateFlow<List<TermuxLogEntry>> = TermuxLogger.logs
+    val isServiceRunning: StateFlow<Boolean> = TermuxServiceState.isRunning
+
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
 
@@ -131,8 +151,21 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     private val warnedUnsupportedAutoNames = mutableSetOf<String>()
     private var activeSendJob: Job? = null
     private var autoMatchJob: Job? = null
+    private var statusPollingJob: Job? = null
+    private var isAppInForeground: Boolean = true
+    private var stoppedByUser: Boolean = false
+    private var lastStartCommandAtMs: Long = 0L
 
     init {
+        viewModelScope.launch {
+            TermuxServiceState.stopEvents.collect {
+                stoppedByUser = true
+                statusPollingJob?.cancel()
+                statusPollingJob = null
+                _isWatchdogActive.value = false
+                _routerStatus.value = RouterStatus.Disconnected("Layanan AI dimatikan")
+            }
+        }
         viewModelScope.launch {
             val initial = settingsRepository.settingsFlow.first()
             _settingsDraft.update {
@@ -150,9 +183,163 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             _activeSessionId.value = sessionId
             settingsRepository.saveActiveSessionId(sessionId)
 
-            checkRouterStatus(initial.serverUrl, initial.apiKey)
             if (!initial.hermesTreeUri.isNullOrBlank()) {
                 refreshHermesIndex(initial.hermesTreeUri)
+            }
+        }
+    }
+
+    fun onAppForegrounded() {
+        val appContext = getApplication<Application>()
+        isAppInForeground = true
+        stoppedByUser = false
+        _termuxPermissionDenied.value = false
+        _termuxErrorMessage.value = null
+
+        TermuxLogger.info("App", "Aplikasi di depan; menyalakan layanan 9Router via Termux.")
+        when (val result = TermuxController.sendStartCommand(appContext)) {
+            TermuxController.CommandResult.Sent -> {
+                lastStartCommandAtMs = System.currentTimeMillis()
+                TermuxAiService.start(appContext)
+                startPeriodicWatchdog()
+            }
+            TermuxController.CommandResult.TermuxNotInstalled -> {
+                onTermuxNotInstalled()
+            }
+            TermuxController.CommandResult.PermissionDenied -> {
+                onRunCommandPermissionDenied()
+            }
+            is TermuxController.CommandResult.Failed -> {
+                _termuxErrorMessage.value = result.message
+                checkRouterStatus()
+            }
+        }
+    }
+
+    fun onAppBackgrounded() {
+        isAppInForeground = false
+        statusPollingJob?.cancel()
+        statusPollingJob = null
+        _isWatchdogActive.value = false
+        TermuxLogger.info("App", "Aplikasi pindah ke latar belakang; layanan AI tetap aktif.")
+    }
+
+    fun onRunCommandPermissionDenied() {
+        statusPollingJob?.cancel()
+        statusPollingJob = null
+        _isWatchdogActive.value = false
+        _termuxPermissionDenied.value = true
+        _termuxErrorMessage.value = null
+        TermuxLogger.warn("Izin", "Menampilkan panduan Info Aplikasi karena RUN_COMMAND ditolak.")
+        checkRouterStatus()
+    }
+
+    fun onTermuxNotInstalled() {
+        statusPollingJob?.cancel()
+        statusPollingJob = null
+        _isWatchdogActive.value = false
+        _termuxPermissionDenied.value = false
+        _termuxErrorMessage.value = "Termux (com.termux) belum terpasang di perangkat"
+        checkRouterStatus()
+    }
+
+    fun clearTermuxLogs() {
+        TermuxLogger.clear()
+        TermuxLogger.info("Debug", "Log debug dibersihkan.")
+    }
+
+    fun triggerManualRestart() {
+        val appContext = getApplication<Application>()
+        stoppedByUser = false
+        if (!TermuxController.isTermuxInstalled(appContext)) {
+            onTermuxNotInstalled()
+            return
+        }
+        if (!TermuxController.hasRunCommandPermission(appContext)) {
+            onRunCommandPermissionDenied()
+            return
+        }
+        TermuxLogger.info("Debug", "Restart manual dipicu dari layar Debug.")
+        onAppForegrounded()
+    }
+
+    private fun startPeriodicWatchdog() {
+        statusPollingJob?.cancel()
+        val appContext = getApplication<Application>()
+        _isWatchdogActive.value = true
+
+        statusPollingJob = viewModelScope.launch {
+            try {
+                while (isActive && isAppInForeground && !stoppedByUser) {
+                    val current = settings.value
+                    val previousStatus = _routerStatus.value
+                    val result = apiClient.fetchModels(current.serverUrl, current.apiKey)
+
+                    if (result.isSuccess) {
+                        val models = result.getOrDefault(emptyList())
+                        if (previousStatus !is RouterStatus.Connected) {
+                            TermuxLogger.success(
+                                "9Router",
+                                "Terhubung ke 9Router (${models.size} model tersedia).",
+                            )
+                        }
+                        _routerStatus.value = RouterStatus.Connected(models.size)
+
+                        if (
+                            TermuxController.isTermuxInstalled(appContext) &&
+                            TermuxController.hasRunCommandPermission(appContext) &&
+                            !TermuxServiceState.isRunning.value
+                        ) {
+                            TermuxLogger.warn(
+                                "Watchdog",
+                                "Foreground service terdeteksi berhenti saat aplikasi terbuka; memulai ulang.",
+                            )
+                            TermuxAiService.start(appContext)
+                        }
+                        delay(15_000L)
+                    } else {
+                        val errReason = result.exceptionOrNull()?.message ?: "Tidak ada respons"
+                        val now = System.currentTimeMillis()
+                        if (previousStatus is RouterStatus.Connected) {
+                            TermuxLogger.error(
+                                "Watchdog",
+                                "Server 9Router tiba-tiba mati ($errReason) saat aplikasi terbuka.",
+                            )
+                        }
+
+                        val cooldownElapsed = (now - lastStartCommandAtMs) >= 15_000L
+                        val shouldRestart = (previousStatus is RouterStatus.Connected || cooldownElapsed) &&
+                            TermuxController.isTermuxInstalled(appContext) &&
+                            TermuxController.hasRunCommandPermission(appContext)
+
+                        if (shouldRestart && (previousStatus is RouterStatus.Connected || !TermuxServiceState.isRunning.value || cooldownElapsed)) {
+                            if (previousStatus is RouterStatus.Connected) {
+                                TermuxLogger.info(
+                                    "Watchdog",
+                                    "Melakukan restart otomatis Termux AI (perintah 2) dan foreground service.",
+                                )
+                            } else {
+                                TermuxLogger.info(
+                                    "Watchdog",
+                                    "9Router belum merespons ($errReason); mengirim ulang perintah menyalakan (2).",
+                                )
+                            }
+                            lastStartCommandAtMs = now
+                            TermuxAiService.start(appContext)
+                            TermuxController.sendStartCommand(appContext)
+                        } else {
+                            TermuxLogger.info(
+                                "9Router",
+                                "Menunggu 9Router siap ($errReason); cek ulang dalam 5 detik.",
+                            )
+                        }
+
+                        _routerStatus.value = RouterStatus.Starting
+                        delay(5_000L)
+                    }
+                }
+            } finally {
+                _isWatchdogActive.value = false
             }
         }
     }
@@ -165,16 +352,22 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             val current = settings.value
             val url = customUrl ?: current.serverUrl
             val key = customKey ?: current.apiKey
-            _routerStatus.value = RouterStatus.Checking
+            val wasPolling = statusPollingJob?.isActive == true
+            if (!wasPolling) {
+                _routerStatus.value = RouterStatus.Checking
+            }
             val result = apiClient.fetchModels(url, key)
             result.fold(
                 onSuccess = { models ->
+                    TermuxLogger.success("9Router", "Cek manual berhasil (${models.size} model).")
                     _routerStatus.value = RouterStatus.Connected(models.size)
                 },
                 onFailure = { err ->
-                    _routerStatus.value = RouterStatus.Disconnected(
-                        err.message ?: "Tidak dapat terhubung ke 9Router",
-                    )
+                    val msg = err.message ?: "Tidak dapat terhubung ke 9Router"
+                    TermuxLogger.warn("9Router", "Cek manual gagal: $msg")
+                    if (!wasPolling) {
+                        _routerStatus.value = RouterStatus.Disconnected(msg)
+                    }
                 },
             )
         }
