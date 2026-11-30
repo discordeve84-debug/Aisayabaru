@@ -5,6 +5,9 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.agent.AgentLoadOutcome
+import com.example.data.agent.AgentProfile
+import com.example.data.agent.AgentRepository
 import com.example.data.files.HermesFileCategory
 import com.example.data.files.HermesFileItem
 import com.example.data.files.HermesFileRepository
@@ -98,6 +101,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     private val chatRepository = ChatRepository(database.chatDao())
     private val tokenUsageRepository = TokenUsageRepository(database.tokenUsageDao())
     private val hermesRepository = HermesFileRepository(application)
+    private val agentRepository = AgentRepository(application, hermesRepository)
     private val apiClient = NineRouterApiClient()
     private val securityHistoryRepository = SecurityHistoryRepository(application)
     private val securityScanner = SecurityScanner(
@@ -207,6 +211,25 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _folderBrowserError = MutableStateFlow<String?>(null)
     val folderBrowserError: StateFlow<String?> = _folderBrowserError.asStateFlow()
+
+    // Agency Agents state
+    private val _agentList = MutableStateFlow<List<AgentProfile>>(emptyList())
+    val agentList: StateFlow<List<AgentProfile>> = _agentList.asStateFlow()
+
+    private val _agentLoading = MutableStateFlow(false)
+    val agentLoading: StateFlow<Boolean> = _agentLoading.asStateFlow()
+
+    private val _agentError = MutableStateFlow<String?>(null)
+    val agentError: StateFlow<String?> = _agentError.asStateFlow()
+
+    private val _agentEmptyReason = MutableStateFlow<String?>(null)
+    val agentEmptyReason: StateFlow<String?> = _agentEmptyReason.asStateFlow()
+
+    private val _agentSkippedTooLarge = MutableStateFlow<List<String>>(emptyList())
+    val agentSkippedTooLarge: StateFlow<List<String>> = _agentSkippedTooLarge.asStateFlow()
+
+    private val _agentSearchQuery = MutableStateFlow("")
+    val agentSearchQuery: StateFlow<String> = _agentSearchQuery.asStateFlow()
 
     private val _settingsDraft = MutableStateFlow(SettingsDraftState())
     val settingsDraft: StateFlow<SettingsDraftState> = _settingsDraft.asStateFlow()
@@ -496,22 +519,22 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             val current = settings.value
             val url = customUrl ?: current.serverUrl
             val key = customKey ?: current.apiKey
-            val wasPolling = statusPollingJob?.isActive == true
-            if (!wasPolling) {
+            val alreadyConnected = _routerStatus.value is RouterStatus.Connected
+            if (!alreadyConnected) {
                 updateRouterStatus(RouterStatus.Checking)
             }
             val result = apiClient.fetchModels(url, key)
             result.fold(
                 onSuccess = { models ->
-                    TermuxLogger.success("9Router", "Cek manual berhasil (${models.size} model).")
+                    if (!alreadyConnected) {
+                        TermuxLogger.success("9Router", "Cek manual berhasil (${models.size} model).")
+                    }
                     updateRouterStatus(RouterStatus.Connected(models.size))
                 },
                 onFailure = { err ->
                     val msg = err.message ?: "Tidak dapat terhubung ke 9Router"
-                    TermuxLogger.warn("9Router", "Cek manual gagal: $msg")
-                    if (!wasPolling) {
-                        updateRouterStatus(RouterStatus.Disconnected(msg))
-                    }
+                    TermuxLogger.warn("9Router", "Cek koneksi gagal: $msg")
+                    updateRouterStatus(RouterStatus.Disconnected(msg))
                 },
             )
         }
@@ -613,6 +636,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             reloadCurrentHermesDirectory()
             refreshHermesIndex(uri.toString(), rootDocumentId = null)
             openHermesFolderSelector(overrideTreeUri = uri.toString())
+            reloadAgents(notifyOnSkipped = false, validateActiveAgent = true)
             _snackbarEvents.tryEmit("Folder Hermes dipilih: $label")
         }
     }
@@ -687,8 +711,87 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             _folderStack.value = listOf(FolderBreadcrumb(null, label))
             reloadCurrentHermesDirectory()
             refreshHermesIndex(treeUri, effectiveRootId)
+            reloadAgents(notifyOnSkipped = false, validateActiveAgent = true)
             _snackbarEvents.tryEmit("Folder Hermes diatur ke: $label")
             onDone?.invoke()
+        }
+    }
+
+    // Agency Agents actions
+    fun openAgentPicker() {
+        _agentSearchQuery.value = ""
+        reloadAgents(notifyOnSkipped = true, validateActiveAgent = true)
+    }
+
+    fun updateAgentSearch(query: String) {
+        _agentSearchQuery.value = query
+    }
+
+    fun reloadAgents(
+        notifyOnSkipped: Boolean = true,
+        validateActiveAgent: Boolean = true,
+    ) {
+        val currentSettings = settings.value
+        viewModelScope.launch {
+            _agentLoading.value = true
+            _agentError.value = null
+            _agentEmptyReason.value = null
+            _agentSkippedTooLarge.value = emptyList()
+
+            when (val outcome = agentRepository.loadAgents(currentSettings.hermesTreeUri, currentSettings.hermesRootDocumentId)) {
+                is AgentLoadOutcome.Loaded -> {
+                    _agentList.value = outcome.agents
+                    _agentSkippedTooLarge.value = outcome.skippedTooLargeNames
+                    if (notifyOnSkipped && outcome.skippedTooLargeNames.isNotEmpty()) {
+                        val preview = outcome.skippedTooLargeNames.take(3).joinToString(", ")
+                        val extra = if (outcome.skippedTooLargeNames.size > 3) " (+${outcome.skippedTooLargeNames.size - 3} lainnya)" else ""
+                        _snackbarEvents.tryEmit("Melewati file agent > 60 KB: $preview$extra")
+                    }
+                    if (validateActiveAgent && !currentSettings.activeAgentDocumentId.isNullOrBlank()) {
+                        val stillExists = outcome.agents.any { it.documentId == currentSettings.activeAgentDocumentId }
+                        if (!stillExists) {
+                            val missingName = currentSettings.activeAgentName.ifBlank { "aktif" }
+                            settingsRepository.saveActiveAgent(null, null)
+                            _snackbarEvents.tryEmit("File agent \"$missingName\" sudah hilang. Kembali ke Tanpa agent.")
+                        }
+                    }
+                }
+                is AgentLoadOutcome.NoHermesFolder -> {
+                    _agentList.value = emptyList()
+                    _agentEmptyReason.value = outcome.reason
+                }
+                is AgentLoadOutcome.EmptyOrMissingAgentsFolder -> {
+                    _agentList.value = emptyList()
+                    _agentEmptyReason.value = outcome.reason
+                    _agentSkippedTooLarge.value = outcome.skippedTooLargeNames
+                    if (notifyOnSkipped && outcome.skippedTooLargeNames.isNotEmpty()) {
+                        val preview = outcome.skippedTooLargeNames.take(3).joinToString(", ")
+                        _snackbarEvents.tryEmit("Melewati file agent > 60 KB: $preview")
+                    }
+                    if (validateActiveAgent && !currentSettings.activeAgentDocumentId.isNullOrBlank()) {
+                        val missingName = currentSettings.activeAgentName.ifBlank { "aktif" }
+                        settingsRepository.saveActiveAgent(null, null)
+                        _snackbarEvents.tryEmit("File agent \"$missingName\" sudah hilang. Kembali ke Tanpa agent.")
+                    }
+                }
+                is AgentLoadOutcome.Error -> {
+                    _agentList.value = emptyList()
+                    _agentError.value = outcome.message
+                }
+            }
+            _agentLoading.value = false
+        }
+    }
+
+    fun selectAgent(agent: AgentProfile?) {
+        viewModelScope.launch {
+            if (agent == null) {
+                settingsRepository.saveActiveAgent(null, null)
+                _snackbarEvents.tryEmit("Tanpa agent dipilih")
+            } else {
+                settingsRepository.saveActiveAgent(agent.documentId, agent.name)
+                _snackbarEvents.tryEmit("Agent aktif: ${agent.name}")
+            }
         }
     }
 
@@ -942,12 +1045,34 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
 
-                // Read latest saved personality right before sending so changes apply immediately
+                // Read latest saved persona & agent right before sending so changes apply immediately
                 val latestSettings = settingsRepository.settingsFlow.first()
+                var activeAgentInstructions: String? = null
+                val savedAgentDocId = latestSettings.activeAgentDocumentId
+                if (!savedAgentDocId.isNullOrBlank()) {
+                    val freshAgent = agentRepository.loadAgentByDocumentId(
+                        treeUriString = latestSettings.hermesTreeUri,
+                        documentId = savedAgentDocId,
+                    )
+                    if (freshAgent == null) {
+                        val missingName = latestSettings.activeAgentName.ifBlank { "terpilih" }
+                        settingsRepository.saveActiveAgent(null, null)
+                        _snackbarEvents.tryEmit(
+                            "File agent \"$missingName\" sudah hilang. Kembali ke Tanpa agent.",
+                        )
+                    } else {
+                        activeAgentInstructions = freshAgent.instructions
+                        if (freshAgent.name != latestSettings.activeAgentName) {
+                            settingsRepository.saveActiveAgent(freshAgent.documentId, freshAgent.name)
+                        }
+                    }
+                }
+
                 val outgoingMessages = PersonalityPromptBuilder.applyToMessages(
                     trait = latestSettings.personalityTrait,
                     speechStyle = latestSettings.personalitySpeechStyle,
                     messages = rawOutgoingMessages,
+                    agentInstructions = activeAgentInstructions,
                 )
 
                 val result = apiClient.sendChatCompletion(
@@ -1207,11 +1332,17 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                 trait = trait,
                 speechStyle = speechStyle,
             )
+            val savedSummary = if (trait == PersonalityTrait.NORMAL) {
+                "Netral"
+            } else {
+                "${trait.displayName} • ${speechStyle.label}"
+            }
+            TermuxLogger.info("Persona", "Persona disimpan: $savedSummary")
             _snackbarEvents.tryEmit(
                 if (trait == PersonalityTrait.NORMAL) {
-                    "Personality kembali ke netral"
+                    "Persona kembali ke netral"
                 } else {
-                    "Personality aktif: ${trait.displayName} • ${speechStyle.label}"
+                    "Persona aktif: ${trait.displayName} • ${speechStyle.label}"
                 },
             )
         }
@@ -1223,7 +1354,8 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                 trait = PersonalityTrait.NORMAL,
                 speechStyle = SpeechStyle.MANUSIA,
             )
-            _snackbarEvents.tryEmit("Personality kembali ke netral")
+            TermuxLogger.info("Persona", "Persona disimpan: Netral")
+            _snackbarEvents.tryEmit("Persona kembali ke netral")
         }
     }
 

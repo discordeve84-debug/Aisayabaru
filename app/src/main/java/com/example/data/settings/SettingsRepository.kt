@@ -49,6 +49,8 @@ data class AppSettings(
     val autoStopOnClose: Boolean = false,
     val personalityTrait: PersonalityTrait = PersonalityTrait.NORMAL,
     val personalitySpeechStyle: SpeechStyle = SpeechStyle.MANUSIA,
+    val activeAgentDocumentId: String? = null,
+    val activeAgentName: String = "",
 ) {
     companion object {
         const val DEFAULT_SERVER_URL = "http://127.0.0.1:20128/v1"
@@ -78,6 +80,8 @@ class SettingsRepository(
         val AUTO_STOP_ON_CLOSE = booleanPreferencesKey("auto_stop_on_close")
         val PERSONALITY_TRAIT = stringPreferencesKey("personality_trait")
         val PERSONALITY_SPEECH_STYLE = stringPreferencesKey("personality_speech_style")
+        val ACTIVE_AGENT_DOC_ID = stringPreferencesKey("active_agent_doc_id")
+        val ACTIVE_AGENT_NAME = stringPreferencesKey("active_agent_name")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -104,6 +108,8 @@ class SettingsRepository(
             autoStopOnClose = prefs[Keys.AUTO_STOP_ON_CLOSE] ?: false,
             personalityTrait = PersonalityTrait.fromId(prefs[Keys.PERSONALITY_TRAIT]),
             personalitySpeechStyle = SpeechStyle.fromId(prefs[Keys.PERSONALITY_SPEECH_STYLE]),
+            activeAgentDocumentId = prefs[Keys.ACTIVE_AGENT_DOC_ID]?.takeIf { it.isNotBlank() },
+            activeAgentName = prefs[Keys.ACTIVE_AGENT_NAME].orEmpty(),
         )
     }
 
@@ -189,6 +195,21 @@ class SettingsRepository(
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.PERSONALITY_TRAIT] = trait.id
             prefs[Keys.PERSONALITY_SPEECH_STYLE] = speechStyle.id
+        }
+    }
+
+    suspend fun saveActiveAgent(
+        documentId: String?,
+        name: String?,
+    ) {
+        context.settingsDataStore.edit { prefs ->
+            if (documentId.isNullOrBlank()) {
+                prefs.remove(Keys.ACTIVE_AGENT_DOC_ID)
+                prefs.remove(Keys.ACTIVE_AGENT_NAME)
+            } else {
+                prefs[Keys.ACTIVE_AGENT_DOC_ID] = documentId
+                prefs[Keys.ACTIVE_AGENT_NAME] = name.orEmpty()
+            }
         }
     }
 

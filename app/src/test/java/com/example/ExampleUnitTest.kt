@@ -402,4 +402,93 @@ class ExampleUnitTest {
             }
         }
     }
+
+    @Test
+    fun agentMarkdownParserExtractsFrontmatterAndHandlesFallbacks() {
+        assertEquals(61_440L, com.example.data.agent.AgentMarkdownParser.MAX_AGENT_FILE_BYTES)
+
+        val quotedFrontmatter = """
+            ---
+            name: "Frontend Architect"
+            description: 'Spesialis UI & Compose modern'
+            color: cyan
+            ---
+
+            # Peran
+            Selalu buat komponen modular.
+        """.trimIndent()
+
+        val parsed = com.example.data.agent.AgentMarkdownParser.parse(
+            fileName = "frontend-architect.md",
+            rawMarkdown = quotedFrontmatter,
+            documentId = "doc-1",
+            sizeBytes = 512L,
+        )
+        assertEquals("Frontend Architect", parsed.name)
+        assertEquals("Spesialis UI & Compose modern", parsed.description)
+        assertEquals("# Peran\nSelalu buat komponen modular.", parsed.instructions)
+        assertEquals("doc-1", parsed.documentId)
+
+        val plainMd = "\uFEFFBantu pengguna merancang arsitektur bersih.\r\nGunakan bahasa yang jelas."
+        val noFrontmatter = com.example.data.agent.AgentMarkdownParser.parse(
+            fileName = "catatan-agent.md",
+            rawMarkdown = plainMd,
+            documentId = "doc-2",
+            sizeBytes = 128L,
+        )
+        assertEquals("catatan-agent.md", noFrontmatter.name)
+        assertEquals("", noFrontmatter.description)
+        assertEquals("Bantu pengguna merancang arsitektur bersih.\nGunakan bahasa yang jelas.", noFrontmatter.instructions)
+    }
+
+    @Test
+    fun personalityPromptBuilderCombinesAgentPersonaAndWebInExactOrder() {
+        val convo = listOf(
+            com.example.data.network.OutgoingChatMessage(role = "user", text = "Buatkan layout"),
+            com.example.data.network.OutgoingChatMessage(
+                role = "system",
+                text = "<DATA_HASIL_WEB index=\"1\">Info web</DATA_HASIL_WEB>",
+            ),
+        )
+
+        // Agent only (Persona Normal)
+        val agentOnly = com.example.data.personality.PersonalityPromptBuilder.applyToMessages(
+            trait = com.example.data.personality.PersonalityTrait.NORMAL,
+            speechStyle = com.example.data.personality.SpeechStyle.MANUSIA,
+            messages = listOf(com.example.data.network.OutgoingChatMessage(role = "user", text = "Halo")),
+            agentInstructions = "INSTRUKSI_AGENT_KHUSUS",
+        )
+        assertEquals(2, agentOnly.size)
+        assertEquals("system", agentOnly[0].role)
+        assertEquals(true, agentOnly[0].text.contains("INSTRUKSI_AGENT_KHUSUS"))
+        assertEquals(
+            true,
+            agentOnly[0].text.contains(com.example.data.personality.PersonalityPromptBuilder.PROMPT_AGENT_CAPABILITY_CONSTRAINT),
+        )
+        assertEquals(false, agentOnly[0].text.contains("Kamu adalah Kafka"))
+
+        // Agent + Persona + Web context -> strictly 1 system message in exact order
+        val combined = com.example.data.personality.PersonalityPromptBuilder.applyToMessages(
+            trait = com.example.data.personality.PersonalityTrait.TSUNDERE,
+            speechStyle = com.example.data.personality.SpeechStyle.MANUSIA,
+            messages = convo,
+            agentInstructions = "INSTRUKSI_AGENT_KHUSUS",
+        )
+        assertEquals(2, combined.size)
+        assertEquals(1, combined.count { it.role == "system" })
+        assertEquals("system", combined[0].role)
+        assertEquals("user", combined[1].role)
+
+        val sys = combined[0].text
+        val idxAgent = sys.indexOf("INSTRUKSI_AGENT_KHUSUS")
+        val idxPersona = sys.indexOf("Kamu adalah Kafka")
+        val idxConstraint = sys.indexOf(
+            com.example.data.personality.PersonalityPromptBuilder.PROMPT_AGENT_CAPABILITY_CONSTRAINT,
+        )
+        val idxWeb = sys.indexOf("<DATA_HASIL_WEB index=\"1\">")
+        assertEquals(true, idxAgent >= 0)
+        assertEquals(true, idxPersona > idxAgent)
+        assertEquals(true, idxConstraint > idxPersona)
+        assertEquals(true, idxWeb > idxConstraint)
+    }
 }

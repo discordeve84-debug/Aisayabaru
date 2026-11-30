@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,7 +28,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
@@ -79,6 +79,7 @@ import com.example.ui.RouterStatus
 import com.example.ui.SettingsDraftState
 import com.example.ui.components.DarkOutlinedPillButton
 import com.example.ui.components.GothicAtmosphereBackdrop
+import com.example.ui.components.HamburgerMenuButton
 import com.example.ui.components.LiveConnectionIndicator
 import com.example.ui.components.MagentaPillButton
 import com.example.ui.components.TokenLimitBar
@@ -107,7 +108,7 @@ fun SettingsScreen(
     todayUsedTokens: Long,
     routerStatus: RouterStatus,
     onCheckStatus: () -> Unit,
-    onBackClick: () -> Unit,
+    onMenuClick: () -> Unit,
     onDailyTokenLimitChange: (String) -> Unit,
     onOpenTokenStats: () -> Unit,
     onServerUrlChange: (String) -> Unit,
@@ -143,23 +144,18 @@ fun SettingsScreen(
                 .widthIn(max = 600.dp)
                 .align(Alignment.Center)
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
-            // Header matching mockup
+            // Header with hamburger menu
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                IconButton(
-                    onClick = onBackClick,
-                    modifier = Modifier.testTag("settings_back_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Kembali ke Home",
-                        tint = MagentaText,
-                    )
-                }
+                HamburgerMenuButton(
+                    onClick = onMenuClick,
+                    testTag = "settings_menu_button",
+                )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     text = "Pengaturan",
@@ -252,7 +248,7 @@ fun SettingsScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Personality",
+                            text = "Persona",
                             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                             color = MagentaText,
                         )
@@ -270,7 +266,7 @@ fun SettingsScreen(
                     }
                     Icon(
                         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = "Buka menu Personality",
+                        contentDescription = "Buka menu Persona",
                         tint = MagentaTextMuted,
                     )
                 }

@@ -28,6 +28,9 @@ object PersonalityPromptBuilder {
         SpeechStyle.IMUT -> "nada manis, sesekali \"~\" atau \"♡\", tidak berlebihan."
     }
 
+    const val PROMPT_AGENT_CAPABILITY_CONSTRAINT =
+        "Jawab dalam bahasa Indonesia kecuali diminta lain. Di aplikasi ini kamu tidak bisa menjalankan perintah, membuka internet sendiri, atau mengubah file. Jangan mengaku sudah melakukannya. Berikan langkah atau kodenya."
+
     /**
      * Builds the system prompt string matching the updated specification.
      * Returns null when [trait] is [PersonalityTrait.NORMAL].
@@ -51,25 +54,61 @@ object PersonalityPromptBuilder {
     }
 
     /**
-     * Inserts a single `role = "system"` message at index 0 when [trait] != [PersonalityTrait.NORMAL].
+     * Builds the combined primary system instructions when an Agent and/or Persona is active.
+     * Order when Agent is active:
+     * 1. Agent instructions
+     * 2. Persona rules (if [trait] != [PersonalityTrait.NORMAL])
+     * 3. [PROMPT_AGENT_CAPABILITY_CONSTRAINT]
+     */
+    fun buildCombinedSystemInstructions(
+        trait: PersonalityTrait,
+        speechStyle: SpeechStyle,
+        agentInstructions: String? = null,
+    ): String? {
+        val cleanAgent = agentInstructions?.trim()?.takeIf { it.isNotEmpty() }
+        val personaPrompt = buildSystemPrompt(trait, speechStyle)
+
+        if (cleanAgent == null && personaPrompt == null) return null
+
+        val parts = mutableListOf<String>()
+        if (cleanAgent != null) {
+            parts += cleanAgent
+        }
+        if (personaPrompt != null) {
+            parts += personaPrompt
+        }
+        if (cleanAgent != null) {
+            parts += PROMPT_AGENT_CAPABILITY_CONSTRAINT
+        }
+        return parts.joinToString("\n\n")
+    }
+
+    /**
+     * Inserts a single `role = "system"` message at index 0 when [trait] != [PersonalityTrait.NORMAL]
+     * or [agentInstructions] is active.
      * If there are any pre-existing system messages (e.g., web search context), their text is merged
      * rather than replaced so the outgoing request contains strictly ONE system message at index 0.
-     * When [trait] == [PersonalityTrait.NORMAL], returns [messages] untouched.
+     * When both agent and persona are inactive, returns [messages] untouched.
      */
     fun applyToMessages(
         trait: PersonalityTrait,
         speechStyle: SpeechStyle,
         messages: List<OutgoingChatMessage>,
+        agentInstructions: String? = null,
     ): List<OutgoingChatMessage> {
-        val personalitySystem = buildSystemPrompt(trait, speechStyle) ?: return messages
+        val primarySystem = buildCombinedSystemInstructions(
+            trait = trait,
+            speechStyle = speechStyle,
+            agentInstructions = agentInstructions,
+        ) ?: return messages
         val extraSystemParts = messages
             .filter { it.role == "system" && it.text.isNotBlank() }
             .map { it.text.trim() }
         val combinedSystem = if (extraSystemParts.isEmpty()) {
-            personalitySystem
+            primarySystem
         } else {
             buildString {
-                append(personalitySystem)
+                append(primarySystem)
                 append("\n\n")
                 append(extraSystemParts.joinToString("\n\n"))
             }

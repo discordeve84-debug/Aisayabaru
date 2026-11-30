@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,12 +32,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -73,6 +72,7 @@ import com.example.data.security.SecurityScreenPhase
 import com.example.data.security.SecuritySeverity
 import com.example.data.security.SecurityUiState
 import com.example.ui.components.GothicAtmosphereBackdrop
+import com.example.ui.components.HamburgerMenuButton
 import com.example.ui.components.WingOrnamentMode
 import com.example.ui.theme.MagentaAccentText
 import com.example.ui.theme.MagentaBg
@@ -93,7 +93,7 @@ import com.example.ui.theme.StatusSecurityWarning
 fun SecurityScreen(
     uiState: SecurityUiState,
     kafkaExpressionId: String,
-    onBackClick: () -> Unit,
+    onMenuClick: () -> Unit,
     onStartScan: () -> Unit,
     onCancelScan: () -> Unit,
     onShowMessage: (String) -> Unit,
@@ -125,23 +125,18 @@ fun SecurityScreen(
                 .widthIn(max = 600.dp)
                 .align(Alignment.TopCenter)
                 .verticalScroll(scrollState)
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
-            // Header: Back, Kafka avatar, "Security" title, "Laporan" pill
+            // Header: Hamburger, Kafka avatar, "Security" title, "Laporan" pill
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                IconButton(
-                    onClick = onBackClick,
-                    modifier = Modifier.testTag("security_back_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Kembali ke Home",
-                        tint = MagentaText,
-                    )
-                }
+                HamburgerMenuButton(
+                    onClick = onMenuClick,
+                    testTag = "security_menu_button",
+                )
 
                 Image(
                     painter = painterResource(id = avatarRes),

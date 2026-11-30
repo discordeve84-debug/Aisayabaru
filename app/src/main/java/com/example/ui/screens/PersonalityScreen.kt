@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,11 +26,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -58,6 +57,7 @@ import com.example.data.model.KafkaModelSheet
 import com.example.data.personality.PersonalityTrait
 import com.example.data.personality.SpeechStyle
 import com.example.ui.components.GothicAtmosphereBackdrop
+import com.example.ui.components.HamburgerMenuButton
 import com.example.ui.components.MagentaPillButton
 import com.example.ui.components.WingOrnamentMode
 import com.example.ui.theme.MagentaAccentText
@@ -77,7 +77,7 @@ fun PersonalityScreen(
     kafkaExpressionId: String,
     onApplyPersonality: (PersonalityTrait, SpeechStyle) -> Unit,
     onResetToNeutral: () -> Unit,
-    onBackClick: () -> Unit,
+    onMenuClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val avatarRes = KafkaModelSheet.expressionDrawable(kafkaExpressionId)
@@ -101,23 +101,18 @@ fun PersonalityScreen(
                 .widthIn(max = 600.dp)
                 .align(Alignment.Center)
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            // Header: tombol kembali, avatar Kafka, judul "Personality", subjudul "Kafka • AI Saya"
+            // Header: tombol hamburger, avatar Kafka, judul "Persona", subjudul "Kafka • AI Saya"
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                IconButton(
-                    onClick = onBackClick,
-                    modifier = Modifier.testTag("personality_back_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Kembali",
-                        tint = MagentaText,
-                    )
-                }
+                HamburgerMenuButton(
+                    onClick = onMenuClick,
+                    testTag = "personality_menu_button",
+                )
 
                 Image(
                     painter = painterResource(id = avatarRes),
@@ -133,7 +128,7 @@ fun PersonalityScreen(
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Personality",
+                        text = "Persona",
                         style = MaterialTheme.typography.headlineSmall,
                         color = MagentaText,
                     )

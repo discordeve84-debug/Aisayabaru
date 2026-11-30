@@ -1,6 +1,5 @@
 package com.example.ui.screens
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -17,16 +16,15 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
@@ -59,6 +57,7 @@ import com.example.data.local.StatsBucket
 import com.example.data.local.StatsPeriodTab
 import com.example.data.local.TokenStatsCalculator
 import com.example.data.local.TokenStatsSummary
+import com.example.ui.components.HamburgerMenuButton
 import kotlin.math.ceil
 
 private val StatsBackground = Color(0xFF170A14)
@@ -84,13 +83,9 @@ fun TokenStatsScreen(
     onSelectTab: (StatsPeriodTab) -> Unit,
     onPreviousPeriod: () -> Unit,
     onNextPeriod: () -> Unit,
-    onBackClick: () -> Unit,
+    onMenuClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BackHandler {
-        onBackClick()
-    }
-
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -102,23 +97,18 @@ fun TokenStatsScreen(
                 .widthIn(max = 640.dp)
                 .align(Alignment.Center)
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
-            // Top Header with back button + winged star emblem + title matching template_*.png
+            // Top Header with hamburger button + winged star emblem + title
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                IconButton(
-                    onClick = onBackClick,
-                    modifier = Modifier.testTag("stats_back_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Kembali ke Pengaturan",
-                        tint = StatsTextColor,
-                    )
-                }
+                HamburgerMenuButton(
+                    onClick = onMenuClick,
+                    testTag = "stats_menu_button",
+                )
 
                 Image(
                     painter = painterResource(id = R.drawable.ic_launcher_foreground),

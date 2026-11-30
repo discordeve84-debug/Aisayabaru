@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -83,6 +84,7 @@ import com.example.ui.RouterStatus
 import com.example.ui.components.DarkOutlinedPillButton
 import com.example.ui.components.GothicAtmosphereBackdrop
 import com.example.ui.components.GothicStarEmblem
+import com.example.ui.components.HamburgerMenuButton
 import com.example.ui.components.LiveConnectionIndicator
 import com.example.ui.components.MagentaPillButton
 import com.example.ui.components.WingOrnamentMode
@@ -108,6 +110,7 @@ fun HomeScreen(
     routerStatus: RouterStatus,
     termuxPermissionDenied: Boolean,
     termuxErrorMessage: String?,
+    onMenuClick: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onCheckStatus: () -> Unit,
     onStartChat: () -> Unit,
@@ -157,6 +160,7 @@ fun HomeScreen(
                 .fillMaxWidth()
                 .heightIn(min = viewportHeight)
                 .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
                 .padding(horizontal = 20.dp, vertical = 12.dp),
         ) {
             Column(
@@ -166,29 +170,41 @@ fun HomeScreen(
                     .fillMaxWidth()
                     .heightIn(min = (viewportHeight - 24.dp).coerceAtLeast(0.dp)),
             ) {
-                // Header matching mockup
+                // Header with top-left hamburger + centered emblem and app title
                 val appTitle = stringResource(id = R.string.app_name)
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center,
-                ) {
-                    GothicStarEmblem(size = 38.dp)
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = appTitle,
-                        style = MaterialTheme.typography.displaySmall.copy(
-                            fontSize = 32.sp,
-                            color = Color(0xFFFFD8EC),
-                        ),
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    HamburgerMenuButton(
+                        onClick = onMenuClick,
+                        testTag = "home_menu_button",
+                        modifier = Modifier.align(Alignment.CenterStart),
                     )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.align(Alignment.Center),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            GothicStarEmblem(size = 38.dp)
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = appTitle,
+                                style = MaterialTheme.typography.displaySmall.copy(
+                                    fontSize = 32.sp,
+                                    color = Color(0xFFFFD8EC),
+                                ),
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Asisten pribadi di HP Anda",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MagentaTextMuted,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
                 }
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Asisten pribadi di HP Anda",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MagentaTextMuted,
-                    textAlign = TextAlign.Center,
-                )
 
                 Spacer(modifier = Modifier.height(10.dp))
 

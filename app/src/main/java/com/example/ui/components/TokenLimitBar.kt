@@ -73,6 +73,8 @@ fun TokenLimitBar(
     usedTokens: Long,
     dailyLimit: Long,
     modifier: Modifier = Modifier,
+    showSummaryText: Boolean = true,
+    showWarningBanner: Boolean = true,
 ) {
     val remainingRatio = TokenBarMath.computeRemainingRatio(usedTokens, dailyLimit)
     val usedPercent = TokenBarMath.computeUsedPercent(usedTokens, dailyLimit)
@@ -132,53 +134,57 @@ fun TokenLimitBar(
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        if (showSummaryText) {
+            Spacer(modifier = Modifier.height(6.dp))
 
-        val formattedUsed = TokenStatsCalculator.formatIndonesianNumber(usedTokens.coerceAtLeast(0L))
-        val formattedLimit = TokenStatsCalculator.formatIndonesianNumber(dailyLimit.coerceAtLeast(1L))
-        Text(
-            text = "Terpakai $formattedUsed dari $formattedLimit token ($usedPercent%)",
-            style = MaterialTheme.typography.bodySmall.copy(
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-            ),
-            color = if (usedPercent >= 100) StatusError else MagentaTextMuted,
-            modifier = Modifier.testTag("settings_token_usage_summary"),
-        )
+            val formattedUsed = TokenStatsCalculator.formatIndonesianNumber(usedTokens.coerceAtLeast(0L))
+            val formattedLimit = TokenStatsCalculator.formatIndonesianNumber(dailyLimit.coerceAtLeast(1L))
+            Text(
+                text = "Terpakai $formattedUsed dari $formattedLimit token ($usedPercent%)",
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
+                color = if (usedPercent >= 100) StatusError else MagentaTextMuted,
+                modifier = Modifier.testTag("settings_token_usage_summary"),
+            )
+        }
 
-        AnimatedVisibility(visible = usedPercent >= 80) {
-            val isExhausted = usedPercent >= 100 || remainingRatio <= 0f
-            val alertColor = if (isExhausted) StatusError else StatusWarning
-            val alertText = if (isExhausted) {
-                "Limit harian habis ($usedPercent%). Reset otomatis pukul 00.00."
-            } else {
-                "Peringatan: pemakaian token harian sudah mencapai $usedPercent%."
-            }
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = alertColor.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, alertColor.copy(alpha = 0.7f)),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 8.dp)
-                    .testTag("settings_token_limit_warning"),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+        if (showWarningBanner) {
+            AnimatedVisibility(visible = usedPercent >= 80) {
+                val isExhausted = usedPercent >= 100 || remainingRatio <= 0f
+                val alertColor = if (isExhausted) StatusError else StatusWarning
+                val alertText = if (isExhausted) {
+                    "Limit harian habis ($usedPercent%). Reset otomatis pukul 00.00."
+                } else {
+                    "Peringatan: pemakaian token harian sudah mencapai $usedPercent%."
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = alertColor.copy(alpha = 0.14f),
+                    border = BorderStroke(1.dp, alertColor.copy(alpha = 0.7f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .testTag("settings_token_limit_warning"),
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.WarningAmber,
-                        contentDescription = null,
-                        tint = alertColor,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = alertText,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                        color = MagentaText,
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.WarningAmber,
+                            contentDescription = null,
+                            tint = alertColor,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = alertText,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                            color = MagentaText,
+                        )
+                    }
                 }
             }
         }

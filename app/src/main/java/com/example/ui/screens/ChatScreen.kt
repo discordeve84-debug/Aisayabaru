@@ -11,15 +11,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -29,21 +33,25 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PictureAsPdf
+import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,9 +60,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -78,6 +90,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.agent.AgentProfile
 import com.example.data.files.HermesFileCategory
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatRepository
@@ -88,8 +101,11 @@ import com.example.data.personality.PersonalityTrait
 import com.example.data.personality.SpeechStyle
 import com.example.ui.PendingAttachmentUi
 import com.example.ui.RouterStatus
+import com.example.ui.components.DarkOutlinedPillButton
 import com.example.ui.components.GothicAtmosphereBackdrop
+import com.example.ui.components.HamburgerMenuButton
 import com.example.ui.components.LiveConnectionIndicator
+import com.example.ui.components.MagentaPillButton
 import com.example.ui.components.WingOrnamentMode
 import com.example.ui.theme.MagentaAccentText
 import com.example.ui.theme.MagentaBannerBg
@@ -125,16 +141,30 @@ fun ChatScreen(
     isSending: Boolean,
     sendingStatusText: String,
     isWebSearchEnabled: Boolean,
+    activeAgentDocumentId: String?,
+    activeAgentName: String?,
+    agents: List<AgentProfile>,
+    agentsLoading: Boolean,
+    agentsError: String?,
+    agentsEmptyReason: String?,
+    agentsSkippedTooLarge: List<String>,
+    agentSearchQuery: String,
+    hasHermesFolderConfigured: Boolean,
     isPreparingFile: Boolean,
     isDailyLimitExhausted: Boolean,
     onCheckStatus: () -> Unit,
-    onBackClick: () -> Unit,
+    onMenuClick: () -> Unit,
     onOpenPersonality: () -> Unit,
     onNewChat: () -> Unit,
     onSelectSession: (Long) -> Unit,
     onDeleteSession: (Long) -> Unit,
     onInputChange: (String) -> Unit,
     onToggleWebSearch: () -> Unit,
+    onOpenAgentPicker: () -> Unit,
+    onAgentSearchChange: (String) -> Unit,
+    onReloadAgents: () -> Unit,
+    onSelectAgent: (AgentProfile?) -> Unit,
+    onPickHermesFolder: () -> Unit,
     onOpenFilePicker: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onSend: () -> Unit,
@@ -146,6 +176,7 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val clipboard = LocalClipboardManager.current
     var showHistorySheet by remember { mutableStateOf(false) }
+    var showAgentSheet by remember { mutableStateOf(false) }
     var showLimitConfirmDialog by remember { mutableStateOf(false) }
     val avatarRes = KafkaModelSheet.expressionDrawable(kafkaExpressionId)
 
@@ -160,7 +191,7 @@ fun ChatScreen(
         modifier = modifier
             .fillMaxSize()
             .background(MagentaBg)
-            .imePadding(),
+            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
     ) {
         GothicAtmosphereBackdrop(
             wingMode = WingOrnamentMode.SUBTLE_BOTH,
@@ -206,16 +237,10 @@ fun ChatScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                IconButton(
-                    onClick = onBackClick,
-                    modifier = Modifier.testTag("chat_back_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                        contentDescription = "Kembali ke Home",
-                        tint = MagentaText,
-                    )
-                }
+                HamburgerMenuButton(
+                    onClick = onMenuClick,
+                    testTag = "chat_menu_button",
+                )
 
                 Box(
                     modifier = Modifier
@@ -226,7 +251,7 @@ fun ChatScreen(
                 ) {
                     Image(
                         painter = painterResource(id = avatarRes),
-                        contentDescription = "Avatar Kafka, buka Personality (${personalityTrait.displayName})",
+                        contentDescription = "Avatar Kafka, buka Persona (${personalityTrait.displayName})",
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .size(38.dp)
@@ -258,7 +283,7 @@ fun ChatScreen(
                         } else {
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = "Personality Normal",
+                                contentDescription = "Persona Normal",
                                 tint = MagentaTextMuted,
                                 modifier = Modifier.size(13.dp),
                             )
@@ -463,6 +488,16 @@ fun ChatScreen(
                         WebSearchToggleChip(
                             enabled = isWebSearchEnabled,
                             onClick = onToggleWebSearch,
+                        )
+                    }
+
+                    item(key = "agent_chip") {
+                        AgentSelectorChip(
+                            activeAgentName = activeAgentName,
+                            onClick = {
+                                onOpenAgentPicker()
+                                showAgentSheet = true
+                            },
                         )
                     }
 
@@ -747,6 +782,30 @@ fun ChatScreen(
                 }
             }
         }
+    }
+
+    if (showAgentSheet) {
+        AgentPickerBottomSheet(
+            agents = agents,
+            activeAgentDocumentId = activeAgentDocumentId,
+            searchQuery = agentSearchQuery,
+            isLoading = agentsLoading,
+            errorMessage = agentsError,
+            emptyReason = agentsEmptyReason,
+            skippedTooLargeNames = agentsSkippedTooLarge,
+            hasFolderConfigured = hasHermesFolderConfigured,
+            onSearchChange = onAgentSearchChange,
+            onReload = onReloadAgents,
+            onSelectAgent = { selected ->
+                onSelectAgent(selected)
+                showAgentSheet = false
+            },
+            onPickFolderClick = {
+                showAgentSheet = false
+                onPickHermesFolder()
+            },
+            onDismiss = { showAgentSheet = false },
+        )
     }
 }
 
@@ -1113,6 +1172,413 @@ private fun WebSearchToggleChip(
                         .clip(CircleShape)
                         .background(MagentaPrimaryBright),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AgentSelectorChip(
+    activeAgentName: String?,
+    onClick: () -> Unit,
+) {
+    val hasActiveAgent = !activeAgentName.isNullOrBlank()
+    Surface(
+        shape = CircleShape,
+        color = if (hasActiveAgent) MagentaBannerBg.copy(alpha = 0.88f) else MagentaInputBg.copy(alpha = 0.92f),
+        border = BorderStroke(
+            width = if (hasActiveAgent) 1.3.dp else 1.dp,
+            color = if (hasActiveAgent) MagentaPrimaryBright else MagentaBorder,
+        ),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .testTag("chat_agent_chip"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Psychology,
+                contentDescription = if (hasActiveAgent) "Agent aktif: $activeAgentName" else "Pilih Agent",
+                tint = if (hasActiveAgent) MagentaPrimaryBright else MagentaTextMuted,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = if (hasActiveAgent) activeAgentName.orEmpty() else "Agent",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (hasActiveAgent) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = if (hasActiveAgent) MagentaText else MagentaTextMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 148.dp),
+            )
+            if (hasActiveAgent) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(MagentaPrimaryBright),
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun AgentPickerBottomSheet(
+    agents: List<AgentProfile>,
+    activeAgentDocumentId: String?,
+    searchQuery: String,
+    isLoading: Boolean,
+    errorMessage: String?,
+    emptyReason: String?,
+    skippedTooLargeNames: List<String>,
+    hasFolderConfigured: Boolean,
+    onSearchChange: (String) -> Unit,
+    onReload: () -> Unit,
+    onSelectAgent: (AgentProfile?) -> Unit,
+    onPickFolderClick: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val filteredAgents = remember(agents, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isEmpty()) {
+            agents
+        } else {
+            agents.filter {
+                it.name.contains(q, ignoreCase = true) ||
+                    it.description.contains(q, ignoreCase = true) ||
+                    it.fileName.contains(q, ignoreCase = true)
+            }
+        }
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MagentaCard,
+        contentColor = MagentaText,
+        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 24.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Psychology,
+                    contentDescription = null,
+                    tint = MagentaAccentText,
+                    modifier = Modifier.size(24.dp),
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Pilih Agent",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    )
+                    Text(
+                        text = "Baca file .md dari subfolder agents di Folder Hermes",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MagentaTextMuted,
+                    )
+                }
+                IconButton(
+                    onClick = onReload,
+                    modifier = Modifier.testTag("agent_reload_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Muat ulang daftar agent",
+                        tint = MagentaAccentText,
+                    )
+                }
+                IconButton(
+                    onClick = onPickFolderClick,
+                    modifier = Modifier.testTag("agent_header_pick_folder_button"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Folder,
+                        contentDescription = "Pilih Folder Hermes",
+                        tint = MagentaTextMuted,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = onSearchChange,
+                placeholder = { Text("Cari agent…", color = MagentaTextMuted) },
+                leadingIcon = {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MagentaTextMuted,
+                    )
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = { onSearchChange("") }) {
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Hapus pencarian",
+                                tint = MagentaTextMuted,
+                            )
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = CircleShape,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MagentaInputBg,
+                    unfocusedContainerColor = MagentaInputBg,
+                    focusedBorderColor = MagentaPrimary,
+                    unfocusedBorderColor = MagentaBorder,
+                    focusedTextColor = MagentaText,
+                    unfocusedTextColor = MagentaText,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("agent_search_input"),
+            )
+
+            if (skippedTooLargeNames.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MagentaInputBg.copy(alpha = 0.85f),
+                    border = BorderStroke(1.dp, MagentaBorder),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = "Dilewati (> 60 KB): ${skippedTooLargeNames.joinToString(", ")}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MagentaAccentText,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            // Option "Tanpa agent"
+            val isNoneSelected = activeAgentDocumentId.isNullOrBlank()
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = if (isNoneSelected) MagentaBannerBg.copy(alpha = 0.55f) else MagentaInputBg,
+                border = BorderStroke(1.dp, if (isNoneSelected) MagentaPrimaryBright else MagentaBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(14.dp))
+                    .clickable { onSelectAgent(null) }
+                    .testTag("agent_none_option"),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Tanpa agent",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MagentaText,
+                        )
+                        Text(
+                            text = "Gunakan mode chat standar tanpa instruksi keahlian khusus",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MagentaTextMuted,
+                        )
+                    }
+                    if (isNoneSelected) {
+                        Icon(
+                            imageVector = Icons.Rounded.Check,
+                            contentDescription = "Aktif",
+                            tint = MagentaPrimaryBright,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 180.dp, max = 360.dp),
+            ) {
+                when {
+                    isLoading -> {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(180.dp),
+                        ) {
+                            CircularProgressIndicator(color = MagentaPrimaryBright)
+                        }
+                    }
+
+                    !hasFolderConfigured || emptyReason != null -> {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 20.dp, horizontal = 8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.FolderOpen,
+                                contentDescription = null,
+                                tint = MagentaAccentText,
+                                modifier = Modifier.size(40.dp),
+                            )
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = emptyReason
+                                    ?: "Folder Hermes belum dipilih. Pilih folder yang berisi subfolder agents.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MagentaTextMuted,
+                            )
+                            Spacer(modifier = Modifier.height(14.dp))
+                            MagentaPillButton(
+                                text = "Pilih Folder Hermes",
+                                onClick = onPickFolderClick,
+                                icon = Icons.Outlined.FolderOpen,
+                                testTag = "agent_pick_folder_button",
+                            )
+                        }
+                    }
+
+                    errorMessage != null -> {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 20.dp),
+                        ) {
+                            Text(
+                                text = errorMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = StatusError,
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                DarkOutlinedPillButton(
+                                    text = "Muat ulang",
+                                    onClick = onReload,
+                                    icon = Icons.Rounded.Refresh,
+                                )
+                                DarkOutlinedPillButton(
+                                    text = "Pilih Folder",
+                                    onClick = onPickFolderClick,
+                                    icon = Icons.Outlined.FolderOpen,
+                                )
+                            }
+                        }
+                    }
+
+                    filteredAgents.isEmpty() -> {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 28.dp),
+                        ) {
+                            Text(
+                                text = "Tidak ada agent yang cocok dengan \"$searchQuery\"",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MagentaTextMuted,
+                            )
+                        }
+                    }
+
+                    else -> {
+                        LazyColumn(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(filteredAgents, key = { it.documentId }) { agent ->
+                                val selected = agent.documentId == activeAgentDocumentId
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = if (selected) MagentaBannerBg.copy(alpha = 0.55f) else MagentaInputBg,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (selected) MagentaPrimaryBright else MagentaBorder,
+                                    ),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { onSelectAgent(agent) }
+                                        .testTag("agent_list_item"),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = agent.name,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
+                                                color = MagentaText,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                            if (agent.description.isNotBlank()) {
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Text(
+                                                    text = agent.description,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MagentaTextMuted,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            } else {
+                                                Spacer(modifier = Modifier.height(2.dp))
+                                                Text(
+                                                    text = agent.fileName,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MagentaTextMuted,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
+                                                )
+                                            }
+                                        }
+                                        if (selected) {
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Icon(
+                                                imageVector = Icons.Rounded.Check,
+                                                contentDescription = "Aktif",
+                                                tint = MagentaPrimaryBright,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

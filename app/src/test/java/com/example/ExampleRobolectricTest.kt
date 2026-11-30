@@ -190,4 +190,39 @@ class ExampleRobolectricTest {
         )
         assertEquals("user", arr.getJSONObject(1).getString("role"))
     }
+
+    @Test
+    fun `drawer drawables exist and version matches 1_6`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals(7, BuildConfig.VERSION_CODE)
+        assertEquals("1.6", BuildConfig.VERSION_NAME)
+
+        val drawerDrawables = listOf(
+            R.drawable.drawer_home_normal,
+            R.drawable.drawer_home_aktif,
+            R.drawable.drawer_chat_normal,
+            R.drawable.drawer_chat_aktif,
+            R.drawable.drawer_personality_normal,
+            R.drawable.drawer_personality_aktif,
+            R.drawable.drawer_statistik_normal,
+            R.drawable.drawer_statistik_aktif,
+            R.drawable.drawer_security_normal,
+            R.drawable.drawer_security_aktif,
+            R.drawable.drawer_folder_normal,
+            R.drawable.drawer_folder_aktif,
+            R.drawable.drawer_dashboard_normal,
+            R.drawable.drawer_dashboard_aktif,
+            R.drawable.drawer_kode_normal,
+            R.drawable.drawer_kode_aktif,
+            R.drawable.drawer_pengaturan_normal,
+            R.drawable.drawer_pengaturan_aktif,
+            R.drawable.drawer_menu,
+            R.drawable.drawer_menu_aktif,
+            R.drawable.drawer_tutup,
+            R.drawable.drawer_tutup_normal,
+        )
+        drawerDrawables.forEach { resId ->
+            assertEquals(true, context.resources.getDrawable(resId, null) != null)
+        }
+    }
 }
