@@ -21,6 +21,15 @@ import com.example.data.local.TokenStatsSummary
 import com.example.data.local.TokenUsageRepository
 import com.example.data.network.NineRouterApiClient
 import com.example.data.network.OutgoingChatMessage
+import com.example.data.personality.PersonalityPromptBuilder
+import com.example.data.personality.PersonalityTrait
+import com.example.data.personality.SpeechStyle
+import com.example.data.security.ScanCardStatus
+import com.example.data.security.SecurityCheckId
+import com.example.data.security.SecurityHistoryRepository
+import com.example.data.security.SecurityScanner
+import com.example.data.security.SecurityScreenPhase
+import com.example.data.security.SecurityUiState
 import com.example.data.settings.AppSettings
 import com.example.data.settings.HomeImageMode
 import com.example.data.settings.SettingsRepository
@@ -30,6 +39,7 @@ import com.example.service.TermuxServiceState
 import com.example.termux.TermuxController
 import com.example.termux.TermuxLogEntry
 import com.example.termux.TermuxLogger
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -89,6 +99,12 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     private val tokenUsageRepository = TokenUsageRepository(database.tokenUsageDao())
     private val hermesRepository = HermesFileRepository(application)
     private val apiClient = NineRouterApiClient()
+    private val securityHistoryRepository = SecurityHistoryRepository(application)
+    private val securityScanner = SecurityScanner(
+        context = application,
+        settingsRepository = settingsRepository,
+        apiClient = apiClient,
+    )
 
     val settings: StateFlow<AppSettings> = settingsRepository.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
@@ -152,6 +168,12 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     private val _isSending = MutableStateFlow(false)
     val isSending: StateFlow<Boolean> = _isSending.asStateFlow()
 
+    private val _sendingStatusText = MutableStateFlow("Menunggu jawaban…")
+    val sendingStatusText: StateFlow<String> = _sendingStatusText.asStateFlow()
+
+    private val _isWebSearchEnabled = MutableStateFlow(false)
+    val isWebSearchEnabled: StateFlow<Boolean> = _isWebSearchEnabled.asStateFlow()
+
     private val _isPreparingFile = MutableStateFlow(false)
     val isPreparingFile: StateFlow<Boolean> = _isPreparingFile.asStateFlow()
 
@@ -204,10 +226,19 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
 
+    private val _securityUiState = MutableStateFlow(SecurityUiState())
+    val securityUiState: StateFlow<SecurityUiState> = combine(
+        _securityUiState,
+        securityHistoryRepository.historyFlow,
+    ) { state, history ->
+        state.copy(history = history)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SecurityUiState())
+
     private var indexedFilesCache: List<HermesFileItem> = emptyList()
     private val dismissedAutoFileIds = mutableSetOf<String>()
     private val warnedUnsupportedAutoNames = mutableSetOf<String>()
     private var activeSendJob: Job? = null
+    private var activeSecurityScanJob: Job? = null
     private var autoMatchJob: Job? = null
     private var statusPollingJob: Job? = null
     private var isAppInForeground: Boolean = true
@@ -772,14 +803,21 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun toggleWebSearch() {
+        _isWebSearchEnabled.update { !it }
+    }
+
     fun sendMessage() {
         val rawText = _chatInput.value.trim()
         val currentAttachments = _pendingAttachments.value
         if (rawText.isBlank() && currentAttachments.isEmpty()) return
         if (_isSending.value) return
 
+        val useWebSearch = _isWebSearchEnabled.value
+
         activeSendJob = viewModelScope.launch {
             _isSending.value = true
+            _sendingStatusText.value = if (useWebSearch) "Mencari di web…" else "Menunggu jawaban…"
             try {
                 // Ensure any mentioned file in the message is attached before sending
                 val preSettings = settings.value
@@ -838,16 +876,78 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                     updateTitleIfFirst = isFirstUserMessage,
                 )
 
+                var webContextOutgoing: OutgoingChatMessage? = null
+                var sourceBadges: List<MessageAttachmentBadge> = emptyList()
+
+                if (useWebSearch) {
+                    val searchQuery = rawText.ifBlank {
+                        finalAttachments.joinToString(" ") { it.file.name }
+                    }
+                    val searchRes = apiClient.searchWeb(
+                        baseUrl = currentSettings.serverUrl,
+                        apiKey = currentSettings.apiKey,
+                        query = searchQuery,
+                        maxResults = 5,
+                    )
+                    if (searchRes.isFailure) {
+                        val err = searchRes.exceptionOrNull()
+                        if (err is NineRouterApiClient.CancellationSignalException) {
+                            _snackbarEvents.tryEmit("Pengiriman dibatalkan")
+                        } else {
+                            chatRepository.addMessage(
+                                sessionId = sessionId,
+                                role = "error",
+                                content = err?.message ?: "Pencarian web gagal",
+                                modelName = currentSettings.modelName,
+                            )
+                        }
+                        return@launch
+                    }
+                    val results = searchRes.getOrDefault(emptyList())
+                    webContextOutgoing = OutgoingChatMessage(
+                        role = "system",
+                        text = NineRouterApiClient.formatWebSearchContextMessage(
+                            query = searchQuery,
+                            results = results,
+                        ),
+                    )
+                    sourceBadges = results.map { item ->
+                        MessageAttachmentBadge(
+                            name = item.title,
+                            type = ChatRepository.TYPE_WEB_SOURCE,
+                            note = item.url,
+                        )
+                    }
+                }
+
+                _sendingStatusText.value = "Menunggu jawaban…"
+
                 // Build OpenAI message history (exclude previous error bubbles)
                 val historyOutgoing = existingMessages
                     .filter { it.role == "user" || it.role == "assistant" }
                     .map { entity ->
                         OutgoingChatMessage(role = entity.role, text = entity.content)
                     }
-                val outgoingMessages = historyOutgoing + OutgoingChatMessage(
-                    role = "user",
-                    text = rawText,
-                    attachments = finalAttachments.map { it.prepared },
+                val rawOutgoingMessages = buildList {
+                    addAll(historyOutgoing)
+                    if (webContextOutgoing != null) {
+                        add(webContextOutgoing)
+                    }
+                    add(
+                        OutgoingChatMessage(
+                            role = "user",
+                            text = rawText,
+                            attachments = finalAttachments.map { it.prepared },
+                        ),
+                    )
+                }
+
+                // Read latest saved personality right before sending so changes apply immediately
+                val latestSettings = settingsRepository.settingsFlow.first()
+                val outgoingMessages = PersonalityPromptBuilder.applyToMessages(
+                    trait = latestSettings.personalityTrait,
+                    speechStyle = latestSettings.personalitySpeechStyle,
+                    messages = rawOutgoingMessages,
                 )
 
                 val result = apiClient.sendChatCompletion(
@@ -863,6 +963,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                             sessionId = sessionId,
                             role = "assistant",
                             content = completion.text.trim(),
+                            attachments = sourceBadges,
                             modelName = currentSettings.modelName,
                         )
                         refreshDailyWindow()
@@ -890,6 +991,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                 )
             } finally {
                 _isSending.value = false
+                _sendingStatusText.value = "Menunggu jawaban…"
                 activeSendJob = null
             }
         }
@@ -900,6 +1002,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         activeSendJob?.cancel()
         activeSendJob = null
         _isSending.value = false
+        _sendingStatusText.value = "Menunggu jawaban…"
     }
 
     fun startNewChat() {
@@ -1095,6 +1198,35 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun applyPersonality(
+        trait: PersonalityTrait,
+        speechStyle: SpeechStyle,
+    ) {
+        viewModelScope.launch {
+            settingsRepository.savePersonality(
+                trait = trait,
+                speechStyle = speechStyle,
+            )
+            _snackbarEvents.tryEmit(
+                if (trait == PersonalityTrait.NORMAL) {
+                    "Personality kembali ke netral"
+                } else {
+                    "Personality aktif: ${trait.displayName} • ${speechStyle.label}"
+                },
+            )
+        }
+    }
+
+    fun resetPersonalityToNeutral() {
+        viewModelScope.launch {
+            settingsRepository.savePersonality(
+                trait = PersonalityTrait.NORMAL,
+                speechStyle = SpeechStyle.MANUSIA,
+            )
+            _snackbarEvents.tryEmit("Personality kembali ke netral")
+        }
+    }
+
     fun setCustomHomeImage(uri: Uri) {
         viewModelScope.launch {
             val savedPath = settingsRepository.saveCustomHomeImageFromUri(uri)
@@ -1104,5 +1236,85 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                 _snackbarEvents.tryEmit("Gagal memuat gambar dari galeri")
             }
         }
+    }
+
+    // Security Scanner Actions
+    fun startSecurityScan() {
+        activeSecurityScanJob?.cancel()
+        val serverUrl = settings.value.serverUrl
+        _securityUiState.update { current ->
+            current.copy(
+                phase = SecurityScreenPhase.SCANNING,
+                progressPercent = 0,
+                currentStepLabel = "Menyiapkan pemeriksaan…",
+                cardStates = SecurityCheckId.entries.associateWith { ScanCardStatus.WAITING },
+                latestResult = null,
+            )
+        }
+
+        activeSecurityScanJob = viewModelScope.launch {
+            try {
+                val record = securityScanner.runFullScan(
+                    configuredServerUrl = serverUrl,
+                    onStepStarted = { checkId, percent ->
+                        _securityUiState.update { state ->
+                            val updatedCards = state.cardStates.toMutableMap().apply {
+                                put(checkId, ScanCardStatus.CHECKING)
+                            }
+                            state.copy(
+                                progressPercent = percent,
+                                currentStepLabel = "Memeriksa ${checkId.title.lowercase()}",
+                                cardStates = updatedCards,
+                            )
+                        }
+                    },
+                    onStepCompleted = { checkId, _, percent ->
+                        _securityUiState.update { state ->
+                            val updatedCards = state.cardStates.toMutableMap().apply {
+                                put(checkId, ScanCardStatus.DONE)
+                            }
+                            state.copy(
+                                progressPercent = percent,
+                                cardStates = updatedCards,
+                            )
+                        }
+                    },
+                )
+                securityHistoryRepository.saveScanRecord(record)
+                _securityUiState.update { state ->
+                    state.copy(
+                        phase = SecurityScreenPhase.RESULT,
+                        progressPercent = 100,
+                        currentStepLabel = record.overallTitle,
+                        latestResult = record,
+                    )
+                }
+            } catch (_: CancellationException) {
+                _securityUiState.update { state ->
+                    state.copy(
+                        phase = SecurityScreenPhase.READY,
+                        progressPercent = 0,
+                        currentStepLabel = "",
+                        cardStates = SecurityCheckId.entries.associateWith { ScanCardStatus.WAITING },
+                    )
+                }
+            } finally {
+                activeSecurityScanJob = null
+            }
+        }
+    }
+
+    fun cancelSecurityScan() {
+        activeSecurityScanJob?.cancel()
+        activeSecurityScanJob = null
+        _securityUiState.update { state ->
+            state.copy(
+                phase = SecurityScreenPhase.READY,
+                progressPercent = 0,
+                currentStepLabel = "",
+                cardStates = SecurityCheckId.entries.associateWith { ScanCardStatus.WAITING },
+            )
+        }
+        _snackbarEvents.tryEmit("Pemindaian dibatalkan")
     }
 }

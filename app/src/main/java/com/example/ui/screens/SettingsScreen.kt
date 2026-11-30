@@ -25,9 +25,13 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -35,6 +39,7 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -56,7 +61,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -66,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.BuildConfig
+import com.example.data.personality.PersonalityTrait
 import com.example.data.settings.AppSettings
 import com.example.ui.RouterStatus
 import com.example.ui.SettingsDraftState
@@ -114,6 +122,7 @@ fun SettingsScreen(
     onOpenDashboard: () -> Unit,
     onOpenOpenCodeWeb: () -> Unit,
     onOpenDebugLogs: () -> Unit,
+    onOpenPersonality: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var apiKeyVisible by remember { mutableStateOf(false) }
@@ -195,6 +204,77 @@ fun SettingsScreen(
                 testTag = "settings_stats_button",
                 modifier = Modifier.fillMaxWidth(),
             )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Personality
+            Surface(
+                shape = SettingsFieldShape,
+                color = MagentaCard.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, MagentaBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clip(SettingsFieldShape)
+                    .clickable(onClick = onOpenPersonality)
+                    .testTag("settings_personality_button"),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    val activeTrait = settings.personalityTrait
+                    val activeIcon = activeTrait.iconRes
+                    if (activeIcon != null) {
+                        Image(
+                            painter = painterResource(id = activeIcon),
+                            contentDescription = activeTrait.displayName,
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.size(36.dp),
+                        )
+                    } else {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(MagentaBannerBg.copy(alpha = 0.65f))
+                                .border(1.dp, MagentaBorder, CircleShape),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                tint = MagentaAccentText,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Personality",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MagentaText,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        val summary = if (activeTrait == PersonalityTrait.NORMAL) {
+                            "Netral (tanpa sifat)"
+                        } else {
+                            "${activeTrait.displayName} • ${settings.personalitySpeechStyle.label}"
+                        }
+                        Text(
+                            text = summary,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MagentaAccentText,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                        contentDescription = "Buka menu Personality",
+                        tint = MagentaTextMuted,
+                    )
+                }
+            }
 
             Spacer(modifier = Modifier.height(16.dp))
 

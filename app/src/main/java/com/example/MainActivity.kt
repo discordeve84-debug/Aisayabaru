@@ -14,6 +14,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -68,9 +71,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.PathFillType
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -93,6 +103,8 @@ import com.example.ui.components.HermesFolderSelectorSheet
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.DebugScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.PersonalityScreen
+import com.example.ui.screens.SecurityScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.TokenStatsScreen
 import com.example.ui.theme.AiSayaTheme
@@ -112,18 +124,116 @@ import kotlinx.coroutines.launch
 object Routes {
     const val HOME = "home"
     const val CHAT = "chat"
+    const val SECURITY = "security"
     const val SETTINGS = "settings"
     const val DEBUG = "debug"
     const val STATS = "stats"
+    const val PERSONALITY = "personality"
 }
 
 private data class BottomNavTab(
     val route: String,
     val label: String,
-    val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector,
+    val selectedIcon: ImageVector? = null,
+    val unselectedIcon: ImageVector? = null,
+    @DrawableRes val selectedDrawableRes: Int? = null,
+    @DrawableRes val unselectedDrawableRes: Int? = null,
     val testTag: String,
 )
+
+private val HeartFaceOutlineIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "HeartFaceOutline",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        // Heart outline
+        path(
+            stroke = SolidColor(androidx.compose.ui.graphics.Color.Black),
+            strokeLineWidth = 1.9f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round,
+        ) {
+            moveTo(12f, 20.5f)
+            lineTo(10.6f, 19.2f)
+            curveTo(5.4f, 14.5f, 2f, 11.4f, 2f, 7.6f)
+            curveTo(2f, 4.6f, 4.4f, 2.3f, 7.4f, 2.3f)
+            curveTo(9.2f, 2.3f, 10.9f, 3.1f, 12f, 4.5f)
+            curveTo(13.1f, 3.1f, 14.8f, 2.3f, 16.6f, 2.3f)
+            curveTo(19.6f, 2.3f, 22f, 4.6f, 22f, 7.6f)
+            curveTo(22f, 11.4f, 18.6f, 14.5f, 13.4f, 19.2f)
+            close()
+        }
+        // Left eye
+        path(fill = SolidColor(androidx.compose.ui.graphics.Color.Black)) {
+            moveTo(8.5f, 9.2f)
+            arcTo(1.1f, 1.1f, 0f, true, true, 10.7f, 9.2f)
+            arcTo(1.1f, 1.1f, 0f, true, true, 8.5f, 9.2f)
+            close()
+        }
+        // Right eye
+        path(fill = SolidColor(androidx.compose.ui.graphics.Color.Black)) {
+            moveTo(13.3f, 9.2f)
+            arcTo(1.1f, 1.1f, 0f, true, true, 15.5f, 9.2f)
+            arcTo(1.1f, 1.1f, 0f, true, true, 13.3f, 9.2f)
+            close()
+        }
+        // Smile curve
+        path(
+            stroke = SolidColor(androidx.compose.ui.graphics.Color.Black),
+            strokeLineWidth = 1.7f,
+            strokeLineCap = StrokeCap.Round,
+        ) {
+            moveTo(9.2f, 12.6f)
+            quadTo(12f, 15.1f, 14.8f, 12.6f)
+        }
+    }.build()
+}
+
+private val HeartFaceFilledIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "HeartFaceFilled",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        // Filled heart with smile & eye cutouts via EvenOdd fill
+        path(
+            fill = SolidColor(androidx.compose.ui.graphics.Color.Black),
+            pathFillType = PathFillType.EvenOdd,
+        ) {
+            moveTo(12f, 20.8f)
+            lineTo(10.55f, 19.48f)
+            curveTo(5.4f, 14.8f, 2f, 11.7f, 2f, 7.8f)
+            curveTo(2f, 4.7f, 4.4f, 2.3f, 7.5f, 2.3f)
+            curveTo(9.25f, 2.3f, 10.95f, 3.12f, 12f, 4.42f)
+            curveTo(13.05f, 3.12f, 14.75f, 2.3f, 16.5f, 2.3f)
+            curveTo(19.6f, 2.3f, 22f, 4.7f, 22f, 7.8f)
+            curveTo(22f, 11.7f, 18.6f, 14.8f, 13.45f, 19.48f)
+            close()
+            // Left eye cutout
+            moveTo(8.3f, 9.3f)
+            arcTo(1.2f, 1.2f, 0f, true, false, 10.7f, 9.3f)
+            arcTo(1.2f, 1.2f, 0f, true, false, 8.3f, 9.3f)
+            close()
+            // Right eye cutout
+            moveTo(13.3f, 9.3f)
+            arcTo(1.2f, 1.2f, 0f, true, false, 15.7f, 9.3f)
+            arcTo(1.2f, 1.2f, 0f, true, false, 13.3f, 9.3f)
+            close()
+            // Smile cutout pill arc
+            moveTo(8.7f, 12.2f)
+            curveTo(9.6f, 13.7f, 14.4f, 13.7f, 15.3f, 12.2f)
+            curveTo(15.6f, 12.6f, 15.2f, 13.5f, 14.6f, 14.0f)
+            curveTo(13.1f, 15.1f, 10.9f, 15.1f, 9.4f, 14.0f)
+            curveTo(8.8f, 13.5f, 8.4f, 12.6f, 8.7f, 12.2f)
+            close()
+        }
+    }.build()
+}
 
 private val TopLevelTabs = listOf(
     BottomNavTab(
@@ -139,6 +249,20 @@ private val TopLevelTabs = listOf(
         selectedIcon = Icons.Rounded.ChatBubble,
         unselectedIcon = Icons.Outlined.ChatBubbleOutline,
         testTag = "nav_chat",
+    ),
+    BottomNavTab(
+        route = Routes.PERSONALITY,
+        label = "Personality",
+        selectedIcon = HeartFaceFilledIcon,
+        unselectedIcon = HeartFaceOutlineIcon,
+        testTag = "nav_personality",
+    ),
+    BottomNavTab(
+        route = Routes.SECURITY,
+        label = "Security",
+        selectedDrawableRes = R.drawable.nav_security_aktif,
+        unselectedDrawableRes = R.drawable.nav_security_normal,
+        testTag = "nav_security",
     ),
     BottomNavTab(
         route = Routes.SETTINGS,
@@ -179,7 +303,10 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val chatInput by viewModel.chatInput.collectAsStateWithLifecycle()
     val pendingAttachments by viewModel.pendingAttachments.collectAsStateWithLifecycle()
     val isSending by viewModel.isSending.collectAsStateWithLifecycle()
+    val sendingStatusText by viewModel.sendingStatusText.collectAsStateWithLifecycle()
+    val isWebSearchEnabled by viewModel.isWebSearchEnabled.collectAsStateWithLifecycle()
     val isPreparingFile by viewModel.isPreparingFile.collectAsStateWithLifecycle()
+    val securityUiState by viewModel.securityUiState.collectAsStateWithLifecycle()
     val hermesFiles by viewModel.hermesFiles.collectAsStateWithLifecycle()
     val hermesLoading by viewModel.hermesLoading.collectAsStateWithLifecycle()
     val hermesError by viewModel.hermesError.collectAsStateWithLifecycle()
@@ -348,7 +475,13 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         showHermesSheet = true
     }
 
-    val showTopLevelNav = currentRoute in setOf(Routes.HOME, Routes.CHAT, Routes.SETTINGS)
+    val showTopLevelNav = currentRoute in setOf(
+        Routes.HOME,
+        Routes.CHAT,
+        Routes.PERSONALITY,
+        Routes.SECURITY,
+        Routes.SETTINGS,
+    )
 
     BoxWithConstraints(
         modifier = Modifier
@@ -383,7 +516,8 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
             Row(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(innerPadding),
+                    .padding(innerPadding)
+                    .consumeWindowInsets(innerPadding),
             ) {
                 if (showTopLevelNav && useNavRail) {
                     NavigationRail(
@@ -399,10 +533,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                 selected = selected,
                                 onClick = { navigateToTab(tab.route) },
                                 icon = {
-                                    Icon(
-                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                                        contentDescription = tab.label,
-                                    )
+                                    BottomTabIcon(tab = tab, selected = selected)
                                 },
                                 label = { Text(tab.label) },
                                 colors = NavigationRailItemDefaults.colors(
@@ -455,6 +586,8 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             ChatScreen(
                                 modelName = settings.modelName,
                                 kafkaExpressionId = settings.kafkaExpressionId,
+                                personalityTrait = settings.personalityTrait,
+                                speechStyle = settings.personalitySpeechStyle,
                                 routerStatus = routerStatus,
                                 messages = messages,
                                 sessions = sessions,
@@ -462,18 +595,51 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                 inputText = chatInput,
                                 pendingAttachments = pendingAttachments,
                                 isSending = isSending,
+                                sendingStatusText = sendingStatusText,
+                                isWebSearchEnabled = isWebSearchEnabled,
                                 isPreparingFile = isPreparingFile,
                                 isDailyLimitExhausted = todayUsedTokens >= settings.dailyTokenLimit,
                                 onCheckStatus = { viewModel.checkRouterStatus() },
                                 onBackClick = { navigateToTab(Routes.HOME) },
+                                onOpenPersonality = { navigateToTab(Routes.PERSONALITY) },
                                 onNewChat = { viewModel.startNewChat() },
                                 onSelectSession = { viewModel.selectSession(it) },
                                 onDeleteSession = { viewModel.deleteSession(it) },
                                 onInputChange = { viewModel.updateChatInput(it) },
+                                onToggleWebSearch = { viewModel.toggleWebSearch() },
                                 onOpenFilePicker = { openHermesSheet(false) },
                                 onRemoveAttachment = { viewModel.removePendingAttachment(it) },
                                 onSend = { viewModel.sendMessage() },
                                 onCancelSend = { viewModel.cancelSending() },
+                                onOpenSourceUrl = { url ->
+                                    suppressNextBackgroundAutoStop = true
+                                    BrowserLauncher.openUrl(context, url).onFailure { err ->
+                                        suppressNextBackgroundAutoStop = false
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            snackbarHostState.showSnackbar(
+                                                err.message ?: "Tidak dapat membuka tautan sumber",
+                                            )
+                                        }
+                                    }
+                                },
+                                onShowMessage = { msg ->
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        snackbarHostState.showSnackbar(msg)
+                                    }
+                                },
+                                modifier = Modifier.statusBarsPadding(),
+                            )
+                        }
+
+                        composable(Routes.SECURITY) {
+                            SecurityScreen(
+                                uiState = securityUiState,
+                                kafkaExpressionId = settings.kafkaExpressionId,
+                                onBackClick = { navigateToTab(Routes.HOME) },
+                                onStartScan = { viewModel.startSecurityScan() },
+                                onCancelScan = { viewModel.cancelSecurityScan() },
                                 onShowMessage = { msg ->
                                     scope.launch {
                                         snackbarHostState.currentSnackbarData?.dismiss()
@@ -531,6 +697,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                     }
                                 },
                                 onOpenDebugLogs = { navController.navigate(Routes.DEBUG) },
+                                onOpenPersonality = { navigateToTab(Routes.PERSONALITY) },
                                 modifier = Modifier.statusBarsPadding(),
                             )
                         }
@@ -574,6 +741,20 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                         snackbarHostState.showSnackbar(msg)
                                     }
                                 },
+                            )
+                        }
+
+                        composable(Routes.PERSONALITY) {
+                            PersonalityScreen(
+                                activeTrait = settings.personalityTrait,
+                                activeSpeechStyle = settings.personalitySpeechStyle,
+                                kafkaExpressionId = settings.kafkaExpressionId,
+                                onApplyPersonality = { trait, style ->
+                                    viewModel.applyPersonality(trait, style)
+                                },
+                                onResetToNeutral = { viewModel.resetPersonalityToNeutral() },
+                                onBackClick = { navigateToTab(Routes.HOME) },
+                                modifier = Modifier.statusBarsPadding(),
                             )
                         }
                     }
@@ -647,66 +828,93 @@ private fun AiSayaBottomBar(
                 .navigationBarsPadding(),
         ) {
             HorizontalDivider(thickness = 1.dp, color = MagentaBorder.copy(alpha = 0.75f))
-            Row(
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(62.dp)
-                    .padding(horizontal = 8.dp),
-            ) {
-                TopLevelTabs.forEach { tab ->
-                    val selected = currentRoute == tab.route
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center,
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(12.dp))
-                            .clickable { onTabClick(tab.route) }
-                            .padding(vertical = 6.dp)
-                            .testTag(tab.testTag),
-                    ) {
-                        Icon(
-                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                            contentDescription = tab.label,
-                            tint = if (selected) MagentaPrimaryBright else MagentaTextMuted,
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 11.sp,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                            ),
-                            color = if (selected) MagentaAccentText else MagentaTextMuted,
-                        )
-                        Spacer(modifier = Modifier.height(3.dp))
-                        Box(
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val labelSize = if (maxWidth < 380.dp) 9.5.sp else 10.5.sp
+                Row(
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(62.dp)
+                        .padding(horizontal = 4.dp),
+                ) {
+                    TopLevelTabs.forEach { tab ->
+                        val selected = currentRoute == tab.route
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
                             modifier = Modifier
-                                .width(28.dp)
-                                .height(2.5.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (selected) {
-                                        Brush.horizontalGradient(
-                                            listOf(MagentaPrimary, MagentaPrimaryBright, MagentaAccentText),
-                                        )
-                                    } else {
-                                        Brush.horizontalGradient(
-                                            listOf(
-                                                androidx.compose.ui.graphics.Color.Transparent,
-                                                androidx.compose.ui.graphics.Color.Transparent,
-                                            ),
-                                        )
-                                    },
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onTabClick(tab.route) }
+                                .padding(horizontal = 1.dp, vertical = 6.dp)
+                                .testTag(tab.testTag),
+                        ) {
+                            BottomTabIcon(tab = tab, selected = selected)
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = tab.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = labelSize,
+                                    letterSpacing = (-0.2).sp,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                                 ),
-                        )
+                                maxLines = 1,
+                                softWrap = false,
+                                color = if (selected) MagentaAccentText else MagentaTextMuted,
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Box(
+                                modifier = Modifier
+                                    .width(24.dp)
+                                    .height(2.5.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (selected) {
+                                            Brush.horizontalGradient(
+                                                listOf(MagentaPrimary, MagentaPrimaryBright, MagentaAccentText),
+                                            )
+                                        } else {
+                                            Brush.horizontalGradient(
+                                                listOf(
+                                                    androidx.compose.ui.graphics.Color.Transparent,
+                                                    androidx.compose.ui.graphics.Color.Transparent,
+                                                ),
+                                            )
+                                        },
+                                    ),
+                            )
+                        }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun BottomTabIcon(
+    tab: BottomNavTab,
+    selected: Boolean,
+) {
+    val drawableRes = if (selected) tab.selectedDrawableRes else tab.unselectedDrawableRes
+    if (drawableRes != null) {
+        Image(
+            painter = painterResource(id = drawableRes),
+            contentDescription = tab.label,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(22.dp),
+        )
+    } else {
+        val vector = if (selected) tab.selectedIcon else tab.unselectedIcon
+        if (vector != null) {
+            Icon(
+                imageVector = vector,
+                contentDescription = tab.label,
+                tint = if (selected) MagentaPrimaryBright else MagentaTextMuted,
+                modifier = Modifier.size(22.dp),
+            )
         }
     }
 }

@@ -6,7 +6,7 @@ import org.json.JSONObject
 
 data class MessageAttachmentBadge(
     val name: String,
-    val type: String, // "text", "image", "pdf"
+    val type: String, // "text", "image", "pdf", "web_source"
     val note: String? = null,
 )
 
@@ -73,6 +73,8 @@ class ChatRepository(private val chatDao: ChatDao) {
     }
 
     companion object {
+        const val TYPE_WEB_SOURCE = "web_source"
+
         fun encodeAttachments(list: List<MessageAttachmentBadge>): String {
             val arr = JSONArray()
             list.forEach { item ->

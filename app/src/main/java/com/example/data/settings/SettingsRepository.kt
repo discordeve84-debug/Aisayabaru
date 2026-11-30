@@ -9,9 +9,12 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.personality.PersonalityTrait
+import com.example.data.personality.SpeechStyle
 import com.example.data.security.CryptoManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -23,6 +26,12 @@ enum class HomeImageMode {
     CHIBI,
     SHEET,
     CUSTOM,
+}
+
+enum class ApiKeyStorageAudit {
+    EMPTY,
+    ENCRYPTED_V1,
+    PLAINTEXT,
 }
 
 data class AppSettings(
@@ -38,6 +47,8 @@ data class AppSettings(
     val activeSessionId: Long = -1L,
     val dailyTokenLimit: Long = DEFAULT_DAILY_TOKEN_LIMIT,
     val autoStopOnClose: Boolean = false,
+    val personalityTrait: PersonalityTrait = PersonalityTrait.NORMAL,
+    val personalitySpeechStyle: SpeechStyle = SpeechStyle.MANUSIA,
 ) {
     companion object {
         const val DEFAULT_SERVER_URL = "http://127.0.0.1:20128/v1"
@@ -65,6 +76,8 @@ class SettingsRepository(
         val ACTIVE_SESSION_ID = longPreferencesKey("active_session_id")
         val DAILY_TOKEN_LIMIT = longPreferencesKey("daily_token_limit")
         val AUTO_STOP_ON_CLOSE = booleanPreferencesKey("auto_stop_on_close")
+        val PERSONALITY_TRAIT = stringPreferencesKey("personality_trait")
+        val PERSONALITY_SPEECH_STYLE = stringPreferencesKey("personality_speech_style")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -89,7 +102,14 @@ class SettingsRepository(
             activeSessionId = prefs[Keys.ACTIVE_SESSION_ID] ?: -1L,
             dailyTokenLimit = storedLimit,
             autoStopOnClose = prefs[Keys.AUTO_STOP_ON_CLOSE] ?: false,
+            personalityTrait = PersonalityTrait.fromId(prefs[Keys.PERSONALITY_TRAIT]),
+            personalitySpeechStyle = SpeechStyle.fromId(prefs[Keys.PERSONALITY_SPEECH_STYLE]),
         )
+    }
+
+    suspend fun inspectRawApiKeyStorageState(): ApiKeyStorageAudit {
+        val rawStored = context.settingsDataStore.data.first()[Keys.ENCRYPTED_API_KEY].orEmpty()
+        return classifyRawApiKey(rawStored)
     }
 
     suspend fun saveConnectionSettings(
@@ -162,6 +182,16 @@ class SettingsRepository(
         }
     }
 
+    suspend fun savePersonality(
+        trait: PersonalityTrait,
+        speechStyle: SpeechStyle,
+    ) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.PERSONALITY_TRAIT] = trait.id
+            prefs[Keys.PERSONALITY_SPEECH_STYLE] = speechStyle.id
+        }
+    }
+
     suspend fun saveCustomHomeImageFromUri(sourceUri: Uri): String? = withContext(Dispatchers.IO) {
         try {
             val destFile = File(context.filesDir, "custom_home_model.jpg")
@@ -179,6 +209,16 @@ class SettingsRepository(
             path
         } catch (_: Throwable) {
             null
+        }
+    }
+
+    companion object {
+        fun classifyRawApiKey(rawStored: String): ApiKeyStorageAudit {
+            return when {
+                rawStored.isBlank() -> ApiKeyStorageAudit.EMPTY
+                rawStored.startsWith("v1:") -> ApiKeyStorageAudit.ENCRYPTED_V1
+                else -> ApiKeyStorageAudit.PLAINTEXT
+            }
         }
     }
 }

@@ -35,11 +35,15 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -80,6 +84,8 @@ import com.example.data.local.ChatRepository
 import com.example.data.local.ChatSessionEntity
 import com.example.data.local.MessageAttachmentBadge
 import com.example.data.model.KafkaModelSheet
+import com.example.data.personality.PersonalityTrait
+import com.example.data.personality.SpeechStyle
 import com.example.ui.PendingAttachmentUi
 import com.example.ui.RouterStatus
 import com.example.ui.components.GothicAtmosphereBackdrop
@@ -108,6 +114,8 @@ import java.util.Locale
 fun ChatScreen(
     modelName: String,
     kafkaExpressionId: String,
+    personalityTrait: PersonalityTrait,
+    speechStyle: SpeechStyle,
     routerStatus: RouterStatus,
     messages: List<ChatMessageEntity>,
     sessions: List<ChatSessionEntity>,
@@ -115,18 +123,23 @@ fun ChatScreen(
     inputText: String,
     pendingAttachments: List<PendingAttachmentUi>,
     isSending: Boolean,
+    sendingStatusText: String,
+    isWebSearchEnabled: Boolean,
     isPreparingFile: Boolean,
     isDailyLimitExhausted: Boolean,
     onCheckStatus: () -> Unit,
     onBackClick: () -> Unit,
+    onOpenPersonality: () -> Unit,
     onNewChat: () -> Unit,
     onSelectSession: (Long) -> Unit,
     onDeleteSession: (Long) -> Unit,
     onInputChange: (String) -> Unit,
+    onToggleWebSearch: () -> Unit,
     onOpenFilePicker: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
     onSend: () -> Unit,
     onCancelSend: () -> Unit,
+    onOpenSourceUrl: (String) -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -204,17 +217,56 @@ fun ChatScreen(
                     )
                 }
 
-                Image(
-                    painter = painterResource(id = avatarRes),
-                    contentDescription = "Avatar Kafka",
-                    contentScale = ContentScale.Crop,
+                Box(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .border(1.5.dp, MagentaPrimaryBright, CircleShape),
-                )
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable(onClick = onOpenPersonality)
+                        .testTag("chat_personality_button"),
+                ) {
+                    Image(
+                        painter = painterResource(id = avatarRes),
+                        contentDescription = "Avatar Kafka, buka Personality (${personalityTrait.displayName})",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .align(Alignment.TopStart)
+                            .clip(CircleShape)
+                            .border(1.5.dp, MagentaPrimaryBright, CircleShape),
+                    )
+                    val traitIcon = personalityTrait.iconRes
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(24.dp)
+                            .align(Alignment.BottomEnd)
+                            .clip(CircleShape)
+                            .background(MagentaCard)
+                            .border(
+                                width = 1.dp,
+                                color = if (traitIcon != null) MagentaPrimaryBright else MagentaBorder,
+                                shape = CircleShape,
+                            ),
+                    ) {
+                        if (traitIcon != null) {
+                            Image(
+                                painter = painterResource(id = traitIcon),
+                                contentDescription = personalityTrait.displayName,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = "Personality Normal",
+                                tint = MagentaTextMuted,
+                                modifier = Modifier.size(13.dp),
+                            )
+                        }
+                    }
+                }
 
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Row(
@@ -233,13 +285,36 @@ fun ChatScreen(
                             testTag = "chat_status_indicator",
                         )
                     }
-                    Text(
-                        text = "${KafkaModelSheet.CHARACTER_NAME} • $modelName",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MagentaTextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    if (personalityTrait == PersonalityTrait.NORMAL) {
+                        Text(
+                            text = "${KafkaModelSheet.CHARACTER_NAME} • $modelName",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MagentaTextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                text = "${personalityTrait.displayName} • ${speechStyle.label}",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = MagentaAccentText,
+                                maxLines = 1,
+                                modifier = Modifier.testTag("chat_active_personality_label"),
+                            )
+                            Text(
+                                text = " • $modelName",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MagentaTextMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
                 }
 
                 IconButton(
@@ -349,6 +424,7 @@ fun ChatScreen(
                                 else -> AssistantChatBubble(
                                     message = msg,
                                     avatarRes = avatarRes,
+                                    onOpenSourceUrl = onOpenSourceUrl,
                                     onCopy = {
                                         clipboard.setText(AnnotatedString(msg.content))
                                         onShowMessage("Teks disalin")
@@ -361,6 +437,7 @@ fun ChatScreen(
                             item(key = "loading_indicator") {
                                 AssistantLoadingBubble(
                                     avatarRes = avatarRes,
+                                    statusText = sendingStatusText,
                                     onCancel = onCancelSend,
                                 )
                             }
@@ -369,52 +446,57 @@ fun ChatScreen(
                 }
             }
 
-            // Pending Attachments Chips + Unified Mockup Input Bar
+            // Pending Attachments + Web Search Toggle Chip Row + Unified Mockup Input Bar
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 14.dp, vertical = 10.dp),
             ) {
-                if (pendingAttachments.isNotEmpty() || isPreparingFile) {
-                    LazyRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 8.dp),
-                    ) {
-                        if (isPreparingFile) {
-                            item {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = MagentaCard,
-                                    border = BorderStroke(1.dp, MagentaBorder),
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 8.dp),
+                ) {
+                    item(key = "web_search_chip") {
+                        WebSearchToggleChip(
+                            enabled = isWebSearchEnabled,
+                            onClick = onToggleWebSearch,
+                        )
+                    }
+
+                    if (isPreparingFile) {
+                        item(key = "preparing_file_chip") {
+                            Surface(
+                                shape = CircleShape,
+                                color = MagentaCard,
+                                border = BorderStroke(1.dp, MagentaBorder),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                                 ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                    ) {
-                                        CircularProgressIndicator(
-                                            color = MagentaAccentText,
-                                            strokeWidth = 2.dp,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = "Memproses file…",
-                                            style = MaterialTheme.typography.labelMedium,
-                                        )
-                                    }
+                                    CircularProgressIndicator(
+                                        color = MagentaAccentText,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Memproses file…",
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
                                 }
                             }
                         }
+                    }
 
-                        items(pendingAttachments, key = { it.file.documentId }) { att ->
-                            PendingAttachmentChip(
-                                item = att,
-                                onRemove = { onRemoveAttachment(att.file.documentId) },
-                            )
-                        }
+                    items(pendingAttachments, key = { it.file.documentId }) { att ->
+                        PendingAttachmentChip(
+                            item = att,
+                            onRemove = { onRemoveAttachment(att.file.documentId) },
+                        )
                     }
                 }
 
@@ -734,8 +816,14 @@ private fun UserChatBubble(message: ChatMessageEntity) {
 private fun AssistantChatBubble(
     message: ChatMessageEntity,
     avatarRes: Int,
+    onOpenSourceUrl: (String) -> Unit,
     onCopy: () -> Unit,
 ) {
+    val webSources = remember(message.attachmentsJson) {
+        ChatRepository.decodeAttachments(message.attachmentsJson)
+            .filter { it.type == ChatRepository.TYPE_WEB_SOURCE && !it.note.isNullOrBlank() }
+    }
+
     Row(
         horizontalArrangement = Arrangement.Start,
         verticalAlignment = Alignment.Top,
@@ -755,7 +843,7 @@ private fun AssistantChatBubble(
             shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp),
             color = MagentaCard.copy(alpha = 0.88f),
             border = BorderStroke(1.dp, MagentaBorder),
-            modifier = Modifier.widthIn(max = 280.dp),
+            modifier = Modifier.widthIn(max = 288.dp),
         ) {
             Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp)) {
                 SelectionContainer {
@@ -764,6 +852,69 @@ private fun AssistantChatBubble(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MagentaText,
                     )
+                }
+                if (webSources.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Sumber web:",
+                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MagentaAccentText,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        webSources.forEachIndexed { idx, source ->
+                            val url = source.note.orEmpty()
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MagentaInputBg.copy(alpha = 0.92f),
+                                border = BorderStroke(1.dp, MagentaBorder),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onOpenSourceUrl(url) }
+                                    .testTag("chat_web_source_${idx + 1}"),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                ) {
+                                    Text(
+                                        text = "[${idx + 1}]",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = MagentaPrimaryBright,
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = source.name.ifBlank { url },
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
+                                            color = MagentaText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = url,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MagentaTextMuted,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Icon(
+                                        imageVector = Icons.Outlined.OpenInNew,
+                                        contentDescription = "Buka sumber di Chrome",
+                                        tint = MagentaAccentText,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
                 Row(
                     horizontalArrangement = Arrangement.End,
@@ -858,6 +1009,7 @@ private fun ErrorChatBubble(
 @Composable
 private fun AssistantLoadingBubble(
     avatarRes: Int,
+    statusText: String,
     onCancel: () -> Unit,
 ) {
     Row(
@@ -891,7 +1043,7 @@ private fun AssistantLoadingBubble(
                 )
                 Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "Menunggu jawaban…",
+                    text = statusText.ifBlank { "Menunggu jawaban…" },
                     style = MaterialTheme.typography.bodySmall,
                     color = MagentaText,
                 )
@@ -912,6 +1064,55 @@ private fun AssistantLoadingBubble(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                     )
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WebSearchToggleChip(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        shape = CircleShape,
+        color = if (enabled) MagentaBannerBg.copy(alpha = 0.88f) else MagentaInputBg.copy(alpha = 0.92f),
+        border = BorderStroke(
+            width = if (enabled) 1.3.dp else 1.dp,
+            color = if (enabled) MagentaPrimaryBright else MagentaBorder,
+        ),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .testTag("chat_web_toggle_chip"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Language,
+                contentDescription = if (enabled) "Pencarian Web aktif" else "Pencarian Web nonaktif",
+                tint = if (enabled) MagentaPrimaryBright else MagentaTextMuted,
+                modifier = Modifier.size(16.dp),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "Web",
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = if (enabled) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = if (enabled) MagentaText else MagentaTextMuted,
+            )
+            if (enabled) {
+                Spacer(modifier = Modifier.width(6.dp))
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(MagentaPrimaryBright),
+                )
             }
         }
     }

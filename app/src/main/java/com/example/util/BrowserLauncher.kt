@@ -8,8 +8,24 @@ import android.net.Uri
 object BrowserLauncher {
     const val CHROME_PACKAGE = "com.android.chrome"
 
+    fun isSafeWebUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (trimmed.isEmpty()) return false
+        val parsed = try {
+            java.net.URI(trimmed)
+        } catch (_: Throwable) {
+            return false
+        }
+        val scheme = parsed.scheme?.lowercase() ?: return false
+        return (scheme == "http" || scheme == "https") && !parsed.host.isNullOrBlank()
+    }
+
     fun openUrl(context: Context, url: String): Result<Unit> {
-        val uri = Uri.parse(url)
+        val trimmed = url.trim()
+        if (!isSafeWebUrl(trimmed)) {
+            return Result.failure(IllegalArgumentException("URL tidak valid atau protokol tidak didukung"))
+        }
+        val uri = Uri.parse(trimmed)
         val chromeIntent = Intent(Intent.ACTION_VIEW, uri).apply {
             setPackage(CHROME_PACKAGE)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

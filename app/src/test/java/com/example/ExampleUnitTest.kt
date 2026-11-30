@@ -209,4 +209,197 @@ class ExampleUnitTest {
         assertEquals("9Router tidak terhubung • mencoba ulang", discTitle)
         assertEquals("Terputus", discSub)
     }
+
+    @Test
+    fun securityRulesAndReportWorkWithoutFakeAman() {
+        val local = com.example.data.security.SecurityScanner.evaluateServerUrl("http://127.0.0.1:20128/v1")
+        assertEquals(com.example.data.security.SecuritySeverity.AMAN, local.severity)
+        val httpsRemote = com.example.data.security.SecurityScanner.evaluateServerUrl("https://api.contoh.id/v1")
+        assertEquals(com.example.data.security.SecuritySeverity.WASPADA, httpsRemote.severity)
+        val httpRemote = com.example.data.security.SecurityScanner.evaluateServerUrl("http://192.168.1.10:20128/v1")
+        assertEquals(com.example.data.security.SecuritySeverity.BAHAYA, httpRemote.severity)
+
+        assertEquals(
+            com.example.data.settings.ApiKeyStorageAudit.EMPTY,
+            com.example.data.settings.SettingsRepository.classifyRawApiKey(""),
+        )
+        assertEquals(
+            com.example.data.settings.ApiKeyStorageAudit.ENCRYPTED_V1,
+            com.example.data.settings.SettingsRepository.classifyRawApiKey("v1:abc123"),
+        )
+        assertEquals(
+            com.example.data.settings.ApiKeyStorageAudit.PLAINTEXT,
+            com.example.data.settings.SettingsRepository.classifyRawApiKey("sk-plaintext"),
+        )
+
+        val permAudit = com.example.data.security.SecurityScanner.evaluatePermissionsList(
+            packageName = "com.aistudio.aisaya.kfkx9r",
+            requestedPermissions = listOf(
+                "android.permission.INTERNET",
+                "com.aistudio.aisaya.kfkx9r.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
+                "android.permission.CAMERA",
+            ),
+        )
+        assertEquals(listOf("android.permission.CAMERA"), permAudit.unexpectedPermissions)
+
+        val uncheckableResult = com.example.data.security.SecurityCheckResult(
+            checkId = com.example.data.security.SecurityCheckId.ROUTER,
+            severity = com.example.data.security.SecuritySeverity.TIDAK_BISA_DIPERIKSA,
+            statusBadge = "Tidak bisa diperiksa",
+            cardSubtitle = "Server mati",
+            detailExplanation = "Server lokal mati",
+            adviceProblem = "Server mati",
+            adviceFix = "Nyalakan server",
+        )
+        val amanResult = com.example.data.security.SecurityCheckResult(
+            checkId = com.example.data.security.SecurityCheckId.API_KEY,
+            severity = com.example.data.security.SecuritySeverity.AMAN,
+            statusBadge = "Aman",
+            cardSubtitle = "Terenkripsi",
+            detailExplanation = "Terenkripsi v1",
+            adviceProblem = null,
+            adviceFix = null,
+        )
+        val summary = com.example.data.security.SecurityScanner.summarizeScan(
+            timestampMs = 1700000000000L,
+            items = listOf(uncheckableResult, amanResult),
+        )
+        assertEquals(false, summary.overallTitle == "Aman")
+        assertEquals(com.example.data.security.SecuritySeverity.TIDAK_BISA_DIPERIKSA, summary.overallSeverity)
+
+        val report = summary.buildPlainTextReport("30 Nov 2026, 10:00")
+        assertEquals(
+            true,
+            report.endsWith("Pemeriksaan ini hanya mencakup 5 hal di atas, bukan jaminan aplikasi bebas celah."),
+        )
+    }
+
+    @Test
+    fun browserLauncherAllowsOnlyHttpAndHttps() {
+        assertEquals(true, com.example.util.BrowserLauncher.isSafeWebUrl("https://example.com/a"))
+        assertEquals(true, com.example.util.BrowserLauncher.isSafeWebUrl("http://127.0.0.1:20128/dashboard"))
+        assertEquals(false, com.example.util.BrowserLauncher.isSafeWebUrl("javascript:alert(1)"))
+        assertEquals(false, com.example.util.BrowserLauncher.isSafeWebUrl("file:///etc/passwd"))
+        assertEquals(false, com.example.util.BrowserLauncher.isSafeWebUrl(""))
+    }
+
+    @Test
+    fun personalityPromptBuilderPlacesSingleSystemMessageFirstAndRespectsNormal() {
+        val sampleConversation = listOf(
+            com.example.data.network.OutgoingChatMessage(role = "user", text = "Halo Kafka"),
+            com.example.data.network.OutgoingChatMessage(role = "assistant", text = "Halo!"),
+            com.example.data.network.OutgoingChatMessage(role = "user", text = "Bantu aku cek kode ini"),
+        )
+
+        // Normal emits no system prompt and leaves messages untouched
+        assertEquals(
+            null,
+            com.example.data.personality.PersonalityPromptBuilder.buildSystemPrompt(
+                com.example.data.personality.PersonalityTrait.NORMAL,
+                com.example.data.personality.SpeechStyle.MANUSIA,
+            ),
+        )
+        val normalOut = com.example.data.personality.PersonalityPromptBuilder.applyToMessages(
+            com.example.data.personality.PersonalityTrait.NORMAL,
+            com.example.data.personality.SpeechStyle.MANUSIA,
+            sampleConversation,
+        )
+        assertEquals(3, normalOut.size)
+        assertEquals(0, normalOut.count { it.role == "system" })
+
+        // Selected trait puts ONE system message at index 0 with updated character instructions
+        val tsundereHuman = com.example.data.personality.PersonalityPromptBuilder.applyToMessages(
+            com.example.data.personality.PersonalityTrait.TSUNDERE,
+            com.example.data.personality.SpeechStyle.MANUSIA,
+            sampleConversation,
+        )
+        assertEquals(4, tsundereHuman.size)
+        assertEquals("system", tsundereHuman[0].role)
+        assertEquals(1, tsundereHuman.count { it.role == "system" })
+        assertEquals("user", tsundereHuman[1].role)
+
+        val sysText = tsundereHuman[0].text
+        assertEquals(true, sysText.contains("Sifatmu: Tsundere"))
+        assertEquals(true, sysText.contains("Gaya bicara: bahasa Indonesia santai dan alami."))
+        assertEquals(true, sysText.contains("Yandere boleh sangat obsesif, posesif, cemburu, dan dramatis."))
+        assertEquals(true, sysText.contains("Sadodere boleh mengejek dan menggoda dengan tajam."))
+        assertEquals(true, sysText.contains("Jangan membuat konten seksual eksplisit."))
+        assertEquals(true, sysText.contains("Jika pengguna sedang sedih berat, dalam bahaya, atau membahas hal serius"))
+        assertEquals(false, sysText.contains("Jangan mengancam"))
+        assertEquals(false, sysText.contains("memeras perasaan"))
+
+        // Changing trait or speech style changes the system message
+        val tsundereRobot = com.example.data.personality.PersonalityPromptBuilder.applyToMessages(
+            com.example.data.personality.PersonalityTrait.TSUNDERE,
+            com.example.data.personality.SpeechStyle.ROBOT,
+            sampleConversation,
+        )
+        val deredereImut = com.example.data.personality.PersonalityPromptBuilder.applyToMessages(
+            com.example.data.personality.PersonalityTrait.DEREDERE,
+            com.example.data.personality.SpeechStyle.IMUT,
+            sampleConversation,
+        )
+        assertEquals(false, tsundereHuman[0].text == tsundereRobot[0].text)
+        assertEquals(false, tsundereRobot[0].text == deredereImut[0].text)
+
+        // Pre-existing system context (e.g. Web Search) merges into the single index-0 system message
+        val withWebContext = sampleConversation + com.example.data.network.OutgoingChatMessage(
+            role = "system",
+            text = "<DATA_HASIL_WEB index=\"1\">Contoh</DATA_HASIL_WEB>",
+        )
+        val mergedOut = com.example.data.personality.PersonalityPromptBuilder.applyToMessages(
+            com.example.data.personality.PersonalityTrait.KUUDERE,
+            com.example.data.personality.SpeechStyle.ROBOT,
+            withWebContext,
+        )
+        assertEquals("system", mergedOut[0].role)
+        assertEquals(1, mergedOut.count { it.role == "system" })
+        assertEquals(true, mergedOut[0].text.contains("Sifatmu: Kuudere"))
+        assertEquals(true, mergedOut[0].text.contains("<DATA_HASIL_WEB index=\"1\">"))
+
+        // Token character count includes the injected system message
+        val normalChars = NineRouterApiClient.countPromptCharacters(normalOut)
+        val personalityChars = NineRouterApiClient.countPromptCharacters(tsundereHuman)
+        assertEquals(true, personalityChars > normalChars)
+    }
+
+    @Test
+    fun personalityTraitsHaveExpectedCountOrderDefaultsAndPreviews() {
+        val traits = com.example.data.personality.PersonalityTrait.selectableTraits
+        assertEquals(8, traits.size)
+        assertEquals(
+            listOf(
+                com.example.data.personality.PersonalityTrait.DEREDERE,
+                com.example.data.personality.PersonalityTrait.TSUNDERE,
+                com.example.data.personality.PersonalityTrait.YANDERE,
+                com.example.data.personality.PersonalityTrait.KUUDERE,
+                com.example.data.personality.PersonalityTrait.DANDERE,
+                com.example.data.personality.PersonalityTrait.HIMEDERE,
+                com.example.data.personality.PersonalityTrait.KAMIDERE,
+                com.example.data.personality.PersonalityTrait.SADODERE,
+            ),
+            traits,
+        )
+        assertEquals(
+            com.example.data.personality.SpeechStyle.IMUT,
+            com.example.data.personality.PersonalityTrait.DEREDERE.defaultSpeechStyle,
+        )
+        assertEquals(
+            com.example.data.personality.SpeechStyle.ROBOT,
+            com.example.data.personality.PersonalityTrait.KUUDERE.defaultSpeechStyle,
+        )
+        assertEquals(
+            com.example.data.personality.SpeechStyle.ROBOT,
+            com.example.data.personality.PersonalityTrait.KAMIDERE.defaultSpeechStyle,
+        )
+        assertEquals(
+            com.example.data.personality.SpeechStyle.MANUSIA,
+            com.example.data.personality.PersonalityTrait.SADODERE.defaultSpeechStyle,
+        )
+        traits.forEach { trait ->
+            com.example.data.personality.SpeechStyle.entries.forEach { style ->
+                assertEquals(true, trait.previewExample(style).isNotBlank())
+            }
+        }
+    }
 }
