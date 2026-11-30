@@ -2,6 +2,7 @@ package com.example.ui
 
 import android.app.Application
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.files.HermesFileCategory
@@ -14,11 +15,16 @@ import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatRepository
 import com.example.data.local.ChatSessionEntity
 import com.example.data.local.MessageAttachmentBadge
+import com.example.data.local.StatsPeriodTab
+import com.example.data.local.TokenStatsCalculator
+import com.example.data.local.TokenStatsSummary
+import com.example.data.local.TokenUsageRepository
 import com.example.data.network.NineRouterApiClient
 import com.example.data.network.OutgoingChatMessage
 import com.example.data.settings.AppSettings
 import com.example.data.settings.HomeImageMode
 import com.example.data.settings.SettingsRepository
+import com.example.service.BackgroundRouterStatus
 import com.example.service.TermuxAiService
 import com.example.service.TermuxServiceState
 import com.example.termux.TermuxController
@@ -35,6 +41,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -64,6 +71,7 @@ data class SettingsDraftState(
     val serverUrl: String = AppSettings.DEFAULT_SERVER_URL,
     val apiKey: String = "",
     val modelName: String = AppSettings.DEFAULT_MODEL_NAME,
+    val dailyLimitInput: String = AppSettings.DEFAULT_DAILY_TOKEN_LIMIT.toString(),
     val isTestingConnection: Boolean = false,
     val isFetchingModels: Boolean = false,
     val fetchedModels: List<String> = emptyList(),
@@ -76,12 +84,49 @@ data class SettingsDraftState(
 class AiSayaViewModel(application: Application) : AndroidViewModel(application) {
 
     private val settingsRepository = SettingsRepository(application)
-    private val chatRepository = ChatRepository(AppDatabase.getInstance(application).chatDao())
+    private val database = AppDatabase.getInstance(application)
+    private val chatRepository = ChatRepository(database.chatDao())
+    private val tokenUsageRepository = TokenUsageRepository(database.tokenUsageDao())
     private val hermesRepository = HermesFileRepository(application)
     private val apiClient = NineRouterApiClient()
 
     val settings: StateFlow<AppSettings> = settingsRepository.settingsFlow
         .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+
+    private val _todayBounds = MutableStateFlow(TokenStatsCalculator.todayBoundsMillis())
+    val todayUsedTokens: StateFlow<Long> = _todayBounds
+        .flatMapLatest { (startMs, endMs) ->
+            tokenUsageRepository.observeTotalTokensInRange(startMs, endMs)
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
+
+    private val _statsTab = MutableStateFlow(StatsPeriodTab.HARIAN)
+    val statsTab: StateFlow<StatsPeriodTab> = _statsTab.asStateFlow()
+
+    private val _statsPeriodOffset = MutableStateFlow(0)
+    val statsPeriodOffset: StateFlow<Int> = _statsPeriodOffset.asStateFlow()
+
+    val statsSummary: StateFlow<TokenStatsSummary> = combine(
+        _statsTab,
+        _statsPeriodOffset,
+        _todayBounds,
+        tokenUsageRepository.observeAllUsage(),
+    ) { tab, offset, _, allEntries ->
+        val range = TokenStatsCalculator.computePeriodRange(tab = tab, offset = offset)
+        TokenStatsCalculator.calculateStats(
+            tab = tab,
+            entries = allEntries,
+            range = range,
+        )
+    }.stateIn(
+        viewModelScope,
+        SharingStarted.WhileSubscribed(5000),
+        TokenStatsCalculator.calculateStats(
+            tab = StatsPeriodTab.HARIAN,
+            entries = emptyList(),
+            range = TokenStatsCalculator.computePeriodRange(StatsPeriodTab.HARIAN, 0),
+        ),
+    )
 
     val sessions: StateFlow<List<ChatSessionEntity>> = chatRepository.sessions
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
@@ -128,6 +173,19 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     )
     val folderStack: StateFlow<List<FolderBreadcrumb>> = _folderStack.asStateFlow()
 
+    // In-app Termux subfolder browser state for HermesFolderSelectorSheet
+    private val _folderBrowserStack = MutableStateFlow<List<FolderBreadcrumb>>(emptyList())
+    val folderBrowserStack: StateFlow<List<FolderBreadcrumb>> = _folderBrowserStack.asStateFlow()
+
+    private val _folderBrowserDirs = MutableStateFlow<List<HermesFileItem>>(emptyList())
+    val folderBrowserDirs: StateFlow<List<HermesFileItem>> = _folderBrowserDirs.asStateFlow()
+
+    private val _folderBrowserLoading = MutableStateFlow(false)
+    val folderBrowserLoading: StateFlow<Boolean> = _folderBrowserLoading.asStateFlow()
+
+    private val _folderBrowserError = MutableStateFlow<String?>(null)
+    val folderBrowserError: StateFlow<String?> = _folderBrowserError.asStateFlow()
+
     private val _settingsDraft = MutableStateFlow(SettingsDraftState())
     val settingsDraft: StateFlow<SettingsDraftState> = _settingsDraft.asStateFlow()
 
@@ -167,12 +225,27 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         viewModelScope.launch {
+            TermuxServiceState.backgroundStatus.collect { bgStatus ->
+                if (!isAppInForeground) {
+                    _routerStatus.value = bgStatus.toRouterStatus()
+                }
+            }
+        }
+        viewModelScope.launch {
+            while (isActive) {
+                val waitMs = TokenStatsCalculator.millisUntilNextMidnight()
+                delay(waitMs)
+                refreshDailyWindow()
+            }
+        }
+        viewModelScope.launch {
             val initial = settingsRepository.settingsFlow.first()
             _settingsDraft.update {
                 it.copy(
                     serverUrl = initial.serverUrl,
                     apiKey = initial.apiKey,
                     modelName = initial.modelName,
+                    dailyLimitInput = initial.dailyTokenLimit.toString(),
                 )
             }
             val sessionId = if (initial.activeSessionId > 0L) {
@@ -184,14 +257,39 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             settingsRepository.saveActiveSessionId(sessionId)
 
             if (!initial.hermesTreeUri.isNullOrBlank()) {
-                refreshHermesIndex(initial.hermesTreeUri)
+                refreshHermesIndex(initial.hermesTreeUri, initial.hermesRootDocumentId)
             }
         }
     }
 
+    fun refreshDailyWindow() {
+        val latest = TokenStatsCalculator.todayBoundsMillis()
+        if (_todayBounds.value != latest) {
+            _todayBounds.value = latest
+        }
+    }
+
+    fun selectStatsTab(tab: StatsPeriodTab) {
+        if (_statsTab.value != tab) {
+            _statsTab.value = tab
+            _statsPeriodOffset.value = 0
+        }
+        refreshDailyWindow()
+    }
+
+    fun previousStatsPeriod() {
+        _statsPeriodOffset.update { it - 1 }
+    }
+
+    fun nextStatsPeriod() {
+        _statsPeriodOffset.update { current -> if (current < 0) current + 1 else 0 }
+    }
+
     fun onAppForegrounded() {
         val appContext = getApplication<Application>()
+        refreshDailyWindow()
         isAppInForeground = true
+        TermuxServiceState.setAppInForeground(true)
         stoppedByUser = false
         _termuxPermissionDenied.value = false
         _termuxErrorMessage.value = null
@@ -216,12 +314,27 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
-    fun onAppBackgrounded() {
+    fun onAppBackgrounded(suppressAutoStop: Boolean = false) {
+        val appContext = getApplication<Application>()
         isAppInForeground = false
+        TermuxServiceState.setAppInForeground(false)
         statusPollingJob?.cancel()
         statusPollingJob = null
         _isWatchdogActive.value = false
-        TermuxLogger.info("App", "Aplikasi pindah ke latar belakang; layanan AI tetap aktif.")
+
+        if (!suppressAutoStop && settings.value.autoStopOnClose) {
+            stoppedByUser = true
+            if (TermuxServiceState.isRunning.value) {
+                TermuxAiService.stop(appContext)
+            } else {
+                TermuxController.sendStopCommand(appContext)
+            }
+            updateRouterStatus(RouterStatus.Disconnected("Dimatikan otomatis saat aplikasi ditutup"))
+            TermuxLogger.info("App", "Opsi matikan otomatis aktif: mematikan 9Router & layanan latar.")
+        } else {
+            TermuxAiService.syncNotificationStatus(appContext, _routerStatus.value.toBackgroundStatus())
+            TermuxLogger.info("App", "Aplikasi pindah ke latar belakang; notifikasi status persisten aktif.")
+        }
     }
 
     fun onRunCommandPermissionDenied() {
@@ -283,7 +396,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                                 "Terhubung ke 9Router (${models.size} model tersedia).",
                             )
                         }
-                        _routerStatus.value = RouterStatus.Connected(models.size)
+                        updateRouterStatus(RouterStatus.Connected(models.size))
 
                         if (
                             TermuxController.isTermuxInstalled(appContext) &&
@@ -334,7 +447,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                             )
                         }
 
-                        _routerStatus.value = RouterStatus.Starting
+                        updateRouterStatus(RouterStatus.Starting)
                         delay(5_000L)
                     }
                 }
@@ -354,32 +467,54 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             val key = customKey ?: current.apiKey
             val wasPolling = statusPollingJob?.isActive == true
             if (!wasPolling) {
-                _routerStatus.value = RouterStatus.Checking
+                updateRouterStatus(RouterStatus.Checking)
             }
             val result = apiClient.fetchModels(url, key)
             result.fold(
                 onSuccess = { models ->
                     TermuxLogger.success("9Router", "Cek manual berhasil (${models.size} model).")
-                    _routerStatus.value = RouterStatus.Connected(models.size)
+                    updateRouterStatus(RouterStatus.Connected(models.size))
                 },
                 onFailure = { err ->
                     val msg = err.message ?: "Tidak dapat terhubung ke 9Router"
                     TermuxLogger.warn("9Router", "Cek manual gagal: $msg")
                     if (!wasPolling) {
-                        _routerStatus.value = RouterStatus.Disconnected(msg)
+                        updateRouterStatus(RouterStatus.Disconnected(msg))
                     }
                 },
             )
         }
     }
 
-    fun refreshHermesIndex(treeUriString: String? = settings.value.hermesTreeUri) {
+    private fun updateRouterStatus(status: RouterStatus) {
+        _routerStatus.value = status
+        TermuxAiService.syncNotificationStatus(getApplication(), status.toBackgroundStatus())
+    }
+
+    private fun RouterStatus.toBackgroundStatus(): BackgroundRouterStatus = when (this) {
+        RouterStatus.Checking -> BackgroundRouterStatus.Checking
+        RouterStatus.Starting -> BackgroundRouterStatus.Starting
+        is RouterStatus.Connected -> BackgroundRouterStatus.Connected(modelCount)
+        is RouterStatus.Disconnected -> BackgroundRouterStatus.Disconnected(reason)
+    }
+
+    private fun BackgroundRouterStatus.toRouterStatus(): RouterStatus = when (this) {
+        BackgroundRouterStatus.Checking -> RouterStatus.Checking
+        BackgroundRouterStatus.Starting -> RouterStatus.Starting
+        is BackgroundRouterStatus.Connected -> RouterStatus.Connected(modelCount)
+        is BackgroundRouterStatus.Disconnected -> RouterStatus.Disconnected(reason)
+    }
+
+    fun refreshHermesIndex(
+        treeUriString: String? = settings.value.hermesTreeUri,
+        rootDocumentId: String? = settings.value.hermesRootDocumentId,
+    ) {
         if (treeUriString.isNullOrBlank()) {
             indexedFilesCache = emptyList()
             return
         }
         viewModelScope.launch {
-            indexedFilesCache = hermesRepository.indexAllReadableFiles(treeUriString)
+            indexedFilesCache = hermesRepository.indexAllReadableFiles(treeUriString, rootDocumentId)
         }
     }
 
@@ -391,23 +526,25 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun reloadCurrentHermesDirectory() {
-        val treeUri = settings.value.hermesTreeUri
+        val currentSettings = settings.value
+        val treeUri = currentSettings.hermesTreeUri
         if (treeUri.isNullOrBlank()) {
             _hermesFiles.value = emptyList()
             _hermesError.value = "Folder Hermes belum dipilih. Pilih folder di Pengaturan atau tekan Pilih Folder."
             return
         }
+        val rootDocId = currentSettings.hermesRootDocumentId
         val currentFolder = _folderStack.value.lastOrNull()?.documentId
         viewModelScope.launch {
             _hermesLoading.value = true
             _hermesError.value = null
-            val res = hermesRepository.listChildren(treeUri, currentFolder)
+            val res = hermesRepository.listChildren(treeUri, currentFolder, rootDocId)
             res.fold(
                 onSuccess = { list ->
                     _hermesFiles.value = list
                     if (currentFolder == null) {
                         // Also refresh flat index in background for auto-mentions
-                        indexedFilesCache = hermesRepository.indexAllReadableFiles(treeUri)
+                        indexedFilesCache = hermesRepository.indexAllReadableFiles(treeUri, rootDocId)
                     }
                 },
                 onFailure = { err ->
@@ -440,11 +577,87 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     fun onHermesFolderSelected(uri: Uri) {
         val label = HermesFileRepository.extractFolderLabel(uri)
         viewModelScope.launch {
-            settingsRepository.saveHermesFolder(uri.toString(), label)
+            settingsRepository.saveHermesFolder(uri.toString(), label, rootDocumentId = null)
             _folderStack.value = listOf(FolderBreadcrumb(null, label))
             reloadCurrentHermesDirectory()
-            refreshHermesIndex(uri.toString())
+            refreshHermesIndex(uri.toString(), rootDocumentId = null)
+            openHermesFolderSelector(overrideTreeUri = uri.toString())
             _snackbarEvents.tryEmit("Folder Hermes dipilih: $label")
+        }
+    }
+
+    fun openHermesFolderSelector(overrideTreeUri: String? = null) {
+        val treeUri = overrideTreeUri ?: settings.value.hermesTreeUri
+        if (treeUri.isNullOrBlank()) {
+            _folderBrowserStack.value = emptyList()
+            _folderBrowserDirs.value = emptyList()
+            _folderBrowserError.value = null
+            return
+        }
+        val parsedUri = Uri.parse(treeUri)
+        val rootDocId = try {
+            DocumentsContract.getTreeDocumentId(parsedUri)
+        } catch (_: Throwable) {
+            null
+        }
+        val rootLabel = HermesFileRepository.extractFolderLabel(parsedUri, null)
+        _folderBrowserStack.value = listOf(FolderBreadcrumb(rootDocId, rootLabel))
+        reloadFolderBrowser(treeUri)
+    }
+
+    fun reloadFolderBrowser(overrideTreeUri: String? = null) {
+        val treeUri = overrideTreeUri ?: settings.value.hermesTreeUri
+        if (treeUri.isNullOrBlank()) {
+            _folderBrowserDirs.value = emptyList()
+            return
+        }
+        val currentDocId = _folderBrowserStack.value.lastOrNull()?.documentId
+        viewModelScope.launch {
+            _folderBrowserLoading.value = true
+            _folderBrowserError.value = null
+            val res = hermesRepository.listChildren(treeUri, currentDocId, null)
+            res.fold(
+                onSuccess = { list ->
+                    _folderBrowserDirs.value = list.filter { it.isDirectory }
+                },
+                onFailure = { err ->
+                    _folderBrowserDirs.value = emptyList()
+                    _folderBrowserError.value = err.message ?: "Gagal membaca subfolder"
+                },
+            )
+            _folderBrowserLoading.value = false
+        }
+    }
+
+    fun enterBrowserSubdirectory(dir: HermesFileItem) {
+        _folderBrowserStack.update { it + FolderBreadcrumb(dir.documentId, dir.name) }
+        reloadFolderBrowser()
+    }
+
+    fun navigateBrowserBreadcrumb(index: Int) {
+        _folderBrowserStack.update { stack ->
+            if (index in stack.indices) stack.take(index + 1) else stack
+        }
+        reloadFolderBrowser()
+    }
+
+    fun confirmBrowserFolderAsHermes(onDone: (() -> Unit)? = null) {
+        val treeUri = settings.value.hermesTreeUri ?: return
+        val selected = _folderBrowserStack.value.lastOrNull()
+        val treeRootId = try {
+            DocumentsContract.getTreeDocumentId(Uri.parse(treeUri))
+        } catch (_: Throwable) {
+            null
+        }
+        val effectiveRootId = selected?.documentId?.takeIf { it.isNotBlank() && it != treeRootId }
+        val label = HermesFileRepository.extractFolderLabel(Uri.parse(treeUri), effectiveRootId)
+        viewModelScope.launch {
+            settingsRepository.saveHermesFolder(treeUri, label, effectiveRootId)
+            _folderStack.value = listOf(FolderBreadcrumb(null, label))
+            reloadCurrentHermesDirectory()
+            refreshHermesIndex(treeUri, effectiveRootId)
+            _snackbarEvents.tryEmit("Folder Hermes diatur ke: $label")
+            onDone?.invoke()
         }
     }
 
@@ -501,13 +714,17 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun scheduleAutoAttachCheck(text: String) {
-        val treeUri = settings.value.hermesTreeUri
+        val currentSettings = settings.value
+        val treeUri = currentSettings.hermesTreeUri
         if (treeUri.isNullOrBlank() || text.isBlank()) return
 
         autoMatchJob?.cancel()
         autoMatchJob = viewModelScope.launch {
             if (indexedFilesCache.isEmpty()) {
-                indexedFilesCache = hermesRepository.indexAllReadableFiles(treeUri)
+                indexedFilesCache = hermesRepository.indexAllReadableFiles(
+                    treeUri,
+                    currentSettings.hermesRootDocumentId,
+                )
             }
             detectAndAttachMentionedFiles(text)
         }
@@ -565,10 +782,14 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             _isSending.value = true
             try {
                 // Ensure any mentioned file in the message is attached before sending
-                val treeUri = settings.value.hermesTreeUri
+                val preSettings = settings.value
+                val treeUri = preSettings.hermesTreeUri
                 if (!treeUri.isNullOrBlank() && rawText.isNotBlank()) {
                     if (indexedFilesCache.isEmpty()) {
-                        indexedFilesCache = hermesRepository.indexAllReadableFiles(treeUri)
+                        indexedFilesCache = hermesRepository.indexAllReadableFiles(
+                            treeUri,
+                            preSettings.hermesRootDocumentId,
+                        )
                     }
                     detectAndAttachMentionedFiles(rawText)
                 }
@@ -637,12 +858,20 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                 )
 
                 result.fold(
-                    onSuccess = { reply ->
+                    onSuccess = { completion ->
                         chatRepository.addMessage(
                             sessionId = sessionId,
                             role = "assistant",
-                            content = reply.trim(),
+                            content = completion.text.trim(),
                             modelName = currentSettings.modelName,
+                        )
+                        refreshDailyWindow()
+                        tokenUsageRepository.recordUsage(
+                            model = currentSettings.modelName,
+                            promptTokens = completion.usage.promptTokens,
+                            completionTokens = completion.usage.completionTokens,
+                            totalTokens = completion.usage.totalTokens,
+                            isEstimated = completion.usage.isEstimated,
                         )
                     },
                     onFailure = { error ->
@@ -706,15 +935,28 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
 
     // Settings actions
     fun syncSettingsDraftFromStored() {
+        refreshDailyWindow()
         val current = settings.value
         _settingsDraft.update {
             it.copy(
                 serverUrl = current.serverUrl,
                 apiKey = current.apiKey,
                 modelName = current.modelName,
+                dailyLimitInput = current.dailyTokenLimit.toString(),
                 testFeedback = null,
                 testSuccess = null,
             )
+        }
+    }
+
+    fun updateDraftDailyTokenLimit(rawValue: String) {
+        val digitsOnly = rawValue.filter { it.isDigit() }.take(12)
+        _settingsDraft.update { it.copy(dailyLimitInput = digitsOnly) }
+        val parsed = digitsOnly.toLongOrNull()
+        if (parsed != null && parsed > 0L) {
+            viewModelScope.launch {
+                settingsRepository.saveDailyTokenLimit(parsed)
+            }
         }
     }
 
@@ -781,8 +1023,17 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
 
     fun saveAndTestSettings() {
         val draft = _settingsDraft.value
+        val parsedLimit = draft.dailyLimitInput.toLongOrNull()?.takeIf { it > 0L }
+            ?: settings.value.dailyTokenLimit
         viewModelScope.launch {
-            _settingsDraft.update { it.copy(isTestingConnection = true, testFeedback = null) }
+            _settingsDraft.update {
+                it.copy(
+                    dailyLimitInput = parsedLimit.toString(),
+                    isTestingConnection = true,
+                    testFeedback = null,
+                )
+            }
+            settingsRepository.saveDailyTokenLimit(parsedLimit)
             settingsRepository.saveConnectionSettings(
                 serverUrl = draft.serverUrl,
                 apiKey = draft.apiKey,
@@ -792,7 +1043,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             val result = apiClient.fetchModels(draft.serverUrl, draft.apiKey)
             result.fold(
                 onSuccess = { models ->
-                    _routerStatus.value = RouterStatus.Connected(models.size)
+                    updateRouterStatus(RouterStatus.Connected(models.size))
                     _settingsDraft.update {
                         it.copy(
                             isTestingConnection = false,
@@ -804,7 +1055,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                 },
                 onFailure = { err ->
                     val msg = err.message ?: "Tidak dapat terhubung ke 9Router"
-                    _routerStatus.value = RouterStatus.Disconnected(msg)
+                    updateRouterStatus(RouterStatus.Disconnected(msg))
                     _settingsDraft.update {
                         it.copy(
                             isTestingConnection = false,
@@ -812,6 +1063,20 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                             testFeedback = "$msg\nBuka Termux, ketik ai, pilih 1 atau 2.",
                         )
                     }
+                },
+            )
+        }
+    }
+
+    fun setAutoStopOnClose(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setAutoStopOnClose(enabled)
+            TermuxLogger.info(
+                "Pengaturan",
+                if (enabled) {
+                    "Matikan 9Router saat keluar diaktifkan."
+                } else {
+                    "Matikan 9Router saat keluar dinonaktifkan (notifikasi status persisten aktif)."
                 },
             )
         }

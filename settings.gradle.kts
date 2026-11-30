@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "AI Saya"
+rootProject.name = "kafka"
 
 include(":app")

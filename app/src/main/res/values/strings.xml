@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">AI Saya</string>
+    <string name="app_name">kafka</string>
     <string name="app_subtitle">Asisten pribadi di HP Anda</string>
     <string name="nav_home">Home</string>
     <string name="nav_chat">Chat</string>
@@ -28,9 +28,9 @@
     <string name="termux_permission_denied">Izin Termux (RUN_COMMAND) ditolak</string>
     <string name="btn_open_app_info">Buka Info Aplikasi</string>
     <string name="termux_not_installed">Termux (com.termux) belum terpasang di perangkat</string>
-    <string name="notification_channel_name">Status AI Saya</string>
+    <string name="notification_channel_name">Status kafka</string>
     <string name="notification_channel_desc">Menampilkan status layanan AI lokal Termux yang aktif</string>
-    <string name="notification_title_active">AI Saya aktif</string>
+    <string name="notification_title_active">kafka aktif</string>
     <string name="notification_text_active">Layanan AI Termux sedang berjalan</string>
     <string name="notification_action_stop">Matikan</string>
 </resources>

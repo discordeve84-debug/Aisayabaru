@@ -89,10 +89,12 @@ import com.example.data.settings.AppSettings
 import com.example.termux.TermuxController
 import com.example.ui.AiSayaViewModel
 import com.example.ui.components.HermesFilePickerSheet
+import com.example.ui.components.HermesFolderSelectorSheet
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.DebugScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.TokenStatsScreen
 import com.example.ui.theme.AiSayaTheme
 import com.example.ui.theme.MagentaAccentText
 import com.example.ui.theme.MagentaBannerBg
@@ -112,6 +114,7 @@ object Routes {
     const val CHAT = "chat"
     const val SETTINGS = "settings"
     const val DEBUG = "debug"
+    const val STATS = "stats"
 }
 
 private data class BottomNavTab(
@@ -183,16 +186,27 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val hermesSearch by viewModel.hermesSearch.collectAsStateWithLifecycle()
     val folderStack by viewModel.folderStack.collectAsStateWithLifecycle()
     val settingsDraft by viewModel.settingsDraft.collectAsStateWithLifecycle()
+    val todayUsedTokens by viewModel.todayUsedTokens.collectAsStateWithLifecycle()
+    val statsTab by viewModel.statsTab.collectAsStateWithLifecycle()
+    val statsPeriodOffset by viewModel.statsPeriodOffset.collectAsStateWithLifecycle()
+    val statsSummary by viewModel.statsSummary.collectAsStateWithLifecycle()
     val termuxPermissionDenied by viewModel.termuxPermissionDenied.collectAsStateWithLifecycle()
     val termuxErrorMessage by viewModel.termuxErrorMessage.collectAsStateWithLifecycle()
     val termuxLogs by viewModel.termuxLogs.collectAsStateWithLifecycle()
     val isServiceRunning by viewModel.isServiceRunning.collectAsStateWithLifecycle()
     val isWatchdogActive by viewModel.isWatchdogActive.collectAsStateWithLifecycle()
 
+    val folderBrowserStack by viewModel.folderBrowserStack.collectAsStateWithLifecycle()
+    val folderBrowserDirs by viewModel.folderBrowserDirs.collectAsStateWithLifecycle()
+    val folderBrowserLoading by viewModel.folderBrowserLoading.collectAsStateWithLifecycle()
+    val folderBrowserError by viewModel.folderBrowserError.collectAsStateWithLifecycle()
+
     var showHermesSheet by remember { mutableStateOf(false) }
+    var showFolderSelectorSheet by remember { mutableStateOf(false) }
     var navigateToChatAfterAttach by remember { mutableStateOf(false) }
     var hasRequestedPermissions by rememberSaveable { mutableStateOf(false) }
     var skipNextStartForConfigChange by rememberSaveable { mutableStateOf(false) }
+    var suppressNextBackgroundAutoStop by rememberSaveable { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -225,6 +239,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_START -> {
+                    suppressNextBackgroundAutoStop = false
                     if (skipNextStartForConfigChange) {
                         skipNextStartForConfigChange = false
                         return@LifecycleEventObserver
@@ -269,7 +284,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                     if ((context as? Activity)?.isChangingConfigurations == true) {
                         skipNextStartForConfigChange = true
                     } else {
-                        viewModel.onAppBackgrounded()
+                        viewModel.onAppBackgrounded(suppressAutoStop = suppressNextBackgroundAutoStop)
                     }
                 }
                 else -> Unit
@@ -310,6 +325,21 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
             launchSingleTop = true
             restoreState = true
         }
+    }
+
+    val launchHermesSystemPicker: (Uri?) -> Unit = { initialUri ->
+        suppressNextBackgroundAutoStop = true
+        try {
+            hermesTreeLauncher.launch(initialUri)
+        } catch (_: Throwable) {
+            // Fallback without initial URI if provider rejects hint
+            hermesTreeLauncher.launch(null)
+        }
+    }
+
+    val openHermesFolderSelector: () -> Unit = {
+        viewModel.openHermesFolderSelector()
+        showFolderSelectorSheet = true
     }
 
     val openHermesSheet: (Boolean) -> Unit = { goToChatOnPick ->
@@ -401,7 +431,9 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                 termuxPermissionDenied = termuxPermissionDenied,
                                 termuxErrorMessage = termuxErrorMessage,
                                 onOpenAppInfo = {
+                                    suppressNextBackgroundAutoStop = true
                                     if (!TermuxController.openAppInfoSettings(context)) {
+                                        suppressNextBackgroundAutoStop = false
                                         scope.launch {
                                             snackbarHostState.currentSnackbarData?.dismiss()
                                             snackbarHostState.showSnackbar("Tidak dapat membuka Info Aplikasi")
@@ -414,6 +446,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                 onSelectImagePreset = { viewModel.setHomeImagePreset(it) },
                                 onSelectKafkaExpression = { viewModel.setKafkaExpression(it) },
                                 onPickCustomImageUri = { viewModel.setCustomHomeImage(it) },
+                                onBeforeSystemPicker = { suppressNextBackgroundAutoStop = true },
                                 modifier = Modifier.statusBarsPadding(),
                             )
                         }
@@ -430,6 +463,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                 pendingAttachments = pendingAttachments,
                                 isSending = isSending,
                                 isPreparingFile = isPreparingFile,
+                                isDailyLimitExhausted = todayUsedTokens >= settings.dailyTokenLimit,
                                 onCheckStatus = { viewModel.checkRouterStatus() },
                                 onBackClick = { navigateToTab(Routes.HOME) },
                                 onNewChat = { viewModel.startNewChat() },
@@ -454,19 +488,28 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             SettingsScreen(
                                 settings = settings,
                                 draft = settingsDraft,
+                                todayUsedTokens = todayUsedTokens,
                                 routerStatus = routerStatus,
                                 onCheckStatus = { viewModel.checkRouterStatus() },
                                 onBackClick = { navigateToTab(Routes.HOME) },
+                                onDailyTokenLimitChange = { viewModel.updateDraftDailyTokenLimit(it) },
+                                onOpenTokenStats = {
+                                    viewModel.refreshDailyWindow()
+                                    navController.navigate(Routes.STATS)
+                                },
                                 onServerUrlChange = { viewModel.updateDraftServerUrl(it) },
                                 onApiKeyChange = { viewModel.updateDraftApiKey(it) },
                                 onModelNameChange = { viewModel.updateDraftModelName(it) },
                                 onFetchModels = { viewModel.fetchModelsForSettings() },
                                 onSelectModel = { viewModel.selectModelFromSheet(it) },
                                 onDismissModelsSheet = { viewModel.dismissModelsSheet() },
-                                onPickHermesFolder = { hermesTreeLauncher.launch(null) },
+                                onPickHermesFolder = openHermesFolderSelector,
+                                onAutoStopOnCloseChange = { viewModel.setAutoStopOnClose(it) },
                                 onSaveAndTest = { viewModel.saveAndTestSettings() },
                                 onOpenDashboard = {
+                                    suppressNextBackgroundAutoStop = true
                                     BrowserLauncher.openUrl(context, AppSettings.DASHBOARD_URL).onFailure { err ->
+                                        suppressNextBackgroundAutoStop = false
                                         scope.launch {
                                             snackbarHostState.currentSnackbarData?.dismiss()
                                             snackbarHostState.showSnackbar(
@@ -476,7 +519,9 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                     }
                                 },
                                 onOpenOpenCodeWeb = {
+                                    suppressNextBackgroundAutoStop = true
                                     BrowserLauncher.openUrl(context, AppSettings.OPENCODE_URL).onFailure { err ->
+                                        suppressNextBackgroundAutoStop = false
                                         scope.launch {
                                             snackbarHostState.currentSnackbarData?.dismiss()
                                             snackbarHostState.showSnackbar(
@@ -486,6 +531,19 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                     }
                                 },
                                 onOpenDebugLogs = { navController.navigate(Routes.DEBUG) },
+                                modifier = Modifier.statusBarsPadding(),
+                            )
+                        }
+
+                        composable(Routes.STATS) {
+                            TokenStatsScreen(
+                                selectedTab = statsTab,
+                                periodOffset = statsPeriodOffset,
+                                summary = statsSummary,
+                                onSelectTab = { viewModel.selectStatsTab(it) },
+                                onPreviousPeriod = { viewModel.previousStatsPeriod() },
+                                onNextPeriod = { viewModel.nextStatsPeriod() },
+                                onBackClick = { navController.popBackStack() },
                                 modifier = Modifier.statusBarsPadding(),
                             )
                         }
@@ -547,8 +605,29 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                     }
                 }
             },
-            onPickFolderClick = { hermesTreeLauncher.launch(null) },
+            onPickFolderClick = openHermesFolderSelector,
             onDismiss = { showHermesSheet = false },
+        )
+    }
+
+    if (showFolderSelectorSheet) {
+        HermesFolderSelectorSheet(
+            currentTreeUri = settings.hermesTreeUri,
+            currentFolderLabel = settings.hermesFolderLabel,
+            browserStack = folderBrowserStack,
+            browserDirs = folderBrowserDirs,
+            browserLoading = folderBrowserLoading,
+            browserError = folderBrowserError,
+            onLaunchSystemPicker = launchHermesSystemPicker,
+            onEnterBrowserDir = { viewModel.enterBrowserSubdirectory(it) },
+            onBrowserBreadcrumbClick = { viewModel.navigateBrowserBreadcrumb(it) },
+            onRefreshBrowser = { viewModel.reloadFolderBrowser() },
+            onConfirmBrowserFolder = {
+                viewModel.confirmBrowserFolderAsHermes {
+                    showFolderSelectorSheet = false
+                }
+            },
+            onDismiss = { showFolderSelectorSheet = false },
         )
     }
 }

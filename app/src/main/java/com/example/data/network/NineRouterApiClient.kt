@@ -19,6 +19,18 @@ data class OutgoingChatMessage(
     val attachments: List<PreparedAttachment> = emptyList(),
 )
 
+data class TokenUsageCount(
+    val promptTokens: Int,
+    val completionTokens: Int,
+    val totalTokens: Int,
+    val isEstimated: Boolean,
+)
+
+data class ChatCompletionResult(
+    val text: String,
+    val usage: TokenUsageCount,
+)
+
 class NineRouterApiClient {
 
     private val client: OkHttpClient = OkHttpClient.Builder()
@@ -68,10 +80,11 @@ class NineRouterApiClient {
         apiKey: String,
         model: String,
         messages: List<OutgoingChatMessage>,
-    ): Result<String> = withContext(Dispatchers.IO) {
+    ): Result<ChatCompletionResult> = withContext(Dispatchers.IO) {
         val endpoint = "${normalizeBaseUrl(baseUrl)}/chat/completions"
         try {
             val payload = buildChatPayload(model, messages)
+            val promptCharCount = countPromptCharacters(messages)
             val requestBuilder = Request.Builder()
                 .url(endpoint)
                 .post(payload.toRequestBody(jsonMediaType))
@@ -90,11 +103,15 @@ class NineRouterApiClient {
                         return@withContext Result.failure(Exception(serverError))
                     }
                     val contentType = response.header("Content-Type").orEmpty()
-                    val text = parseChatCompletionBody(rawBody, contentType)
-                    if (text.isBlank()) {
+                    val parsed = parseChatCompletionWithUsage(
+                        rawBody = rawBody,
+                        contentType = contentType,
+                        promptCharCount = promptCharCount,
+                    )
+                    if (parsed.text.isBlank()) {
                         return@withContext Result.failure(Exception("Respons server kosong"))
                     }
-                    Result.success(text)
+                    Result.success(parsed)
                 }
             } finally {
                 if (activeChatCall === call) {
@@ -117,6 +134,41 @@ class NineRouterApiClient {
     companion object {
         fun normalizeBaseUrl(rawUrl: String): String {
             return rawUrl.trim().trimEnd('/')
+        }
+
+        fun countPromptCharacters(messages: List<OutgoingChatMessage>): Int {
+            return messages.sumOf { msg ->
+                val textAttachments = msg.attachments.filterIsInstance<PreparedAttachment.TextAttachment>()
+                val imageAttachments = msg.attachments.filterIsInstance<PreparedAttachment.ImageUrlsAttachment>()
+                var chars = msg.text.trim().length
+                textAttachments.forEach { att ->
+                    chars += att.item.name.length + att.textContent.length
+                }
+                imageAttachments.filter { it.isPdf }.forEach { pdf ->
+                    chars += pdf.item.name.length
+                }
+                chars
+            }
+        }
+
+        fun estimateUsageFromChars(promptChars: Int, completionChars: Int): TokenUsageCount {
+            val safePromptChars = promptChars.coerceAtLeast(0)
+            val safeCompletionChars = completionChars.coerceAtLeast(0)
+            val promptTokens = safePromptChars / 4
+            val completionTokens = safeCompletionChars / 4
+            val combinedTotal = (promptTokens + completionTokens).let { sum ->
+                if (sum == 0 && (safePromptChars + safeCompletionChars) > 0) {
+                    ((safePromptChars + safeCompletionChars) / 4).coerceAtLeast(1)
+                } else {
+                    sum
+                }
+            }
+            return TokenUsageCount(
+                promptTokens = promptTokens,
+                completionTokens = completionTokens,
+                totalTokens = combinedTotal,
+                isEstimated = true,
+            )
         }
 
         fun buildChatPayload(model: String, messages: List<OutgoingChatMessage>): String {
@@ -212,34 +264,71 @@ class NineRouterApiClient {
         }
 
         fun parseChatCompletionBody(rawBody: String, contentType: String = ""): String {
+            return parseChatCompletionWithUsage(
+                rawBody = rawBody,
+                contentType = contentType,
+                promptCharCount = 0,
+            ).text
+        }
+
+        fun parseChatCompletionWithUsage(
+            rawBody: String,
+            contentType: String = "",
+            promptCharCount: Int = 0,
+        ): ChatCompletionResult {
             val trimmed = rawBody.trim()
-            if (trimmed.isEmpty()) return ""
+            if (trimmed.isEmpty()) {
+                return ChatCompletionResult(
+                    text = "",
+                    usage = estimateUsageFromChars(promptCharCount, 0),
+                )
+            }
 
             val looksLikeSse = contentType.contains("text/event-stream", ignoreCase = true) ||
                 trimmed.lineSequence().any { it.trimStart().startsWith("data:") }
 
             if (looksLikeSse && !trimmed.startsWith("{")) {
-                return parseSseStream(trimmed)
+                return parseSseStreamWithUsage(trimmed, promptCharCount)
             }
 
             return try {
                 val root = JSONObject(trimmed)
-                val choices = root.optJSONArray("choices") ?: return ""
-                val first = choices.optJSONObject(0) ?: return ""
-                val message = first.optJSONObject("message")
-                if (message != null) {
-                    extractMessageContent(message.opt("content"))
+                val choices = root.optJSONArray("choices")
+                val first = choices?.optJSONObject(0)
+                val text = if (first != null) {
+                    val message = first.optJSONObject("message")
+                    if (message != null) {
+                        extractMessageContent(message.opt("content"))
+                    } else {
+                        val delta = first.optJSONObject("delta")
+                        extractMessageContent(delta?.opt("content"))
+                    }
                 } else {
-                    val delta = first.optJSONObject("delta")
-                    extractMessageContent(delta?.opt("content"))
+                    ""
                 }
+                val parsedUsage = extractUsageObject(root.optJSONObject("usage"))
+                val finalUsage = parsedUsage ?: estimateUsageFromChars(promptCharCount, text.length)
+                ChatCompletionResult(text = text, usage = finalUsage)
             } catch (_: Throwable) {
-                if (looksLikeSse) parseSseStream(trimmed) else ""
+                if (looksLikeSse) {
+                    parseSseStreamWithUsage(trimmed, promptCharCount)
+                } else {
+                    ChatCompletionResult(
+                        text = "",
+                        usage = estimateUsageFromChars(promptCharCount, 0),
+                    )
+                }
             }
         }
 
         fun parseSseStream(rawSse: String): String {
+            return parseSseStreamWithUsage(rawSse, 0).text
+        }
+
+        fun parseSseStreamWithUsage(rawSse: String, promptCharCount: Int = 0): ChatCompletionResult {
             val sb = StringBuilder()
+            var lastUsage: TokenUsageCount? = null
+
             rawSse.lineSequence().forEach { line ->
                 val trimmedLine = line.trim()
                 if (!trimmedLine.startsWith("data:")) return@forEach
@@ -247,6 +336,9 @@ class NineRouterApiClient {
                 if (jsonPart.isEmpty() || jsonPart == "[DONE]") return@forEach
                 try {
                     val chunk = JSONObject(jsonPart)
+                    extractUsageObject(chunk.optJSONObject("usage"))?.let { usage ->
+                        lastUsage = usage
+                    }
                     val choices = chunk.optJSONArray("choices") ?: return@forEach
                     val first = choices.optJSONObject(0) ?: return@forEach
                     val delta = first.optJSONObject("delta")
@@ -262,7 +354,30 @@ class NineRouterApiClient {
                     // Ignore malformed SSE chunk
                 }
             }
-            return sb.toString()
+            val fullText = sb.toString()
+            val finalUsage = lastUsage ?: estimateUsageFromChars(promptCharCount, fullText.length)
+            return ChatCompletionResult(text = fullText, usage = finalUsage)
+        }
+
+        private fun extractUsageObject(usageObj: JSONObject?): TokenUsageCount? {
+            if (usageObj == null) return null
+            val hasPrompt = usageObj.has("prompt_tokens") && !usageObj.isNull("prompt_tokens")
+            val hasCompletion = usageObj.has("completion_tokens") && !usageObj.isNull("completion_tokens")
+            val hasTotal = usageObj.has("total_tokens") && !usageObj.isNull("total_tokens")
+            if (!hasPrompt && !hasCompletion && !hasTotal) return null
+
+            val prompt = usageObj.optInt("prompt_tokens", 0).coerceAtLeast(0)
+            val completion = usageObj.optInt("completion_tokens", 0).coerceAtLeast(0)
+            val rawTotal = usageObj.optInt("total_tokens", 0).coerceAtLeast(0)
+            val total = if (rawTotal > 0) rawTotal else (prompt + completion)
+            if (prompt == 0 && completion == 0 && total == 0) return null
+
+            return TokenUsageCount(
+                promptTokens = prompt,
+                completionTokens = completion,
+                totalTokens = total,
+                isEstimated = false,
+            )
         }
 
         private fun extractMessageContent(rawContent: Any?): String {

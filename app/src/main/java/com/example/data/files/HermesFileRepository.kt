@@ -22,6 +22,9 @@ class HermesFileRepository(private val context: Context) {
         const val MAX_TEXT_CHARS = 100_000
         const val MAX_IMAGE_SIDE_PX = 1600
         const val MAX_PDF_PAGES = 5
+        const val TERMUX_DOCUMENTS_AUTHORITY = "com.termux.documents"
+        const val TERMUX_HOME_PATH = "/data/data/com.termux/files/home"
+        const val TERMUX_HERMES_PATH = "/data/data/com.termux/files/home/hermes"
 
         private val TEXT_EXTENSIONS = setOf(
             "txt", "md", "csv", "json", "xml", "html", "htm", "log",
@@ -29,6 +32,28 @@ class HermesFileRepository(private val context: Context) {
         )
         private val IMAGE_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp")
         private val PDF_EXTENSIONS = setOf("pdf")
+
+        fun buildTermuxInitialUri(path: String): Uri {
+            return DocumentsContract.buildDocumentUri(TERMUX_DOCUMENTS_AUTHORITY, path)
+        }
+
+        fun isTermuxTreeUri(treeUriString: String?): Boolean {
+            if (treeUriString.isNullOrBlank()) return false
+            return treeUriString.contains(TERMUX_DOCUMENTS_AUTHORITY, ignoreCase = true)
+        }
+
+        fun formatDocumentIdLabel(docId: String): String {
+            val trimmed = docId.trim()
+            if (trimmed.isBlank()) return "Hermes"
+            return when {
+                trimmed.startsWith(TERMUX_HOME_PATH) -> trimmed
+                trimmed.contains(':') -> {
+                    val afterColon = trimmed.substringAfter(':').trim('/')
+                    if (afterColon.isNotBlank()) afterColon else "Penyimpanan Internal"
+                }
+                else -> trimmed.trim('/').ifBlank { "Hermes" }
+            }
+        }
 
         fun classifyFile(name: String, mimeType: String, isDirectory: Boolean): HermesFileCategory {
             if (isDirectory) return HermesFileCategory.FOLDER
@@ -42,11 +67,13 @@ class HermesFileRepository(private val context: Context) {
             }
         }
 
-        fun extractFolderLabel(treeUri: Uri): String {
+        fun extractFolderLabel(treeUri: Uri, rootDocumentId: String? = null): String {
+            if (!rootDocumentId.isNullOrBlank()) {
+                return formatDocumentIdLabel(rootDocumentId)
+            }
             return try {
                 val docId = DocumentsContract.getTreeDocumentId(treeUri)
-                val clean = docId.substringAfter(':', docId).trim('/')
-                if (clean.isNotBlank()) clean else "Hermes"
+                formatDocumentIdLabel(docId)
             } catch (_: Throwable) {
                 treeUri.lastPathSegment ?: "Hermes"
             }
@@ -67,10 +94,13 @@ class HermesFileRepository(private val context: Context) {
     suspend fun listChildren(
         treeUriString: String,
         parentDocumentId: String? = null,
+        rootDocumentId: String? = null,
     ): Result<List<HermesFileItem>> = withContext(Dispatchers.IO) {
         try {
             val treeUri = Uri.parse(treeUriString)
-            val targetParentId = parentDocumentId ?: DocumentsContract.getTreeDocumentId(treeUri)
+            val targetParentId = parentDocumentId
+                ?: rootDocumentId?.takeIf { it.isNotBlank() }
+                ?: DocumentsContract.getTreeDocumentId(treeUri)
             val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, targetParentId)
             val items = mutableListOf<HermesFileItem>()
 
@@ -127,12 +157,14 @@ class HermesFileRepository(private val context: Context) {
 
     suspend fun indexAllReadableFiles(
         treeUriString: String,
+        rootDocumentId: String? = null,
         maxFiles: Int = 300,
     ): List<HermesFileItem> = withContext(Dispatchers.IO) {
         val result = mutableListOf<HermesFileItem>()
         try {
             val treeUri = Uri.parse(treeUriString)
-            val rootId = DocumentsContract.getTreeDocumentId(treeUri)
+            val rootId = rootDocumentId?.takeIf { it.isNotBlank() }
+                ?: DocumentsContract.getTreeDocumentId(treeUri)
             val queue = ArrayDeque<String>()
             queue.add(rootId)
             var visitedDirs = 0
@@ -140,7 +172,7 @@ class HermesFileRepository(private val context: Context) {
             while (queue.isNotEmpty() && result.size < maxFiles && visitedDirs < 25) {
                 val dirId = queue.removeFirst()
                 visitedDirs++
-                val children = listChildren(treeUriString, dirId).getOrNull().orEmpty()
+                val children = listChildren(treeUriString, dirId, rootDocumentId).getOrNull().orEmpty()
                 for (item in children) {
                     if (item.isDirectory) {
                         queue.add(item.documentId)

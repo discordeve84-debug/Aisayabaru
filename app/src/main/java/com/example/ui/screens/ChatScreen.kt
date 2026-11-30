@@ -40,6 +40,8 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -114,6 +116,7 @@ fun ChatScreen(
     pendingAttachments: List<PendingAttachmentUi>,
     isSending: Boolean,
     isPreparingFile: Boolean,
+    isDailyLimitExhausted: Boolean,
     onCheckStatus: () -> Unit,
     onBackClick: () -> Unit,
     onNewChat: () -> Unit,
@@ -130,6 +133,7 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val clipboard = LocalClipboardManager.current
     var showHistorySheet by remember { mutableStateOf(false) }
+    var showLimitConfirmDialog by remember { mutableStateOf(false) }
     val avatarRes = KafkaModelSheet.expressionDrawable(kafkaExpressionId)
 
     LaunchedEffect(messages.size, isSending) {
@@ -505,7 +509,13 @@ fun ChatScreen(
                                     .height(40.dp)
                                     .clip(CircleShape)
                                     .background(sendGradient)
-                                    .clickable(enabled = canSend, onClick = onSend)
+                                    .clickable(enabled = canSend) {
+                                        if (isDailyLimitExhausted) {
+                                            showLimitConfirmDialog = true
+                                        } else {
+                                            onSend()
+                                        }
+                                    }
                                     .testTag("chat_send_button"),
                             ) {
                                 Row(
@@ -531,6 +541,48 @@ fun ChatScreen(
                 }
             }
         }
+    }
+
+    if (showLimitConfirmDialog) {
+        AlertDialog(
+            onDismissRequest = { showLimitConfirmDialog = false },
+            containerColor = MagentaCard,
+            titleContentColor = MagentaText,
+            textContentColor = MagentaText,
+            title = {
+                Text(
+                    text = "Limit Harian Habis",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                )
+            },
+            text = {
+                Text(
+                    text = "Limit harian habis. Tetap kirim?",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLimitConfirmDialog = false
+                        onSend()
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MagentaPrimaryBright),
+                    modifier = Modifier.testTag("chat_limit_confirm_send"),
+                ) {
+                    Text("Tetap kirim")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { showLimitConfirmDialog = false },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MagentaTextMuted),
+                    modifier = Modifier.testTag("chat_limit_cancel_send"),
+                ) {
+                    Text("Batal")
+                }
+            },
+        )
     }
 
     if (showHistorySheet) {

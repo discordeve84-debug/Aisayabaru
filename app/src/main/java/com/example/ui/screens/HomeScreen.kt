@@ -69,6 +69,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -114,6 +115,7 @@ fun HomeScreen(
     onSelectImagePreset: (HomeImageMode) -> Unit,
     onSelectKafkaExpression: (String) -> Unit,
     onPickCustomImageUri: (android.net.Uri) -> Unit,
+    onBeforeSystemPicker: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showImageOptionsSheet by remember { mutableStateOf(false) }
@@ -165,6 +167,7 @@ fun HomeScreen(
                     .heightIn(min = (viewportHeight - 24.dp).coerceAtLeast(0.dp)),
             ) {
                 // Header matching mockup
+                val appTitle = stringResource(id = R.string.app_name)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
@@ -172,7 +175,7 @@ fun HomeScreen(
                     GothicStarEmblem(size = 38.dp)
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
-                        text = "AI Saya",
+                        text = appTitle,
                         style = MaterialTheme.typography.displaySmall.copy(
                             fontSize = 32.sp,
                             color = Color(0xFFFFD8EC),
@@ -314,7 +317,7 @@ fun HomeScreen(
                         customFileExists -> {
                             AsyncImage(
                                 model = File(settings.customHomeImagePath.orEmpty()),
-                                contentDescription = "Karakter AI Saya",
+                                contentDescription = "Karakter $appTitle",
                                 contentScale = ContentScale.Fit,
                                 modifier = imageModifier,
                             )
@@ -480,6 +483,7 @@ fun HomeScreen(
                     selected = settings.homeImageMode == HomeImageMode.CUSTOM,
                     onClick = {
                         showImageOptionsSheet = false
+                        onBeforeSystemPicker()
                         galleryLauncher.launch(
                             PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                         )

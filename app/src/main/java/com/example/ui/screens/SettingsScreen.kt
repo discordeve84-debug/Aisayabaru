@@ -32,6 +32,8 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +45,8 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -57,9 +61,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.data.settings.AppSettings
 import com.example.ui.RouterStatus
 import com.example.ui.SettingsDraftState
@@ -67,6 +73,7 @@ import com.example.ui.components.DarkOutlinedPillButton
 import com.example.ui.components.GothicAtmosphereBackdrop
 import com.example.ui.components.LiveConnectionIndicator
 import com.example.ui.components.MagentaPillButton
+import com.example.ui.components.TokenLimitBar
 import com.example.ui.components.WingOrnamentMode
 import com.example.ui.theme.MagentaAccentText
 import com.example.ui.theme.MagentaBannerBg
@@ -89,9 +96,12 @@ private val SettingsFieldShape = RoundedCornerShape(14.dp)
 fun SettingsScreen(
     settings: AppSettings,
     draft: SettingsDraftState,
+    todayUsedTokens: Long,
     routerStatus: RouterStatus,
     onCheckStatus: () -> Unit,
     onBackClick: () -> Unit,
+    onDailyTokenLimitChange: (String) -> Unit,
+    onOpenTokenStats: () -> Unit,
     onServerUrlChange: (String) -> Unit,
     onApiKeyChange: (String) -> Unit,
     onModelNameChange: (String) -> Unit,
@@ -99,6 +109,7 @@ fun SettingsScreen(
     onSelectModel: (String) -> Unit,
     onDismissModelsSheet: () -> Unit,
     onPickHermesFolder: () -> Unit,
+    onAutoStopOnCloseChange: (Boolean) -> Unit,
     onSaveAndTest: () -> Unit,
     onOpenDashboard: () -> Unit,
     onOpenOpenCodeWeb: () -> Unit,
@@ -155,7 +166,37 @@ fun SettingsScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Bar limit token harian (bagian atas)
+            TokenLimitBar(
+                usedTokens = todayUsedTokens,
+                dailyLimit = settings.dailyTokenLimit,
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            SettingsLabel("Limit token per hari")
+            Spacer(modifier = Modifier.height(6.dp))
+            SettingsTextField(
+                value = draft.dailyLimitInput,
+                onValueChange = onDailyTokenLimitChange,
+                placeholder = AppSettings.DEFAULT_DAILY_TOKEN_LIMIT.toString(),
+                keyboardType = KeyboardType.Number,
+                testTag = "settings_daily_limit_input",
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            DarkOutlinedPillButton(
+                text = "Statistik pemakaian",
+                onClick = onOpenTokenStats,
+                icon = Icons.Rounded.QueryStats,
+                testTag = "settings_stats_button",
+                modifier = Modifier.fillMaxWidth(),
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
 
             // Alamat 9Router
             SettingsLabel("Alamat 9Router")
@@ -298,6 +339,70 @@ fun SettingsScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(14.dp))
+
+            // Opsi matikan 9Router saat keluar (hemat baterai & resource)
+            Surface(
+                shape = SettingsFieldShape,
+                color = MagentaCard.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, MagentaBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(SettingsFieldShape)
+                    .clickable { onAutoStopOnCloseChange(!settings.autoStopOnClose) },
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(MagentaBannerBg.copy(alpha = 0.65f)),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PowerSettingsNew,
+                            contentDescription = null,
+                            tint = if (settings.autoStopOnClose) MagentaPrimaryBright else MagentaAccentText,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Matikan 9Router saat keluar",
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MagentaText,
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = if (settings.autoStopOnClose) {
+                                "Server 9Router dimatikan otomatis saat aplikasi ditutup untuk menghemat baterai & RAM."
+                            } else {
+                                "Server tetap aktif di latar belakang dengan pembaruan status persisten di bar notifikasi."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MagentaTextMuted,
+                        )
+                    }
+                    Switch(
+                        checked = settings.autoStopOnClose,
+                        onCheckedChange = onAutoStopOnCloseChange,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = MagentaText,
+                            checkedTrackColor = MagentaPrimary,
+                            checkedBorderColor = MagentaPrimaryBright,
+                            uncheckedThumbColor = MagentaTextMuted,
+                            uncheckedTrackColor = MagentaInputBg,
+                            uncheckedBorderColor = MagentaBorder,
+                        ),
+                        modifier = Modifier.testTag("settings_autostop_switch"),
+                    )
+                }
+            }
+
             Spacer(modifier = Modifier.height(18.dp))
 
             // Simpan & tes koneksi
@@ -360,6 +465,17 @@ fun SettingsScreen(
             )
 
             Spacer(modifier = Modifier.height(16.dp))
+
+            Text(
+                text = "Versi ${BuildConfig.VERSION_NAME}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MagentaTextMuted,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp)
+                    .testTag("settings_version_text"),
+            )
         }
     }
 

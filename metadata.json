@@ -1,5 +1,5 @@
 {
-  "name": "AI Saya",
+  "name": "kafka",
   "description": "Asisten AI pribadi lokal terhubung ke server 9Router di Termux dengan akses Folder Hermes.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

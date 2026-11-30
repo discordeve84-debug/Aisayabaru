@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -29,17 +30,21 @@ data class AppSettings(
     val apiKey: String = "",
     val modelName: String = DEFAULT_MODEL_NAME,
     val hermesTreeUri: String? = null,
+    val hermesRootDocumentId: String? = null,
     val hermesFolderLabel: String = "",
     val homeImageMode: HomeImageMode = HomeImageMode.DEFAULT,
     val customHomeImagePath: String? = null,
     val kafkaExpressionId: String = "calm",
     val activeSessionId: Long = -1L,
+    val dailyTokenLimit: Long = DEFAULT_DAILY_TOKEN_LIMIT,
+    val autoStopOnClose: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_SERVER_URL = "http://127.0.0.1:20128/v1"
         const val DEFAULT_MODEL_NAME = "gemini/gemini-4-hydrogen"
         const val DASHBOARD_URL = "http://127.0.0.1:20128/dashboard"
         const val OPENCODE_URL = "http://127.0.0.1:4096"
+        const val DEFAULT_DAILY_TOKEN_LIMIT = 100_000L
     }
 }
 
@@ -52,11 +57,14 @@ class SettingsRepository(
         val ENCRYPTED_API_KEY = stringPreferencesKey("encrypted_api_key")
         val MODEL_NAME = stringPreferencesKey("model_name")
         val HERMES_TREE_URI = stringPreferencesKey("hermes_tree_uri")
+        val HERMES_ROOT_DOC_ID = stringPreferencesKey("hermes_root_doc_id")
         val HERMES_FOLDER_LABEL = stringPreferencesKey("hermes_folder_label")
         val HOME_IMAGE_MODE = stringPreferencesKey("home_image_mode")
         val CUSTOM_HOME_IMAGE_PATH = stringPreferencesKey("custom_home_image_path")
         val KAFKA_EXPRESSION_ID = stringPreferencesKey("kafka_expression_id")
         val ACTIVE_SESSION_ID = longPreferencesKey("active_session_id")
+        val DAILY_TOKEN_LIMIT = longPreferencesKey("daily_token_limit")
+        val AUTO_STOP_ON_CLOSE = booleanPreferencesKey("auto_stop_on_close")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -64,17 +72,23 @@ class SettingsRepository(
         val decryptedKey = if (encryptedKey.isNotEmpty()) cryptoManager.decrypt(encryptedKey) else ""
         val modeStr = prefs[Keys.HOME_IMAGE_MODE].orEmpty()
         val mode = HomeImageMode.entries.firstOrNull { it.name == modeStr } ?: HomeImageMode.DEFAULT
+        val storedLimit = prefs[Keys.DAILY_TOKEN_LIMIT]
+            ?.takeIf { it > 0L }
+            ?: AppSettings.DEFAULT_DAILY_TOKEN_LIMIT
 
         AppSettings(
             serverUrl = prefs[Keys.SERVER_URL]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_SERVER_URL,
             apiKey = decryptedKey,
             modelName = prefs[Keys.MODEL_NAME]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_MODEL_NAME,
             hermesTreeUri = prefs[Keys.HERMES_TREE_URI],
+            hermesRootDocumentId = prefs[Keys.HERMES_ROOT_DOC_ID]?.takeIf { it.isNotBlank() },
             hermesFolderLabel = prefs[Keys.HERMES_FOLDER_LABEL].orEmpty(),
             homeImageMode = mode,
             customHomeImagePath = prefs[Keys.CUSTOM_HOME_IMAGE_PATH],
             kafkaExpressionId = prefs[Keys.KAFKA_EXPRESSION_ID]?.takeIf { it.isNotBlank() } ?: "calm",
             activeSessionId = prefs[Keys.ACTIVE_SESSION_ID] ?: -1L,
+            dailyTokenLimit = storedLimit,
+            autoStopOnClose = prefs[Keys.AUTO_STOP_ON_CLOSE] ?: false,
         )
     }
 
@@ -94,6 +108,19 @@ class SettingsRepository(
         }
     }
 
+    suspend fun saveDailyTokenLimit(limit: Long) {
+        val cleanLimit = limit.coerceAtLeast(1L)
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.DAILY_TOKEN_LIMIT] = cleanLimit
+        }
+    }
+
+    suspend fun setAutoStopOnClose(enabled: Boolean) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.AUTO_STOP_ON_CLOSE] = enabled
+        }
+    }
+
     suspend fun saveModelName(modelName: String) {
         val cleanModel = modelName.trim().ifBlank { AppSettings.DEFAULT_MODEL_NAME }
         context.settingsDataStore.edit { prefs ->
@@ -101,10 +128,19 @@ class SettingsRepository(
         }
     }
 
-    suspend fun saveHermesFolder(treeUri: String, label: String) {
+    suspend fun saveHermesFolder(
+        treeUri: String,
+        label: String,
+        rootDocumentId: String? = null,
+    ) {
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.HERMES_TREE_URI] = treeUri
             prefs[Keys.HERMES_FOLDER_LABEL] = label
+            if (rootDocumentId.isNullOrBlank()) {
+                prefs.remove(Keys.HERMES_ROOT_DOC_ID)
+            } else {
+                prefs[Keys.HERMES_ROOT_DOC_ID] = rootDocumentId
+            }
         }
     }
 
