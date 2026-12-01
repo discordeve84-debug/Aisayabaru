@@ -491,4 +491,54 @@ class ExampleUnitTest {
         assertEquals(true, idxConstraint > idxPersona)
         assertEquals(true, idxWeb > idxConstraint)
     }
+
+    @Test
+    fun countdownCalculatorAndGreetingWorkCorrectly() {
+        assertEquals("Selamat pagi", com.example.data.home.CountdownCalculator.greetingForHour(7))
+        assertEquals("Selamat siang", com.example.data.home.CountdownCalculator.greetingForHour(13))
+        assertEquals("Selamat sore", com.example.data.home.CountdownCalculator.greetingForHour(16))
+        assertEquals("Selamat malam", com.example.data.home.CountdownCalculator.greetingForHour(21))
+
+        val tz = java.util.TimeZone.getTimeZone("Asia/Jakarta")
+        val nowCal = java.util.GregorianCalendar(tz).apply {
+            clear()
+            set(2026, java.util.Calendar.DECEMBER, 1, 15, 34, 0)
+        }
+        val newYear = com.example.data.home.CountdownCalculator.calculateRemaining(
+            config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_2,
+            nowMillis = nowCal.timeInMillis,
+            timeZone = tz,
+        )
+        assertEquals(2027, newYear.targetYear)
+        assertEquals(30L, newYear.days)
+        assertEquals(8L, newYear.hours)
+        assertEquals(26L, newYear.minutes)
+        assertEquals(0L, newYear.seconds)
+
+        val birthday = com.example.data.home.CountdownCalculator.calculateRemaining(
+            config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_1,
+            nowMillis = nowCal.timeInMillis,
+            timeZone = tz,
+        )
+        assertEquals(2027, birthday.targetYear)
+        assertEquals(74L, birthday.days)
+        assertEquals(8L, birthday.hours)
+        assertEquals(26L, birthday.minutes)
+        assertEquals(0L, birthday.seconds)
+
+        val leapBirthday = com.example.data.settings.CountdownItemConfig(
+            name = "Kabisat",
+            month = 2,
+            day = 29,
+            hour = 0,
+            minute = 0,
+            isCustomEdited = true,
+        )
+        val leapRes = com.example.data.home.CountdownCalculator.calculateRemaining(
+            config = leapBirthday,
+            nowMillis = nowCal.timeInMillis,
+            timeZone = tz,
+        )
+        assertEquals(2028, leapRes.targetYear)
+    }
 }

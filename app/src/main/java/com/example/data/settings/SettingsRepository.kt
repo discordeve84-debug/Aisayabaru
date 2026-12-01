@@ -6,6 +6,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -34,6 +35,15 @@ enum class ApiKeyStorageAudit {
     PLAINTEXT,
 }
 
+data class CountdownItemConfig(
+    val name: String,
+    val month: Int,
+    val day: Int,
+    val hour: Int,
+    val minute: Int,
+    val isCustomEdited: Boolean,
+)
+
 data class AppSettings(
     val serverUrl: String = DEFAULT_SERVER_URL,
     val apiKey: String = "",
@@ -51,6 +61,8 @@ data class AppSettings(
     val personalitySpeechStyle: SpeechStyle = SpeechStyle.MANUSIA,
     val activeAgentDocumentId: String? = null,
     val activeAgentName: String = "",
+    val countdown1: CountdownItemConfig = DEFAULT_COUNTDOWN_1,
+    val countdown2: CountdownItemConfig = DEFAULT_COUNTDOWN_2,
 ) {
     companion object {
         const val DEFAULT_SERVER_URL = "http://127.0.0.1:20128/v1"
@@ -58,6 +70,24 @@ data class AppSettings(
         const val DASHBOARD_URL = "http://127.0.0.1:20128/dashboard"
         const val OPENCODE_URL = "http://127.0.0.1:4096"
         const val DEFAULT_DAILY_TOKEN_LIMIT = 100_000L
+
+        val DEFAULT_COUNTDOWN_1 = CountdownItemConfig(
+            name = "Ulang tahun",
+            month = 2,
+            day = 14,
+            hour = 0,
+            minute = 0,
+            isCustomEdited = false,
+        )
+
+        val DEFAULT_COUNTDOWN_2 = CountdownItemConfig(
+            name = "Tahun baru",
+            month = 1,
+            day = 1,
+            hour = 0,
+            minute = 0,
+            isCustomEdited = true,
+        )
     }
 }
 
@@ -82,6 +112,18 @@ class SettingsRepository(
         val PERSONALITY_SPEECH_STYLE = stringPreferencesKey("personality_speech_style")
         val ACTIVE_AGENT_DOC_ID = stringPreferencesKey("active_agent_doc_id")
         val ACTIVE_AGENT_NAME = stringPreferencesKey("active_agent_name")
+        val COUNTDOWN1_NAME = stringPreferencesKey("countdown1_name")
+        val COUNTDOWN1_MONTH = intPreferencesKey("countdown1_month")
+        val COUNTDOWN1_DAY = intPreferencesKey("countdown1_day")
+        val COUNTDOWN1_HOUR = intPreferencesKey("countdown1_hour")
+        val COUNTDOWN1_MINUTE = intPreferencesKey("countdown1_minute")
+        val COUNTDOWN1_EDITED = booleanPreferencesKey("countdown1_edited")
+        val COUNTDOWN2_NAME = stringPreferencesKey("countdown2_name")
+        val COUNTDOWN2_MONTH = intPreferencesKey("countdown2_month")
+        val COUNTDOWN2_DAY = intPreferencesKey("countdown2_day")
+        val COUNTDOWN2_HOUR = intPreferencesKey("countdown2_hour")
+        val COUNTDOWN2_MINUTE = intPreferencesKey("countdown2_minute")
+        val COUNTDOWN2_EDITED = booleanPreferencesKey("countdown2_edited")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -92,6 +134,24 @@ class SettingsRepository(
         val storedLimit = prefs[Keys.DAILY_TOKEN_LIMIT]
             ?.takeIf { it > 0L }
             ?: AppSettings.DEFAULT_DAILY_TOKEN_LIMIT
+
+        val countdown1 = CountdownItemConfig(
+            name = prefs[Keys.COUNTDOWN1_NAME]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_COUNTDOWN_1.name,
+            month = (prefs[Keys.COUNTDOWN1_MONTH] ?: AppSettings.DEFAULT_COUNTDOWN_1.month).coerceIn(1, 12),
+            day = (prefs[Keys.COUNTDOWN1_DAY] ?: AppSettings.DEFAULT_COUNTDOWN_1.day).coerceIn(1, 31),
+            hour = (prefs[Keys.COUNTDOWN1_HOUR] ?: AppSettings.DEFAULT_COUNTDOWN_1.hour).coerceIn(0, 23),
+            minute = (prefs[Keys.COUNTDOWN1_MINUTE] ?: AppSettings.DEFAULT_COUNTDOWN_1.minute).coerceIn(0, 59),
+            isCustomEdited = prefs[Keys.COUNTDOWN1_EDITED] ?: AppSettings.DEFAULT_COUNTDOWN_1.isCustomEdited,
+        )
+
+        val countdown2 = CountdownItemConfig(
+            name = prefs[Keys.COUNTDOWN2_NAME]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_COUNTDOWN_2.name,
+            month = (prefs[Keys.COUNTDOWN2_MONTH] ?: AppSettings.DEFAULT_COUNTDOWN_2.month).coerceIn(1, 12),
+            day = (prefs[Keys.COUNTDOWN2_DAY] ?: AppSettings.DEFAULT_COUNTDOWN_2.day).coerceIn(1, 31),
+            hour = (prefs[Keys.COUNTDOWN2_HOUR] ?: AppSettings.DEFAULT_COUNTDOWN_2.hour).coerceIn(0, 23),
+            minute = (prefs[Keys.COUNTDOWN2_MINUTE] ?: AppSettings.DEFAULT_COUNTDOWN_2.minute).coerceIn(0, 59),
+            isCustomEdited = prefs[Keys.COUNTDOWN2_EDITED] ?: AppSettings.DEFAULT_COUNTDOWN_2.isCustomEdited,
+        )
 
         AppSettings(
             serverUrl = prefs[Keys.SERVER_URL]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_SERVER_URL,
@@ -110,6 +170,8 @@ class SettingsRepository(
             personalitySpeechStyle = SpeechStyle.fromId(prefs[Keys.PERSONALITY_SPEECH_STYLE]),
             activeAgentDocumentId = prefs[Keys.ACTIVE_AGENT_DOC_ID]?.takeIf { it.isNotBlank() },
             activeAgentName = prefs[Keys.ACTIVE_AGENT_NAME].orEmpty(),
+            countdown1 = countdown1,
+            countdown2 = countdown2,
         )
     }
 
@@ -209,6 +271,44 @@ class SettingsRepository(
             } else {
                 prefs[Keys.ACTIVE_AGENT_DOC_ID] = documentId
                 prefs[Keys.ACTIVE_AGENT_NAME] = name.orEmpty()
+            }
+        }
+    }
+
+    suspend fun saveCountdown(
+        cardIndex: Int,
+        name: String,
+        month: Int,
+        day: Int,
+        hour: Int,
+        minute: Int,
+    ) {
+        val defaultConfig = if (cardIndex == 0) {
+            AppSettings.DEFAULT_COUNTDOWN_1
+        } else {
+            AppSettings.DEFAULT_COUNTDOWN_2
+        }
+        val cleanName = name.trim().ifBlank { defaultConfig.name }
+        val cleanMonth = month.coerceIn(1, 12)
+        val cleanDay = day.coerceIn(1, 31)
+        val cleanHour = hour.coerceIn(0, 23)
+        val cleanMinute = minute.coerceIn(0, 59)
+
+        context.settingsDataStore.edit { prefs ->
+            if (cardIndex == 0) {
+                prefs[Keys.COUNTDOWN1_NAME] = cleanName
+                prefs[Keys.COUNTDOWN1_MONTH] = cleanMonth
+                prefs[Keys.COUNTDOWN1_DAY] = cleanDay
+                prefs[Keys.COUNTDOWN1_HOUR] = cleanHour
+                prefs[Keys.COUNTDOWN1_MINUTE] = cleanMinute
+                prefs[Keys.COUNTDOWN1_EDITED] = true
+            } else {
+                prefs[Keys.COUNTDOWN2_NAME] = cleanName
+                prefs[Keys.COUNTDOWN2_MONTH] = cleanMonth
+                prefs[Keys.COUNTDOWN2_DAY] = cleanDay
+                prefs[Keys.COUNTDOWN2_HOUR] = cleanHour
+                prefs[Keys.COUNTDOWN2_MINUTE] = cleanMinute
+                prefs[Keys.COUNTDOWN2_EDITED] = true
             }
         }
     }

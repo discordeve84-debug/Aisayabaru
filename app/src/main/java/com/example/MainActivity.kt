@@ -383,11 +383,20 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             },
                             onCheckStatus = { viewModel.checkRouterStatus() },
                             onStartChat = { navigateToTab(Routes.CHAT) },
+                            onOpenPersonality = { navigateToTab(Routes.PERSONALITY) },
+                            onOpenStats = { navigateToTab(Routes.STATS) },
+                            onOpenSecurity = { navigateToTab(Routes.SECURITY) },
                             onOpenHermesFiles = { openHermesSheet(true) },
-                            onSelectImagePreset = { viewModel.setHomeImagePreset(it) },
-                            onSelectKafkaExpression = { viewModel.setKafkaExpression(it) },
-                            onPickCustomImageUri = { viewModel.setCustomHomeImage(it) },
-                            onBeforeSystemPicker = { suppressNextBackgroundAutoStop = true },
+                            onOpenDashboard = {
+                                openBrowserUrl(AppSettings.DASHBOARD_URL, "Tidak dapat membuka Dashboard 9Router")
+                            },
+                            onOpenOpenCode = {
+                                openBrowserUrl(AppSettings.OPENCODE_URL, "Tidak dapat membuka OpenCode Web")
+                            },
+                            onOpenSettings = { navigateToTab(Routes.SETTINGS) },
+                            onSaveCountdown = { cardIndex, name, month, day, hour, minute ->
+                                viewModel.saveCountdown(cardIndex, name, month, day, hour, minute)
+                            },
                             modifier = Modifier.statusBarsPadding(),
                         )
                     }

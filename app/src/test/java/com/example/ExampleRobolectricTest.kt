@@ -192,12 +192,13 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `drawer drawables exist and version matches 1_6`() {
+    fun `drawer drawables exist and version matches 1_7`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(7, BuildConfig.VERSION_CODE)
-        assertEquals("1.6", BuildConfig.VERSION_NAME)
+        assertEquals(8, BuildConfig.VERSION_CODE)
+        assertEquals("1.7", BuildConfig.VERSION_NAME)
 
         val drawerDrawables = listOf(
+            R.drawable.home_aset,
             R.drawable.drawer_home_normal,
             R.drawable.drawer_home_aktif,
             R.drawable.drawer_chat_normal,
@@ -224,5 +225,35 @@ class ExampleRobolectricTest {
         drawerDrawables.forEach { resId ->
             assertEquals(true, context.resources.getDrawable(resId, null) != null)
         }
+    }
+
+    @Test
+    fun `countdown calculator rolls to next year and computes exact breakdown`() {
+        val tz = java.util.TimeZone.getTimeZone("Asia/Jakarta")
+        val nowCal = java.util.GregorianCalendar(tz).apply {
+            clear()
+            set(2026, java.util.Calendar.DECEMBER, 1, 15, 34, 0)
+        }
+        val newYearResult = com.example.data.home.CountdownCalculator.calculateRemaining(
+            config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_2,
+            nowMillis = nowCal.timeInMillis,
+            timeZone = tz,
+        )
+        assertEquals(2027, newYearResult.targetYear)
+        assertEquals(30L, newYearResult.days)
+        assertEquals(8L, newYearResult.hours)
+        assertEquals(26L, newYearResult.minutes)
+        assertEquals(0L, newYearResult.seconds)
+
+        val birthdayResult = com.example.data.home.CountdownCalculator.calculateRemaining(
+            config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_1,
+            nowMillis = nowCal.timeInMillis,
+            timeZone = tz,
+        )
+        assertEquals(2027, birthdayResult.targetYear)
+        assertEquals(74L, birthdayResult.days)
+        assertEquals(8L, birthdayResult.hours)
+        assertEquals(26L, birthdayResult.minutes)
+        assertEquals(0L, birthdayResult.seconds)
     }
 }

@@ -1,109 +1,149 @@
 package com.example.ui.screens
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.PickVisualMediaRequest
-import androidx.activity.result.contract.ActivityResultContracts
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.PhotoLibrary
-import androidx.compose.material.icons.rounded.ChatBubbleOutline
-import androidx.compose.material.icons.rounded.Face
-import androidx.compose.material.icons.rounded.Person
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.outlined.Sms
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import com.example.R
-import com.example.data.model.KafkaModelSheet
+import com.example.data.home.CountdownCalculator
+import com.example.data.home.CountdownRemaining
 import com.example.data.settings.AppSettings
-import com.example.data.settings.HomeImageMode
+import com.example.data.settings.CountdownItemConfig
 import com.example.ui.RouterStatus
-import com.example.ui.components.DarkOutlinedPillButton
-import com.example.ui.components.GothicAtmosphereBackdrop
-import com.example.ui.components.GothicStarEmblem
+import com.example.ui.components.CountdownEditSheet
 import com.example.ui.components.HamburgerMenuButton
-import com.example.ui.components.LiveConnectionIndicator
-import com.example.ui.components.MagentaPillButton
-import com.example.ui.components.WingOrnamentMode
 import com.example.ui.theme.MagentaAccentText
-import com.example.ui.theme.MagentaBannerBg
-import com.example.ui.theme.MagentaBg
-import com.example.ui.theme.MagentaBorder
-import com.example.ui.theme.MagentaCard
-import com.example.ui.theme.MagentaGlowBorder
 import com.example.ui.theme.MagentaInputBg
 import com.example.ui.theme.MagentaPrimary
-import com.example.ui.theme.MagentaPrimaryBright
 import com.example.ui.theme.MagentaText
-import com.example.ui.theme.MagentaTextMuted
 import com.example.ui.theme.StatusError
-import com.example.ui.theme.StatusGreen
-import java.io.File
+import kotlinx.coroutines.delay
+import java.util.Calendar
 
-@OptIn(ExperimentalMaterial3Api::class)
+private val HomeScreenBg = Color(0xFF180815)
+private val HomePinkAccent = Color(0xFFFF5CAB)
+private val HomeTitlePink = Color(0xFFFF7DB8)
+private val HomeCardPink = Color(0xFFFF76B8)
+private val HomeMainText = Color(0xFFFFF1F7)
+private val HomeActiveGreen = Color(0xFF4ADE9A)
+
+private class HomeAtlasSlices(
+    val pose1: ImageBitmap,
+    val pose2: ImageBitmap,
+    val tombolChat: ImageBitmap,
+    val tombolPersonality: ImageBitmap,
+    val tombolStatistik: ImageBitmap,
+    val tombolSecurity: ImageBitmap,
+    val tombolFolder: ImageBitmap,
+    val tombolDashboard: ImageBitmap,
+    val tombolKode: ImageBitmap,
+    val tombolPengaturan: ImageBitmap,
+    val ikonUltah: ImageBitmap,
+    val ikonTahunBaru: ImageBitmap,
+    val ikonAtur: ImageBitmap,
+)
+
+private fun loadHomeAtlasSlices(context: Context): HomeAtlasSlices {
+    val options = BitmapFactory.Options().apply { inScaled = false }
+    val atlas = BitmapFactory.decodeResource(context.resources, R.drawable.home_aset, options)
+        ?: Bitmap.createBitmap(2160, 776, Bitmap.Config.ARGB_8888)
+
+    fun slice(x: Int, y: Int, w: Int, h: Int): ImageBitmap {
+        val safeW = w.coerceAtMost((atlas.width - x).coerceAtLeast(1))
+        val safeH = h.coerceAtMost((atlas.height - y).coerceAtLeast(1))
+        val safeX = x.coerceIn(0, (atlas.width - safeW).coerceAtLeast(0))
+        val safeY = y.coerceIn(0, (atlas.height - safeH).coerceAtLeast(0))
+        return Bitmap.createBitmap(atlas, safeX, safeY, safeW, safeH).asImageBitmap()
+    }
+
+    return HomeAtlasSlices(
+        pose1 = slice(0, 0, 1080, 608),
+        pose2 = slice(1080, 0, 1080, 608),
+        tombolChat = slice(0, 608, 177, 168),
+        tombolPersonality = slice(177, 608, 177, 168),
+        tombolStatistik = slice(354, 608, 177, 168),
+        tombolSecurity = slice(531, 608, 177, 168),
+        tombolFolder = slice(708, 608, 177, 168),
+        tombolDashboard = slice(885, 608, 177, 168),
+        tombolKode = slice(1062, 608, 177, 168),
+        tombolPengaturan = slice(1239, 608, 177, 168),
+        ikonUltah = slice(1416, 608, 96, 96),
+        ikonTahunBaru = slice(1512, 608, 96, 96),
+        ikonAtur = slice(1608, 608, 96, 96),
+    )
+}
+
+private data class QuickAccessItem(
+    val label: String,
+    val icon: ImageBitmap,
+    val testTag: String,
+    val onClick: () -> Unit,
+)
+
 @Composable
 fun HomeScreen(
     settings: AppSettings,
@@ -114,426 +154,422 @@ fun HomeScreen(
     onOpenAppInfo: () -> Unit,
     onCheckStatus: () -> Unit,
     onStartChat: () -> Unit,
+    onOpenPersonality: () -> Unit,
+    onOpenStats: () -> Unit,
+    onOpenSecurity: () -> Unit,
     onOpenHermesFiles: () -> Unit,
-    onSelectImagePreset: (HomeImageMode) -> Unit,
-    onSelectKafkaExpression: (String) -> Unit,
-    onPickCustomImageUri: (android.net.Uri) -> Unit,
-    onBeforeSystemPicker: () -> Unit = {},
+    onOpenDashboard: () -> Unit,
+    onOpenOpenCode: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onSaveCountdown: (cardIndex: Int, name: String, month: Int, day: Int, hour: Int, minute: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var showImageOptionsSheet by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val slices = remember(context) { loadHomeAtlasSlices(context) }
 
-    val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri ->
-        if (uri != null) {
-            onPickCustomImageUri(uri)
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowMillis = System.currentTimeMillis()
+            val millisUntilNextSecond = 1000L - (nowMillis % 1000L)
+            delay(millisUntilNextSecond.coerceAtLeast(250L))
         }
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "character_float")
-    val floatOffsetDp by infiniteTransition.animateFloat(
-        initialValue = -4f,
-        targetValue = 4f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "float_y",
-    )
+    val currentHour = remember(nowMillis) {
+        Calendar.getInstance().apply { timeInMillis = nowMillis }.get(Calendar.HOUR_OF_DAY)
+    }
+    val greeting = remember(currentHour) { CountdownCalculator.greetingForHour(currentHour) }
 
-    BoxWithConstraints(
+    val remaining1 = remember(settings.countdown1, nowMillis) {
+        CountdownCalculator.calculateRemaining(settings.countdown1, nowMillis)
+    }
+    val remaining2 = remember(settings.countdown2, nowMillis) {
+        CountdownCalculator.calculateRemaining(settings.countdown2, nowMillis)
+    }
+
+    var editingCardIndex by remember { mutableStateOf<Int?>(null) }
+
+    val quickAccessItems = remember(
+        slices,
+        onStartChat,
+        onOpenPersonality,
+        onOpenStats,
+        onOpenSecurity,
+        onOpenHermesFiles,
+        onOpenDashboard,
+        onOpenOpenCode,
+        onOpenSettings,
+    ) {
+        listOf(
+            QuickAccessItem("Chat", slices.tombolChat, "quick_access_chat", onStartChat),
+            QuickAccessItem("Persona", slices.tombolPersonality, "quick_access_persona", onOpenPersonality),
+            QuickAccessItem("Statistik", slices.tombolStatistik, "quick_access_stats", onOpenStats),
+            QuickAccessItem("Security", slices.tombolSecurity, "quick_access_security", onOpenSecurity),
+            QuickAccessItem("File Hermes", slices.tombolFolder, "quick_access_hermes", onOpenHermesFiles),
+            QuickAccessItem("9Router", slices.tombolDashboard, "quick_access_9router", onOpenDashboard),
+            QuickAccessItem("OpenCode", slices.tombolKode, "quick_access_opencode", onOpenOpenCode),
+            QuickAccessItem("Pengaturan", slices.tombolPengaturan, "quick_access_settings", onOpenSettings),
+        )
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
             .fillMaxSize()
-            .background(MagentaBg),
+            .background(HomeScreenBg),
     ) {
-        val viewportHeight = maxHeight
-
-        GothicAtmosphereBackdrop(
-            wingMode = WingOrnamentMode.BOTH,
-            modifier = Modifier.fillMaxSize(),
-        )
-
         Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .weight(1f)
+                .widthIn(max = 600.dp)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp),
+        ) {
+            // 1. Top Bar: hamburger + "AI Saya" + 9Router status pill
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 10.dp),
+            ) {
+                HamburgerMenuButton(
+                    onClick = onMenuClick,
+                    testTag = "home_menu_button",
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "AI Saya",
+                    fontFamily = FontFamily.Serif,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 24.sp,
+                    color = HomeTitlePink,
+                    modifier = Modifier.weight(1f),
+                )
+                HomeRouterStatusPill(
+                    status = routerStatus,
+                    onClick = onCheckStatus,
+                )
+            }
+
+            AnimatedVisibility(visible = termuxPermissionDenied) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                ) {
+                    Text(
+                        text = "Izin Termux (RUN_COMMAND) ditolak",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = StatusError,
+                        textAlign = TextAlign.Center,
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Surface(
+                        shape = CircleShape,
+                        color = MagentaInputBg.copy(alpha = 0.94f),
+                        border = BorderStroke(1.dp, MagentaPrimary),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .clip(CircleShape)
+                            .clickable(onClick = onOpenAppInfo)
+                            .testTag("home_app_info_button"),
+                    ) {
+                        Text(
+                            text = "Buka Info Aplikasi",
+                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
+                            color = MagentaAccentText,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+            }
+
+            AnimatedVisibility(visible = !termuxPermissionDenied && termuxErrorMessage != null) {
+                Text(
+                    text = termuxErrorMessage.orEmpty(),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MagentaAccentText,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                )
+            }
+
+            // 2. Swipeable Header
+            SwipeableHeaderCard(
+                pose1 = slices.pose1,
+                pose2 = slices.pose2,
+                greeting = greeting,
+            )
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // 3. Countdown section
+            Text(
+                text = "Hitung mundur",
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = HomeMainText,
+            )
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                CountdownCard(
+                    config = settings.countdown1,
+                    remaining = remaining1,
+                    iconBitmap = slices.ikonUltah,
+                    editIconBitmap = slices.ikonAtur,
+                    showExamplePrefix = !settings.countdown1.isCustomEdited,
+                    cardTag = "countdown_card_1",
+                    editTag = "countdown_edit_1",
+                    onEditClick = { editingCardIndex = 0 },
+                    modifier = Modifier.weight(1f),
+                )
+                CountdownCard(
+                    config = settings.countdown2,
+                    remaining = remaining2,
+                    iconBitmap = slices.ikonTahunBaru,
+                    editIconBitmap = slices.ikonAtur,
+                    showExamplePrefix = false,
+                    cardTag = "countdown_card_2",
+                    editTag = "countdown_edit_2",
+                    onEditClick = { editingCardIndex = 1 },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
+
+            // 4. Quick Access section (4 columns x 2 rows)
+            Text(
+                text = "Akses cepat",
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = HomeMainText,
+            )
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            quickAccessItems.chunked(4).forEachIndexed { rowIdx, rowItems ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    rowItems.forEach { item ->
+                        QuickAccessTile(
+                            item = item,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                if (rowIdx == 0) {
+                    Spacer(modifier = Modifier.height(14.dp))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(14.dp))
+        }
+
+        // 5. Pinned "Mulai chat" button at the bottom
+        Box(
+            contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = viewportHeight)
-                .verticalScroll(rememberScrollState())
+                .background(HomeScreenBg)
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+            val buttonShape = RoundedCornerShape(16.dp)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .widthIn(max = 600.dp)
                     .fillMaxWidth()
-                    .heightIn(min = (viewportHeight - 24.dp).coerceAtLeast(0.dp)),
+                    .height(52.dp)
+                    .shadow(
+                        elevation = 14.dp,
+                        shape = buttonShape,
+                        ambientColor = HomePinkAccent,
+                        spotColor = HomePinkAccent,
+                    )
+                    .clip(buttonShape)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(Color(0xFFF0509A), Color(0xFFB7157D)),
+                        ),
+                    )
+                    .border(1.2.dp, Color(0xFFFF8BC5), buttonShape)
+                    .clickable(onClick = onStartChat)
+                    .testTag("home_start_chat_button"),
             ) {
-                // Header with top-left hamburger + centered emblem and app title
-                val appTitle = stringResource(id = R.string.app_name)
-                Box(modifier = Modifier.fillMaxWidth()) {
-                    HamburgerMenuButton(
-                        onClick = onMenuClick,
-                        testTag = "home_menu_button",
-                        modifier = Modifier.align(Alignment.CenterStart),
-                    )
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.align(Alignment.Center),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                        ) {
-                            GothicStarEmblem(size = 38.dp)
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = appTitle,
-                                style = MaterialTheme.typography.displaySmall.copy(
-                                    fontSize = 32.sp,
-                                    color = Color(0xFFFFD8EC),
-                                ),
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "Asisten pribadi di HP Anda",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MagentaTextMuted,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Status Pill (clickable to re-check)
-                LiveConnectionIndicator(
-                    status = routerStatus,
-                    compact = false,
-                    onClick = onCheckStatus,
-                    testTag = "home_status_pill",
+                Icon(
+                    imageVector = Icons.Outlined.Sms,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
                 )
-
-                AnimatedVisibility(visible = termuxPermissionDenied) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.padding(top = 8.dp),
-                    ) {
-                        Text(
-                            text = "Izin Termux (RUN_COMMAND) ditolak",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = StatusError,
-                            textAlign = TextAlign.Center,
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Surface(
-                            shape = CircleShape,
-                            color = MagentaInputBg.copy(alpha = 0.94f),
-                            border = BorderStroke(1.dp, MagentaPrimary),
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(CircleShape)
-                                .clickable(onClick = onOpenAppInfo)
-                                .testTag("home_app_info_button"),
-                        ) {
-                            Text(
-                                text = "Buka Info Aplikasi",
-                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                                color = MagentaAccentText,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                            )
-                        }
-                    }
-                }
-
-                AnimatedVisibility(visible = !termuxPermissionDenied && termuxErrorMessage != null) {
-                    Text(
-                        text = termuxErrorMessage.orEmpty(),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MagentaAccentText,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = !termuxPermissionDenied &&
-                        termuxErrorMessage == null &&
-                        routerStatus is RouterStatus.Disconnected,
-                ) {
-                    Text(
-                        text = "Buka Termux, ketik ai, pilih 1 atau 2",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MagentaAccentText,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(top = 6.dp),
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Character Banner matching mockup (tapping opens model/gallery picker cleanly)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = true)
-                        .heightIn(min = 240.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(MagentaBg, Color(0xFF281022), MagentaBannerBg),
-                            ),
-                        )
-                        .border(1.dp, MagentaGlowBorder.copy(alpha = 0.42f), RoundedCornerShape(20.dp))
-                        .clickable { showImageOptionsSheet = true }
-                        .testTag("home_character_card"),
-                ) {
-                    // Glowing gothic magic ring platform beneath feet matching mockup
-                    Canvas(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(110.dp),
-                    ) {
-                        val cx = size.width / 2f
-                        val cy = size.height * 0.72f
-                        drawOval(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    MagentaPrimaryBright.copy(alpha = 0.42f),
-                                    MagentaBannerBg.copy(alpha = 0.25f),
-                                    Color.Transparent,
-                                ),
-                                center = Offset(cx, cy),
-                                radius = size.width * 0.46f,
-                            ),
-                            topLeft = Offset(cx - size.width * 0.42f, cy - 30f),
-                            size = Size(size.width * 0.84f, 60f),
-                        )
-                        drawOval(
-                            color = MagentaPrimaryBright.copy(alpha = 0.42f),
-                            topLeft = Offset(cx - size.width * 0.34f, cy - 14f),
-                            size = Size(size.width * 0.68f, 28f),
-                            style = Stroke(width = 2.2f),
-                        )
-                    }
-
-                    val imageModifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 6.dp, vertical = 6.dp)
-                        .offset(y = floatOffsetDp.dp)
-
-                    val customFileExists = settings.homeImageMode == HomeImageMode.CUSTOM &&
-                        !settings.customHomeImagePath.isNullOrBlank() &&
-                        File(settings.customHomeImagePath).exists()
-
-                    when {
-                        customFileExists -> {
-                            AsyncImage(
-                                model = File(settings.customHomeImagePath.orEmpty()),
-                                contentDescription = "Karakter $appTitle",
-                                contentScale = ContentScale.Fit,
-                                modifier = imageModifier,
-                            )
-                        }
-                        settings.homeImageMode == HomeImageMode.CHIBI -> {
-                            Image(
-                                painter = painterResource(id = R.drawable.kafka_chibi),
-                                contentDescription = "Karakter Chibi Kafka",
-                                contentScale = ContentScale.Fit,
-                                modifier = imageModifier,
-                            )
-                        }
-                        settings.homeImageMode == HomeImageMode.SHEET -> {
-                            Image(
-                                painter = painterResource(id = R.drawable.model_sheet),
-                                contentDescription = "Model sheet Kafka",
-                                contentScale = ContentScale.Fit,
-                                modifier = imageModifier,
-                            )
-                        }
-                        else -> {
-                            Image(
-                                painter = painterResource(id = R.drawable.home_karakter),
-                                contentDescription = "Karakter Kafka",
-                                contentScale = ContentScale.Fit,
-                                modifier = imageModifier,
-                            )
-                        }
-                    }
-
-                    // Soft top & bottom vignette fade so character artwork blends into frame
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .height(34.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(MagentaBg, Color.Transparent),
-                                ),
-                            ),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .height(28.dp)
-                            .background(
-                                Brush.verticalGradient(
-                                    colors = listOf(Color.Transparent, MagentaBannerBg.copy(alpha = 0.85f)),
-                                ),
-                            ),
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Primary Action Buttons matching mockup
-                MagentaPillButton(
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
                     text = "Mulai chat",
-                    onClick = onStartChat,
-                    icon = Icons.Rounded.ChatBubbleOutline,
-                    testTag = "home_start_chat_button",
-                    modifier = Modifier.fillMaxWidth(),
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                DarkOutlinedPillButton(
-                    text = "Buka file Hermes",
-                    onClick = onOpenHermesFiles,
-                    icon = Icons.Outlined.FolderOpen,
-                    testTag = "home_open_hermes_button",
-                    modifier = Modifier.fillMaxWidth(),
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = Color.White,
                 )
             }
         }
     }
 
-    if (showImageOptionsSheet) {
-        val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        ModalBottomSheet(
-            onDismissRequest = { showImageOptionsSheet = false },
-            sheetState = sheetState,
-            containerColor = MagentaCard,
-            contentColor = MagentaText,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+    val activeCardIndex = editingCardIndex
+    if (activeCardIndex != null) {
+        val currentConfig = if (activeCardIndex == 0) settings.countdown1 else settings.countdown2
+        CountdownEditSheet(
+            initialConfig = currentConfig,
+            onDismiss = { editingCardIndex = null },
+            onSave = { name, month, day, hour, minute ->
+                onSaveCountdown(activeCardIndex, name, month, day, hour, minute)
+                editingCardIndex = null
+            },
+        )
+    }
+}
+
+@Composable
+private fun HomeRouterStatusPill(
+    status: RouterStatus,
+    onClick: () -> Unit,
+) {
+    val dotColor = when (status) {
+        is RouterStatus.Connected -> HomeActiveGreen
+        is RouterStatus.Starting -> Color(0xFFFFB74D)
+        RouterStatus.Checking -> HomePinkAccent
+        is RouterStatus.Disconnected -> Color(0xFF8C7784)
+    }
+
+    Surface(
+        shape = CircleShape,
+        color = Color(0xFF210B1C),
+        border = BorderStroke(1.dp, HomePinkAccent.copy(alpha = 0.45f)),
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(CircleShape)
+            .clickable(onClick = onClick)
+            .testTag("home_status_pill"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
         ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 28.dp),
-            ) {
-                Text(
-                    text = "Model Sheet & Karakter (${KafkaModelSheet.CHARACTER_NAME})",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                )
-                Text(
-                    text = "${KafkaModelSheet.CHARACTER_ROLE} • ${KafkaModelSheet.CHARACTER_RACE} • ${KafkaModelSheet.CHARACTER_HEIGHT} • ${KafkaModelSheet.CHARACTER_THEME}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MagentaAccentText,
-                )
-                Text(
-                    text = KafkaModelSheet.CHARACTER_BIO,
-                    style = MaterialTheme.typography.bodySmall,
-                )
+                    .size(7.dp)
+                    .clip(CircleShape)
+                    .background(dotColor),
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = "9Router",
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFFE5C8D7),
+            )
+        }
+    }
+}
 
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "Ekspresi Avatar Chat",
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                )
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    items(KafkaModelSheet.expressions, key = { it.id }) { expr ->
-                        val isSelected = settings.kafkaExpressionId == expr.id
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(if (isSelected) MagentaBannerBg.copy(alpha = 0.6f) else MagentaInputBg)
-                                .border(
-                                    width = if (isSelected) 1.5.dp else 1.dp,
-                                    color = if (isSelected) MagentaPrimaryBright else MagentaBorder,
-                                    shape = RoundedCornerShape(14.dp),
-                                )
-                                .clickable { onSelectKafkaExpression(expr.id) }
-                                .padding(8.dp),
-                        ) {
-                            Image(
-                                painter = painterResource(id = expr.drawableRes),
-                                contentDescription = expr.label,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(CircleShape),
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = expr.label,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (isSelected) MagentaText else MagentaTextMuted,
-                            )
-                        }
-                    }
-                }
+@Composable
+private fun SwipeableHeaderCard(
+    pose1: ImageBitmap,
+    pose2: ImageBitmap,
+    greeting: String,
+) {
+    val pagerState = rememberPagerState(pageCount = { 2 })
+    val cardShape = RoundedCornerShape(20.dp)
 
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Tampilan Layar Home",
-                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(16f / 9f)
+            .shadow(
+                elevation = 14.dp,
+                shape = cardShape,
+                ambientColor = HomePinkAccent,
+                spotColor = HomePinkAccent,
+            )
+            .clip(cardShape)
+            .border(1.5.dp, HomePinkAccent, cardShape)
+            .testTag("home_header_pager"),
+    ) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
+            val bitmap = if (page == 0) pose1 else pose2
+            Image(
+                bitmap = bitmap,
+                contentDescription = "Ilustrasi header ${page + 1}",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
-                HomeImageOptionRow(
-                    icon = Icons.Outlined.PhotoLibrary,
-                    title = "Pilih gambar dari galeri",
-                    subtitle = "Gunakan foto atau ilustrasi dari perangkat Anda",
-                    selected = settings.homeImageMode == HomeImageMode.CUSTOM,
-                    onClick = {
-                        showImageOptionsSheet = false
-                        onBeforeSystemPicker()
-                        galleryLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
-                        )
-                    },
+        // Fixed greeting box in top-right corner
+        Column(
+            horizontalAlignment = Alignment.End,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .padding(8.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(Color(0xB81A0615))
+                .padding(horizontal = 9.dp, vertical = 5.dp),
+        ) {
+            Text(
+                text = greeting,
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 13.sp,
+                color = HomeMainText,
+                textAlign = TextAlign.End,
+            )
+            Text(
+                text = "Mau mengerjakan apa?",
+                fontSize = 9.sp,
+                color = Color(0xFFECD5E1),
+                textAlign = TextAlign.End,
+            )
+        }
+
+        // Fixed dot indicator in bottom-center
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 8.dp),
+        ) {
+            repeat(2) { index ->
+                val isSelected = pagerState.currentPage == index
+                val pillWidth by animateDpAsState(
+                    targetValue = if (isSelected) 20.dp else 7.dp,
+                    animationSpec = tween(durationMillis = 200),
+                    label = "header_dot_width_$index",
                 )
-                HomeImageOptionRow(
-                    icon = Icons.Rounded.Person,
-                    title = "Karakter utama (Kafka)",
-                    subtitle = "Tampilan penuh karakter Kafka",
-                    selected = settings.homeImageMode == HomeImageMode.DEFAULT,
-                    onClick = {
-                        onSelectImagePreset(HomeImageMode.DEFAULT)
-                        showImageOptionsSheet = false
-                    },
-                )
-                HomeImageOptionRow(
-                    icon = Icons.Rounded.Face,
-                    title = "Chibi turnaround",
-                    subtitle = "Tampilan chibi Kafka dari model sheet",
-                    selected = settings.homeImageMode == HomeImageMode.CHIBI,
-                    onClick = {
-                        onSelectImagePreset(HomeImageMode.CHIBI)
-                        showImageOptionsSheet = false
-                    },
-                )
-                HomeImageOptionRow(
-                    icon = Icons.Outlined.AutoAwesome,
-                    title = "Model sheet lengkap",
-                    subtitle = "Lembar referensi lengkap Kafka",
-                    selected = settings.homeImageMode == HomeImageMode.SHEET,
-                    onClick = {
-                        onSelectImagePreset(HomeImageMode.SHEET)
-                        showImageOptionsSheet = false
-                    },
+                Box(
+                    modifier = Modifier
+                        .height(7.dp)
+                        .width(pillWidth)
+                        .clip(CircleShape)
+                        .background(
+                            if (isSelected) HomePinkAccent else Color.White.copy(alpha = 0.5f),
+                        ),
                 )
             }
         }
@@ -541,43 +577,172 @@ fun HomeScreen(
 }
 
 @Composable
-private fun HomeImageOptionRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    subtitle: String,
-    selected: Boolean,
-    onClick: () -> Unit,
+private fun CountdownCard(
+    config: CountdownItemConfig,
+    remaining: CountdownRemaining,
+    iconBitmap: ImageBitmap,
+    editIconBitmap: ImageBitmap,
+    showExamplePrefix: Boolean,
+    cardTag: String,
+    editTag: String,
+    onEditClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = if (selected) MagentaBannerBg.copy(alpha = 0.45f) else MagentaInputBg,
-        border = BorderStroke(1.dp, if (selected) MagentaPrimary else MagentaBorder),
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(onClick = onClick),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(14.dp),
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = MagentaAccentText,
-                modifier = Modifier.size(22.dp),
+    val cardShape = RoundedCornerShape(18.dp)
+    val dateLine = buildString {
+        if (showExamplePrefix) append("Contoh: ")
+        append(remaining.targetDay)
+        append(' ')
+        append(CountdownCalculator.monthName(remaining.targetMonth))
+        append(' ')
+        append(remaining.targetYear)
+    }
+
+    Box(
+        modifier = modifier
+            .clip(cardShape)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF2D0B24), Color(0xFF1B0716)),
+                ),
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            .border(1.dp, HomePinkAccent.copy(alpha = 0.42f), cardShape)
+            .testTag(cardTag),
+    ) {
+        IconButton(
+            onClick = onEditClick,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .minimumInteractiveComponentSize()
+                .testTag(editTag),
+        ) {
+            Image(
+                bitmap = editIconBitmap,
+                contentDescription = "Atur ${config.name}",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(16.dp),
+            )
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 30.dp),
+            ) {
+                Image(
+                    bitmap = iconBitmap,
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.size(18.dp),
                 )
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    text = config.name,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    color = HomeCardPink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = remaining.days.toString(),
+                fontFamily = FontFamily.Serif,
+                fontWeight = FontWeight.Bold,
+                fontSize = 36.sp,
+                lineHeight = 40.sp,
+                color = HomeMainText,
+            )
+
+            Text(
+                text = "hari lagi",
+                fontSize = 12.sp,
+                color = Color(0xFFCBB1BF),
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            Text(
+                text = "%02d : %02d : %02d".format(
+                    remaining.hours,
+                    remaining.minutes,
+                    remaining.seconds,
+                ),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFFFFD8EC),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFeatureSettings = "tnum",
+                ),
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = dateLine,
+                fontSize = 10.5.sp,
+                color = Color(0xFF9F8192),
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
+    }
+}
+
+@Composable
+private fun QuickAccessTile(
+    item: QuickAccessItem,
+    modifier: Modifier = Modifier,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (isPressed) 0.92f else 1f,
+        animationSpec = tween(durationMillis = 100),
+        label = "quick_access_scale",
+    )
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .scale(scale)
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = item.onClick,
+            )
+            .padding(vertical = 4.dp)
+            .testTag(item.testTag),
+    ) {
+        Image(
+            bitmap = item.icon,
+            contentDescription = item.label,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .width(56.dp)
+                .aspectRatio(177f / 168f),
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = item.label,
+            fontSize = 13.sp,
+            color = HomeMainText,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }

@@ -1323,6 +1323,27 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun saveCountdown(
+        cardIndex: Int,
+        name: String,
+        month: Int,
+        day: Int,
+        hour: Int,
+        minute: Int,
+    ) {
+        viewModelScope.launch {
+            settingsRepository.saveCountdown(
+                cardIndex = cardIndex,
+                name = name,
+                month = month,
+                day = day,
+                hour = hour,
+                minute = minute,
+            )
+            _snackbarEvents.tryEmit("Hitung mundur disimpan")
+        }
+    }
+
     fun applyPersonality(
         trait: PersonalityTrait,
         speechStyle: SpeechStyle,
