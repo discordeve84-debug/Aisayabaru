@@ -34,4 +34,10 @@
     <string name="notification_title_active">kafka aktif</string>
     <string name="notification_text_active">Layanan AI Termux sedang berjalan</string>
     <string name="notification_action_stop">Matikan</string>
+    <string name="startup_router_loading">9Router loading…</string>
+    <string name="startup_router_connected">9Router terhubung</string>
+    <string name="startup_router_disconnected">9Router terputus</string>
+    <string name="startup_loading_progress">Memuat Kafka… %1$d%%</string>
+    <string name="startup_loading_ready">Siap masuk…</string>
+    <string name="startup_video_cd">Video pembuka Kafka</string>
 </resources>

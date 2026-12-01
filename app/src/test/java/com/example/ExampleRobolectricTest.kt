@@ -192,10 +192,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `drawer drawables exist and version matches 1_7`() {
+    fun `drawer drawables exist and version matches 1_8`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(8, BuildConfig.VERSION_CODE)
-        assertEquals("1.7", BuildConfig.VERSION_NAME)
+        assertEquals(9, BuildConfig.VERSION_CODE)
+        assertEquals("1.8", BuildConfig.VERSION_NAME)
 
         val drawerDrawables = listOf(
             R.drawable.home_aset,
@@ -255,5 +255,17 @@ class ExampleRobolectricTest {
         assertEquals(8L, birthdayResult.hours)
         assertEquals(26L, birthdayResult.minutes)
         assertEquals(0L, birthdayResult.seconds)
+    }
+
+    @Test
+    fun `startup intro video resource and status strings exist`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val afd = context.resources.openRawResourceFd(R.raw.kafka_intro)
+        assertEquals(true, afd != null)
+        afd.close()
+
+        assertEquals("9Router loading…", context.getString(R.string.startup_router_loading))
+        assertEquals("9Router terhubung", context.getString(R.string.startup_router_connected))
+        assertEquals("9Router terputus", context.getString(R.string.startup_router_disconnected))
     }
 }

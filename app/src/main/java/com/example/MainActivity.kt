@@ -15,6 +15,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
@@ -65,6 +72,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.PersonalityScreen
 import com.example.ui.screens.SecurityScreen
 import com.example.ui.screens.SettingsScreen
+import com.example.ui.screens.StartupVideoSplashScreen
 import com.example.ui.screens.TokenStatsScreen
 import com.example.ui.theme.AiSayaTheme
 import com.example.ui.theme.MagentaAccentText
@@ -99,6 +107,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val context = LocalContext.current
@@ -145,6 +154,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val folderBrowserLoading by viewModel.folderBrowserLoading.collectAsStateWithLifecycle()
     val folderBrowserError by viewModel.folderBrowserError.collectAsStateWithLifecycle()
 
+    var showIntroSplash by rememberSaveable { mutableStateOf(true) }
     var showHermesSheet by remember { mutableStateOf(false) }
     var showFolderSelectorSheet by remember { mutableStateOf(false) }
     var navigateToChatAfterAttach by remember { mutableStateOf(false) }
@@ -314,7 +324,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
 
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = currentRoute != Routes.DEBUG,
+        gesturesEnabled = !showIntroSplash && currentRoute != Routes.DEBUG,
         scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f),
         drawerContent = {
             AiSayaNavigationDrawerContent(
@@ -360,46 +370,66 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                     .padding(innerPadding)
                     .consumeWindowInsets(innerPadding),
             ) {
-                NavHost(
-                    navController = navController,
-                    startDestination = Routes.HOME,
-                ) {
-                    composable(Routes.HOME) {
-                        HomeScreen(
-                            settings = settings,
-                            routerStatus = routerStatus,
-                            termuxPermissionDenied = termuxPermissionDenied,
-                            termuxErrorMessage = termuxErrorMessage,
-                            onMenuClick = openDrawer,
-                            onOpenAppInfo = {
-                                suppressNextBackgroundAutoStop = true
-                                if (!TermuxController.openAppInfoSettings(context)) {
-                                    suppressNextBackgroundAutoStop = false
-                                    scope.launch {
-                                        snackbarHostState.currentSnackbarData?.dismiss()
-                                        snackbarHostState.showSnackbar("Tidak dapat membuka Info Aplikasi")
-                                    }
+                SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+                    AnimatedContent(
+                        targetState = showIntroSplash,
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(durationMillis = 450)) togetherWith
+                                fadeOut(animationSpec = tween(durationMillis = 420))
+                        },
+                        label = "startup_intro_to_home",
+                    ) { isIntro ->
+                        if (isIntro) {
+                            StartupVideoSplashScreen(
+                                routerStatus = routerStatus,
+                                onCheckStatus = { viewModel.checkRouterStatus() },
+                                onFinished = { showIntroSplash = false },
+                                sharedTransitionScope = this@SharedTransitionLayout,
+                                animatedVisibilityScope = this@AnimatedContent,
+                            )
+                        } else {
+                            NavHost(
+                                navController = navController,
+                                startDestination = Routes.HOME,
+                            ) {
+                                composable(Routes.HOME) {
+                                    HomeScreen(
+                                        settings = settings,
+                                        routerStatus = routerStatus,
+                                        termuxPermissionDenied = termuxPermissionDenied,
+                                        termuxErrorMessage = termuxErrorMessage,
+                                        onMenuClick = openDrawer,
+                                        onOpenAppInfo = {
+                                            suppressNextBackgroundAutoStop = true
+                                            if (!TermuxController.openAppInfoSettings(context)) {
+                                                suppressNextBackgroundAutoStop = false
+                                                scope.launch {
+                                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                                    snackbarHostState.showSnackbar("Tidak dapat membuka Info Aplikasi")
+                                                }
+                                            }
+                                        },
+                                        onCheckStatus = { viewModel.checkRouterStatus() },
+                                        onStartChat = { navigateToTab(Routes.CHAT) },
+                                        onOpenPersonality = { navigateToTab(Routes.PERSONALITY) },
+                                        onOpenStats = { navigateToTab(Routes.STATS) },
+                                        onOpenSecurity = { navigateToTab(Routes.SECURITY) },
+                                        onOpenHermesFiles = { openHermesSheet(true) },
+                                        onOpenDashboard = {
+                                            openBrowserUrl(AppSettings.DASHBOARD_URL, "Tidak dapat membuka Dashboard 9Router")
+                                        },
+                                        onOpenOpenCode = {
+                                            openBrowserUrl(AppSettings.OPENCODE_URL, "Tidak dapat membuka OpenCode Web")
+                                        },
+                                        onOpenSettings = { navigateToTab(Routes.SETTINGS) },
+                                        onSaveCountdown = { cardIndex, name, month, day, hour, minute ->
+                                            viewModel.saveCountdown(cardIndex, name, month, day, hour, minute)
+                                        },
+                                        modifier = Modifier.statusBarsPadding(),
+                                        sharedTransitionScope = this@SharedTransitionLayout,
+                                        animatedVisibilityScope = this@AnimatedContent,
+                                    )
                                 }
-                            },
-                            onCheckStatus = { viewModel.checkRouterStatus() },
-                            onStartChat = { navigateToTab(Routes.CHAT) },
-                            onOpenPersonality = { navigateToTab(Routes.PERSONALITY) },
-                            onOpenStats = { navigateToTab(Routes.STATS) },
-                            onOpenSecurity = { navigateToTab(Routes.SECURITY) },
-                            onOpenHermesFiles = { openHermesSheet(true) },
-                            onOpenDashboard = {
-                                openBrowserUrl(AppSettings.DASHBOARD_URL, "Tidak dapat membuka Dashboard 9Router")
-                            },
-                            onOpenOpenCode = {
-                                openBrowserUrl(AppSettings.OPENCODE_URL, "Tidak dapat membuka OpenCode Web")
-                            },
-                            onOpenSettings = { navigateToTab(Routes.SETTINGS) },
-                            onSaveCountdown = { cardIndex, name, month, day, hour, minute ->
-                                viewModel.saveCountdown(cardIndex, name, month, day, hour, minute)
-                            },
-                            modifier = Modifier.statusBarsPadding(),
-                        )
-                    }
 
                     composable(Routes.CHAT) {
                         ChatScreen(
@@ -561,6 +591,9 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             onMenuClick = openDrawer,
                             modifier = Modifier.statusBarsPadding(),
                         )
+                                }
+                            }
+                        }
                     }
                 }
             }

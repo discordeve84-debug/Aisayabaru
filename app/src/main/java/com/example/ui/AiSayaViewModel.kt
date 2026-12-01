@@ -349,6 +349,9 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         _termuxErrorMessage.value = null
 
         TermuxLogger.info("App", "Aplikasi di depan; menyalakan layanan 9Router via Termux.")
+        if (_routerStatus.value !is RouterStatus.Connected) {
+            updateRouterStatus(RouterStatus.Starting)
+        }
         when (val result = TermuxController.sendStartCommand(appContext)) {
             TermuxController.CommandResult.Sent -> {
                 lastStartCommandAtMs = System.currentTimeMillis()
@@ -436,6 +439,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         _isWatchdogActive.value = true
 
         statusPollingJob = viewModelScope.launch {
+            var startupFastPolls = 0
             try {
                 while (isActive && isAppInForeground && !stoppedByUser) {
                     val current = settings.value
@@ -450,6 +454,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                                 "Terhubung ke 9Router (${models.size} model tersedia).",
                             )
                         }
+                        startupFastPolls = 0
                         updateRouterStatus(RouterStatus.Connected(models.size))
 
                         if (
@@ -494,7 +499,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                             lastStartCommandAtMs = now
                             TermuxAiService.start(appContext)
                             TermuxController.sendStartCommand(appContext)
-                        } else {
+                        } else if (startupFastPolls == 0 || startupFastPolls >= 12) {
                             TermuxLogger.info(
                                 "9Router",
                                 "Menunggu 9Router siap ($errReason); cek ulang dalam 5 detik.",
@@ -502,7 +507,13 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                         }
 
                         updateRouterStatus(RouterStatus.Starting)
-                        delay(5_000L)
+                        val pollDelayMs = if (previousStatus !is RouterStatus.Connected && startupFastPolls < 12) {
+                            startupFastPolls += 1
+                            1_000L
+                        } else {
+                            5_000L
+                        }
+                        delay(pollDelayMs)
                     }
                 }
             } finally {

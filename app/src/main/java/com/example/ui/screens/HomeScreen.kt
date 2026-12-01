@@ -4,6 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedVisibilityScope
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -76,6 +79,7 @@ import com.example.data.settings.CountdownItemConfig
 import com.example.ui.RouterStatus
 import com.example.ui.components.CountdownEditSheet
 import com.example.ui.components.HamburgerMenuButton
+import com.example.ui.components.SharedRouterStatusPill
 import com.example.ui.theme.MagentaAccentText
 import com.example.ui.theme.MagentaInputBg
 import com.example.ui.theme.MagentaPrimary
@@ -144,6 +148,7 @@ private data class QuickAccessItem(
     val onClick: () -> Unit,
 )
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun HomeScreen(
     settings: AppSettings,
@@ -163,6 +168,8 @@ fun HomeScreen(
     onOpenSettings: () -> Unit,
     onSaveCountdown: (cardIndex: Int, name: String, month: Int, day: Int, hour: Int, minute: Int) -> Unit,
     modifier: Modifier = Modifier,
+    sharedTransitionScope: SharedTransitionScope? = null,
+    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val context = LocalContext.current
     val slices = remember(context) { loadHomeAtlasSlices(context) }
@@ -247,9 +254,13 @@ fun HomeScreen(
                     color = HomeTitlePink,
                     modifier = Modifier.weight(1f),
                 )
-                HomeRouterStatusPill(
+                SharedRouterStatusPill(
                     status = routerStatus,
+                    showFullStatusText = false,
                     onClick = onCheckStatus,
+                    testTag = "home_status_pill",
+                    sharedTransitionScope = sharedTransitionScope,
+                    animatedVisibilityScope = animatedVisibilityScope,
                 )
             }
 
@@ -439,49 +450,6 @@ fun HomeScreen(
                 editingCardIndex = null
             },
         )
-    }
-}
-
-@Composable
-private fun HomeRouterStatusPill(
-    status: RouterStatus,
-    onClick: () -> Unit,
-) {
-    val dotColor = when (status) {
-        is RouterStatus.Connected -> HomeActiveGreen
-        is RouterStatus.Starting -> Color(0xFFFFB74D)
-        RouterStatus.Checking -> HomePinkAccent
-        is RouterStatus.Disconnected -> Color(0xFF8C7784)
-    }
-
-    Surface(
-        shape = CircleShape,
-        color = Color(0xFF210B1C),
-        border = BorderStroke(1.dp, HomePinkAccent.copy(alpha = 0.45f)),
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .testTag("home_status_pill"),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(7.dp)
-                    .clip(CircleShape)
-                    .background(dotColor),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "9Router",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color(0xFFE5C8D7),
-            )
-        }
     }
 }
 
