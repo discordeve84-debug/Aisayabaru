@@ -1,5 +1,8 @@
 package com.example.ui.screens
 
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,9 +39,12 @@ import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.QueryStats
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -49,19 +55,26 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -72,9 +85,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.ActivityCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.BuildConfig
+import com.example.data.location.LocationHelper
 import com.example.data.personality.PersonalityTrait
 import com.example.data.settings.AppSettings
+import com.example.data.settings.LocationMode
+import com.example.ui.LocationUiState
 import com.example.ui.RouterStatus
 import com.example.ui.SettingsDraftState
 import com.example.ui.components.DarkOutlinedPillButton
@@ -107,6 +127,14 @@ fun SettingsScreen(
     draft: SettingsDraftState,
     todayUsedTokens: Long,
     routerStatus: RouterStatus,
+    locationUiState: LocationUiState,
+    isLocationPermissionGranted: (LocationMode) -> Boolean,
+    onLocationSettingsVisible: () -> Unit,
+    onSelectOffLocation: () -> Unit,
+    onSelectGrantedLocationMode: (LocationMode) -> Unit,
+    onLocationPermissionResult: (LocationMode, Map<String, Boolean>, Boolean) -> Unit,
+    onRefreshLocationOnce: () -> Unit,
+    onOpenAppSettingsForLocation: () -> Unit,
     onCheckStatus: () -> Unit,
     onMenuClick: () -> Unit,
     onDailyTokenLimitChange: (String) -> Unit,
@@ -126,7 +154,41 @@ fun SettingsScreen(
     onOpenPersonality: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     var apiKeyVisible by remember { mutableStateOf(false) }
+    var pendingRationaleMode by rememberSaveable { mutableStateOf<LocationMode?>(null) }
+    var pendingLauncherMode by rememberSaveable { mutableStateOf<LocationMode?>(null) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions(),
+    ) { grants ->
+        val requested = pendingLauncherMode ?: LocationMode.APPROXIMATE
+        pendingLauncherMode = null
+        val activity = context as? Activity
+        val anyGranted = grants.values.any { it } || isLocationPermissionGranted(LocationMode.APPROXIMATE)
+        val permanentlyDenied = !anyGranted && activity != null &&
+            LocationHelper.requiredPermissionsFor(requested).any { perm ->
+                !ActivityCompat.shouldShowRequestPermissionRationale(activity, perm)
+            }
+        onLocationPermissionResult(requested, grants, permanentlyDenied)
+    }
+
+    LaunchedEffect(Unit) {
+        onLocationSettingsVisible()
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                onLocationSettingsVisible()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     Box(
         modifier = modifier
@@ -479,6 +541,27 @@ fun SettingsScreen(
                 }
             }
 
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // Bagian Lokasi
+            LocationSettingsSection(
+                selectedMode = settings.locationMode,
+                locationUiState = locationUiState,
+                onSelectMode = { targetMode ->
+                    when {
+                        targetMode == LocationMode.OFF -> onSelectOffLocation()
+                        isLocationPermissionGranted(targetMode) -> {
+                            onSelectGrantedLocationMode(targetMode)
+                        }
+                        else -> {
+                            pendingRationaleMode = targetMode
+                        }
+                    }
+                },
+                onCheckLocation = onRefreshLocationOnce,
+                onOpenAppSettings = onOpenAppSettingsForLocation,
+            )
+
             Spacer(modifier = Modifier.height(18.dp))
 
             // Simpan & tes koneksi
@@ -616,6 +699,243 @@ fun SettingsScreen(
                     }
                 }
             }
+        }
+    }
+
+    pendingRationaleMode?.let { modeToRequest ->
+        AlertDialog(
+            onDismissRequest = { pendingRationaleMode = null },
+            containerColor = MagentaCard,
+            titleContentColor = MagentaText,
+            textContentColor = MagentaText,
+            title = {
+                Text(
+                    text = "Izin lokasi",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                )
+            },
+            text = {
+                Text(
+                    text = "Lokasi hanya dipakai di HP ini untuk mengetahui posisimu. Tidak dikirim ke mana pun.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MagentaText,
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pendingRationaleMode = null
+                        pendingLauncherMode = modeToRequest
+                        locationPermissionLauncher.launch(
+                            LocationHelper.requiredPermissionsFor(modeToRequest),
+                        )
+                    },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MagentaPrimaryBright),
+                    modifier = Modifier.testTag("location_rationale_confirm"),
+                ) {
+                    Text("Lanjutkan", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { pendingRationaleMode = null },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MagentaTextMuted),
+                    modifier = Modifier.testTag("location_rationale_cancel"),
+                ) {
+                    Text("Batal")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun LocationSettingsSection(
+    selectedMode: LocationMode,
+    locationUiState: LocationUiState,
+    onSelectMode: (LocationMode) -> Unit,
+    onCheckLocation: () -> Unit,
+    onOpenAppSettings: () -> Unit,
+) {
+    SettingsLabel("Lokasi")
+    Spacer(modifier = Modifier.height(6.dp))
+    Surface(
+        shape = SettingsFieldShape,
+        color = MagentaCard.copy(alpha = 0.92f),
+        border = BorderStroke(1.dp, MagentaBorder),
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_location_card"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 14.dp),
+        ) {
+            val options = listOf(
+                LocationMode.OFF to "aplikasi tidak memakai lokasi dan tidak meminta izin.",
+                LocationMode.APPROXIMATE to "sekitar kota. Lebih privat dan hemat baterai.",
+                LocationMode.PRECISE to "titik yang tepat (memakai GPS). Lebih boros baterai.",
+            )
+
+            options.forEachIndexed { index, (mode, description) ->
+                val isSelected = selectedMode == mode
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable { onSelectMode(mode) }
+                        .padding(vertical = 6.dp, horizontal = 4.dp)
+                        .testTag("settings_location_mode_${mode.id}"),
+                ) {
+                    RadioButton(
+                        selected = isSelected,
+                        onClick = { onSelectMode(mode) },
+                        colors = RadioButtonDefaults.colors(
+                            selectedColor = MagentaPrimaryBright,
+                            unselectedColor = MagentaTextMuted,
+                        ),
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = mode.label,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MagentaText,
+                        )
+                        Text(
+                            text = description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MagentaTextMuted,
+                        )
+                    }
+                }
+                if (index < options.lastIndex) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val statusText = when {
+                selectedMode == LocationMode.OFF && locationUiState.isPermanentlyDenied ->
+                    "Diblokir, buka pengaturan HP"
+                selectedMode == LocationMode.OFF ->
+                    "Belum diizinkan"
+                else ->
+                    "Aktif"
+            }
+            val statusColor = when {
+                selectedMode == LocationMode.OFF && locationUiState.isPermanentlyDenied -> StatusError
+                selectedMode == LocationMode.OFF -> MagentaTextMuted
+                else -> StatusGreen
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.LocationOn,
+                    contentDescription = null,
+                    tint = statusColor,
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = statusColor,
+                    modifier = Modifier.testTag("settings_location_status_text"),
+                )
+            }
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            val placeLine = if (locationUiState.isFetching) {
+                "Lokasi: mencari…"
+            } else {
+                "Lokasi: ${locationUiState.placeDisplay ?: "belum diketahui"}"
+            }
+            Text(
+                text = placeLine,
+                style = MaterialTheme.typography.bodySmall,
+                color = MagentaText,
+                modifier = Modifier.testTag("settings_location_place_text"),
+            )
+
+            val notice = locationUiState.noticeMessage
+            if (!notice.isNullOrBlank()) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = notice,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = StatusError,
+                    modifier = Modifier.testTag("settings_location_notice_text"),
+                )
+            }
+
+            if (selectedMode == LocationMode.OFF && locationUiState.isPermanentlyDenied) {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = onOpenAppSettings,
+                    shape = SettingsFieldShape,
+                    border = BorderStroke(1.dp, MagentaOutlineButtonBorder),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("settings_location_open_app_settings_button"),
+                ) {
+                    Text(
+                        text = "Buka pengaturan HP",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MagentaAccentText,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            OutlinedButton(
+                onClick = onCheckLocation,
+                enabled = selectedMode != LocationMode.OFF && !locationUiState.isFetching,
+                shape = SettingsFieldShape,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (selectedMode != LocationMode.OFF) {
+                        MagentaOutlineButtonBorder
+                    } else {
+                        MagentaBorder.copy(alpha = 0.5f)
+                    },
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .testTag("settings_location_check_button"),
+            ) {
+                if (locationUiState.isFetching) {
+                    CircularProgressIndicator(
+                        color = MagentaAccentText,
+                        strokeWidth = 2.dp,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(
+                    text = "Cek lokasi",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (selectedMode != LocationMode.OFF) MagentaText else MagentaTextMuted,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Text(
+                text = "Lokasi hanya dipakai di HP ini dan tidak dikirim ke mana pun.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MagentaTextMuted,
+            )
         }
     }
 }

@@ -133,6 +133,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val agentSearchQuery by viewModel.agentSearchQuery.collectAsStateWithLifecycle()
     val isPreparingFile by viewModel.isPreparingFile.collectAsStateWithLifecycle()
     val securityUiState by viewModel.securityUiState.collectAsStateWithLifecycle()
+    val locationUiState by viewModel.locationUiState.collectAsStateWithLifecycle()
     val hermesFiles by viewModel.hermesFiles.collectAsStateWithLifecycle()
     val hermesLoading by viewModel.hermesLoading.collectAsStateWithLifecycle()
     val hermesError by viewModel.hermesError.collectAsStateWithLifecycle()
@@ -493,6 +494,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                         SecurityScreen(
                             uiState = securityUiState,
                             kafkaExpressionId = settings.kafkaExpressionId,
+                            locationMode = settings.locationMode,
                             onMenuClick = openDrawer,
                             onStartScan = { viewModel.startSecurityScan() },
                             onCancelScan = { viewModel.cancelSecurityScan() },
@@ -512,6 +514,29 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             draft = settingsDraft,
                             todayUsedTokens = todayUsedTokens,
                             routerStatus = routerStatus,
+                            locationUiState = locationUiState,
+                            isLocationPermissionGranted = { mode ->
+                                viewModel.isLocationPermissionGrantedFor(mode)
+                            },
+                            onLocationSettingsVisible = { viewModel.onSettingsLocationScreenOpened() },
+                            onSelectOffLocation = { viewModel.selectOffLocationMode() },
+                            onSelectGrantedLocationMode = { mode ->
+                                viewModel.selectLocationModeWithExistingPermission(mode)
+                            },
+                            onLocationPermissionResult = { requestedMode, grants, permanentlyDenied ->
+                                viewModel.onLocationPermissionResult(requestedMode, grants, permanentlyDenied)
+                            },
+                            onRefreshLocationOnce = { viewModel.refreshLocationOnce() },
+                            onOpenAppSettingsForLocation = {
+                                suppressNextBackgroundAutoStop = true
+                                if (!TermuxController.openAppInfoSettings(context)) {
+                                    suppressNextBackgroundAutoStop = false
+                                    scope.launch {
+                                        snackbarHostState.currentSnackbarData?.dismiss()
+                                        snackbarHostState.showSnackbar("Tidak dapat membuka Info Aplikasi")
+                                    }
+                                }
+                            },
                             onCheckStatus = { viewModel.checkRouterStatus() },
                             onMenuClick = openDrawer,
                             onDailyTokenLimitChange = { viewModel.updateDraftDailyTokenLimit(it) },

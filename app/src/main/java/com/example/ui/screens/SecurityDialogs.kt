@@ -48,7 +48,9 @@ import androidx.compose.ui.unit.sp
 import com.example.data.security.SecurityCheckId
 import com.example.data.security.SecurityCheckResult
 import com.example.data.security.SecurityScanRecord
+import com.example.data.security.SecurityScanner
 import com.example.data.security.SecuritySeverity
+import com.example.data.settings.LocationMode
 import com.example.ui.components.MagentaPillButton
 import com.example.ui.theme.MagentaAccentText
 import com.example.ui.theme.MagentaCard
@@ -80,6 +82,7 @@ internal fun formatScanTimestamp(timestampMs: Long): String {
 internal fun SecurityCheckDetailDialog(
     checkId: SecurityCheckId,
     result: SecurityCheckResult?,
+    locationMode: LocationMode = LocationMode.OFF,
     onDismiss: () -> Unit,
 ) {
     val description = result?.detailExplanation ?: when (checkId) {
@@ -88,7 +91,7 @@ internal fun SecurityCheckDetailDialog(
         SecurityCheckId.API_KEY ->
             "Memeriksa apakah API key di penyimpanan lokal terenkripsi dengan Android Keystore (awalan v1:) atau masih tersimpan sebagai teks biasa."
         SecurityCheckId.PERMISSIONS ->
-            "Memeriksa izin aplikasi lewat PackageManager. Catatan: com.termux.permission.RUN_COMMAND adalah izin kuat karena bisa menjalankan perintah di Termux."
+            "Memeriksa izin aplikasi lewat PackageManager.\n\n${SecurityScanner.formatLocationPermissionStatusLine(locationMode)}\n\nCatatan: com.termux.permission.RUN_COMMAND adalah izin kuat karena bisa menjalankan perintah di Termux."
         SecurityCheckId.HERMES_FOLDER ->
             "Memeriksa izin folder SAF yang tersimpan. File di penyimpanan bersama bisa dibaca aplikasi lain yang punya izin penyimpanan, jadi jangan simpan password di sana."
         SecurityCheckId.APP_CODE ->

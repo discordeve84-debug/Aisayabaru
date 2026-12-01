@@ -192,10 +192,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `drawer drawables exist and version matches 1_8`() {
+    fun `drawer drawables exist and version matches 1_9`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(9, BuildConfig.VERSION_CODE)
-        assertEquals("1.8", BuildConfig.VERSION_NAME)
+        assertEquals(10, BuildConfig.VERSION_CODE)
+        assertEquals("1.9", BuildConfig.VERSION_NAME)
 
         val drawerDrawables = listOf(
             R.drawable.home_aset,
@@ -229,36 +229,27 @@ class ExampleRobolectricTest {
 
     @Test
     fun `countdown calculator rolls to next year and computes exact breakdown`() {
-        val tz = java.util.TimeZone.getTimeZone("Asia/Jakarta")
-        val nowCal = java.util.GregorianCalendar(tz).apply {
-            clear()
-            set(2026, java.util.Calendar.DECEMBER, 1, 15, 34, 0)
-        }
+        val nowDec1 = java.time.LocalDateTime.of(2026, 12, 1, 23, 14, 36)
         val newYearResult = com.example.data.home.CountdownCalculator.calculateRemaining(
             config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_2,
-            nowMillis = nowCal.timeInMillis,
-            timeZone = tz,
+            now = nowDec1,
         )
         assertEquals(2027, newYearResult.targetYear)
         assertEquals(30L, newYearResult.days)
-        assertEquals(8L, newYearResult.hours)
-        assertEquals(26L, newYearResult.minutes)
-        assertEquals(0L, newYearResult.seconds)
+        assertEquals("00 : 45 : 24", com.example.data.home.CountdownCalculator.formatRemainingHms(newYearResult))
+        assertEquals("1 Januari 2027", com.example.data.home.CountdownCalculator.formatTargetDate(newYearResult, false))
 
         val birthdayResult = com.example.data.home.CountdownCalculator.calculateRemaining(
             config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_1,
-            nowMillis = nowCal.timeInMillis,
-            timeZone = tz,
+            now = nowDec1,
         )
         assertEquals(2027, birthdayResult.targetYear)
         assertEquals(74L, birthdayResult.days)
-        assertEquals(8L, birthdayResult.hours)
-        assertEquals(26L, birthdayResult.minutes)
-        assertEquals(0L, birthdayResult.seconds)
+        assertEquals("Contoh: 14 Februari 2027", com.example.data.home.CountdownCalculator.formatTargetDate(birthdayResult, true))
     }
 
     @Test
-    fun `startup intro video resource and status strings exist`() {
+    fun `startup intro video resource, status strings, and manifest location permissions match spec`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val afd = context.resources.openRawResourceFd(R.raw.kafka_intro)
         assertEquals(true, afd != null)
@@ -267,5 +258,14 @@ class ExampleRobolectricTest {
         assertEquals("9Router loading…", context.getString(R.string.startup_router_loading))
         assertEquals("9Router terhubung", context.getString(R.string.startup_router_connected))
         assertEquals("9Router terputus", context.getString(R.string.startup_router_disconnected))
+
+        val pkgInfo = context.packageManager.getPackageInfo(
+            context.packageName,
+            android.content.pm.PackageManager.PackageInfoFlags.of(android.content.pm.PackageManager.GET_PERMISSIONS.toLong()),
+        )
+        val perms = pkgInfo.requestedPermissions?.toSet().orEmpty()
+        assertEquals(true, perms.contains(android.Manifest.permission.ACCESS_COARSE_LOCATION))
+        assertEquals(true, perms.contains(android.Manifest.permission.ACCESS_FINE_LOCATION))
+        assertEquals(false, perms.contains(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION))
     }
 }

@@ -71,6 +71,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.R
 import com.example.data.home.CountdownCalculator
 import com.example.data.home.CountdownRemaining
@@ -86,7 +89,9 @@ import com.example.ui.theme.MagentaPrimary
 import com.example.ui.theme.MagentaText
 import com.example.ui.theme.StatusError
 import kotlinx.coroutines.delay
-import java.util.Calendar
+import kotlinx.coroutines.isActive
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 private val HomeScreenBg = Color(0xFF180815)
 private val HomePinkAccent = Color(0xFFFF5CAB)
@@ -172,27 +177,30 @@ fun HomeScreen(
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val slices = remember(context) { loadHomeAtlasSlices(context) }
 
-    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowMillis = System.currentTimeMillis()
-            val millisUntilNextSecond = 1000L - (nowMillis % 1000L)
-            delay(millisUntilNextSecond.coerceAtLeast(250L))
+    var nowDateTime by remember { mutableStateOf(LocalDateTime.now(ZoneId.systemDefault())) }
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                nowDateTime = LocalDateTime.now(ZoneId.systemDefault())
+                val millisIntoSecond = nowDateTime.nano / 1_000_000L
+                val millisUntilNextSecond = (1000L - millisIntoSecond).coerceIn(200L, 1000L)
+                delay(millisUntilNextSecond)
+            }
         }
     }
 
-    val currentHour = remember(nowMillis) {
-        Calendar.getInstance().apply { timeInMillis = nowMillis }.get(Calendar.HOUR_OF_DAY)
+    val greeting = remember(nowDateTime.hour) {
+        CountdownCalculator.greetingForHour(nowDateTime.hour)
     }
-    val greeting = remember(currentHour) { CountdownCalculator.greetingForHour(currentHour) }
 
-    val remaining1 = remember(settings.countdown1, nowMillis) {
-        CountdownCalculator.calculateRemaining(settings.countdown1, nowMillis)
+    val remaining1 = remember(settings.countdown1, nowDateTime) {
+        CountdownCalculator.calculateRemaining(settings.countdown1, nowDateTime)
     }
-    val remaining2 = remember(settings.countdown2, nowMillis) {
-        CountdownCalculator.calculateRemaining(settings.countdown2, nowMillis)
+    val remaining2 = remember(settings.countdown2, nowDateTime) {
+        CountdownCalculator.calculateRemaining(settings.countdown2, nowDateTime)
     }
 
     var editingCardIndex by remember { mutableStateOf<Int?>(null) }
@@ -557,14 +565,10 @@ private fun CountdownCard(
     modifier: Modifier = Modifier,
 ) {
     val cardShape = RoundedCornerShape(18.dp)
-    val dateLine = buildString {
-        if (showExamplePrefix) append("Contoh: ")
-        append(remaining.targetDay)
-        append(' ')
-        append(CountdownCalculator.monthName(remaining.targetMonth))
-        append(' ')
-        append(remaining.targetYear)
-    }
+    val dateLine = CountdownCalculator.formatTargetDate(
+        remaining = remaining,
+        showExamplePrefix = showExamplePrefix,
+    )
 
     Box(
         modifier = modifier
@@ -641,11 +645,7 @@ private fun CountdownCard(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "%02d : %02d : %02d".format(
-                    remaining.hours,
-                    remaining.minutes,
-                    remaining.seconds,
-                ),
+                text = CountdownCalculator.formatRemainingHms(remaining),
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 color = Color(0xFFFFD8EC),

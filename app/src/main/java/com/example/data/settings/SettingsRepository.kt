@@ -35,6 +35,18 @@ enum class ApiKeyStorageAudit {
     PLAINTEXT,
 }
 
+enum class LocationMode(val id: String, val label: String) {
+    OFF("off", "Mati"),
+    APPROXIMATE("approximate", "Perkiraan"),
+    PRECISE("precise", "Akurat"),
+    ;
+
+    companion object {
+        fun fromId(raw: String?): LocationMode =
+            entries.firstOrNull { it.id == raw } ?: OFF
+    }
+}
+
 data class CountdownItemConfig(
     val name: String,
     val month: Int,
@@ -63,6 +75,7 @@ data class AppSettings(
     val activeAgentName: String = "",
     val countdown1: CountdownItemConfig = DEFAULT_COUNTDOWN_1,
     val countdown2: CountdownItemConfig = DEFAULT_COUNTDOWN_2,
+    val locationMode: LocationMode = LocationMode.OFF,
 ) {
     companion object {
         const val DEFAULT_SERVER_URL = "http://127.0.0.1:20128/v1"
@@ -124,6 +137,8 @@ class SettingsRepository(
         val COUNTDOWN2_HOUR = intPreferencesKey("countdown2_hour")
         val COUNTDOWN2_MINUTE = intPreferencesKey("countdown2_minute")
         val COUNTDOWN2_EDITED = booleanPreferencesKey("countdown2_edited")
+        val COUNTDOWN_V19_MIGRATED = booleanPreferencesKey("countdown_v19_migrated")
+        val LOCATION_MODE = stringPreferencesKey("location_mode")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -144,14 +159,23 @@ class SettingsRepository(
             isCustomEdited = prefs[Keys.COUNTDOWN1_EDITED] ?: AppSettings.DEFAULT_COUNTDOWN_1.isCustomEdited,
         )
 
-        val countdown2 = CountdownItemConfig(
-            name = prefs[Keys.COUNTDOWN2_NAME]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_COUNTDOWN_2.name,
-            month = (prefs[Keys.COUNTDOWN2_MONTH] ?: AppSettings.DEFAULT_COUNTDOWN_2.month).coerceIn(1, 12),
-            day = (prefs[Keys.COUNTDOWN2_DAY] ?: AppSettings.DEFAULT_COUNTDOWN_2.day).coerceIn(1, 31),
-            hour = (prefs[Keys.COUNTDOWN2_HOUR] ?: AppSettings.DEFAULT_COUNTDOWN_2.hour).coerceIn(0, 23),
-            minute = (prefs[Keys.COUNTDOWN2_MINUTE] ?: AppSettings.DEFAULT_COUNTDOWN_2.minute).coerceIn(0, 59),
-            isCustomEdited = prefs[Keys.COUNTDOWN2_EDITED] ?: AppSettings.DEFAULT_COUNTDOWN_2.isCustomEdited,
-        )
+        val migrated = prefs[Keys.COUNTDOWN_V19_MIGRATED] == true
+        val rawC2Name = prefs[Keys.COUNTDOWN2_NAME]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_COUNTDOWN_2.name
+        val rawC2Month = prefs[Keys.COUNTDOWN2_MONTH]
+        val needsNewYearReset = !migrated && shouldResetCorruptedNewYear(rawC2Name, rawC2Month)
+
+        val countdown2 = if (needsNewYearReset) {
+            AppSettings.DEFAULT_COUNTDOWN_2
+        } else {
+            CountdownItemConfig(
+                name = rawC2Name,
+                month = (rawC2Month ?: AppSettings.DEFAULT_COUNTDOWN_2.month).coerceIn(1, 12),
+                day = (prefs[Keys.COUNTDOWN2_DAY] ?: AppSettings.DEFAULT_COUNTDOWN_2.day).coerceIn(1, 31),
+                hour = (prefs[Keys.COUNTDOWN2_HOUR] ?: AppSettings.DEFAULT_COUNTDOWN_2.hour).coerceIn(0, 23),
+                minute = (prefs[Keys.COUNTDOWN2_MINUTE] ?: AppSettings.DEFAULT_COUNTDOWN_2.minute).coerceIn(0, 59),
+                isCustomEdited = prefs[Keys.COUNTDOWN2_EDITED] ?: AppSettings.DEFAULT_COUNTDOWN_2.isCustomEdited,
+            )
+        }
 
         AppSettings(
             serverUrl = prefs[Keys.SERVER_URL]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_SERVER_URL,
@@ -172,6 +196,7 @@ class SettingsRepository(
             activeAgentName = prefs[Keys.ACTIVE_AGENT_NAME].orEmpty(),
             countdown1 = countdown1,
             countdown2 = countdown2,
+            locationMode = LocationMode.fromId(prefs[Keys.LOCATION_MODE]),
         )
     }
 
@@ -310,6 +335,37 @@ class SettingsRepository(
                 prefs[Keys.COUNTDOWN2_MINUTE] = cleanMinute
                 prefs[Keys.COUNTDOWN2_EDITED] = true
             }
+            prefs[Keys.COUNTDOWN_V19_MIGRATED] = true
+        }
+    }
+
+    suspend fun migrateCountdownsOnceIfNeeded() {
+        context.settingsDataStore.edit { prefs ->
+            if (prefs[Keys.COUNTDOWN_V19_MIGRATED] == true) return@edit
+
+            val rawC2Name = prefs[Keys.COUNTDOWN2_NAME]
+            val rawC2Month = prefs[Keys.COUNTDOWN2_MONTH]
+            if (shouldResetCorruptedNewYear(rawC2Name, rawC2Month)) {
+                prefs[Keys.COUNTDOWN2_NAME] = AppSettings.DEFAULT_COUNTDOWN_2.name
+                prefs[Keys.COUNTDOWN2_MONTH] = AppSettings.DEFAULT_COUNTDOWN_2.month
+                prefs[Keys.COUNTDOWN2_DAY] = AppSettings.DEFAULT_COUNTDOWN_2.day
+                prefs[Keys.COUNTDOWN2_HOUR] = AppSettings.DEFAULT_COUNTDOWN_2.hour
+                prefs[Keys.COUNTDOWN2_MINUTE] = AppSettings.DEFAULT_COUNTDOWN_2.minute
+                prefs[Keys.COUNTDOWN2_EDITED] = AppSettings.DEFAULT_COUNTDOWN_2.isCustomEdited
+            }
+
+            val rawC1Month = prefs[Keys.COUNTDOWN1_MONTH]
+            if (rawC1Month != null && rawC1Month !in 1..12) {
+                prefs[Keys.COUNTDOWN1_MONTH] = rawC1Month.coerceIn(1, 12)
+            }
+
+            prefs[Keys.COUNTDOWN_V19_MIGRATED] = true
+        }
+    }
+
+    suspend fun saveLocationMode(mode: LocationMode) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.LOCATION_MODE] = mode.id
         }
     }
 
@@ -334,6 +390,13 @@ class SettingsRepository(
     }
 
     companion object {
+        fun shouldResetCorruptedNewYear(name: String?, month: Int?): Boolean {
+            if (month == null) return false
+            val cleanName = name?.trim().orEmpty()
+            val isNewYearTitle = cleanName.isEmpty() || cleanName.equals("Tahun baru", ignoreCase = true)
+            return isNewYearTitle && month != AppSettings.DEFAULT_COUNTDOWN_2.month
+        }
+
         fun classifyRawApiKey(rawStored: String): ApiKeyStorageAudit {
             return when {
                 rawStored.isBlank() -> ApiKeyStorageAudit.EMPTY

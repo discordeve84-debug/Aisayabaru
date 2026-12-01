@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.Manifest
 import android.app.Application
 import android.net.Uri
 import android.provider.DocumentsContract
@@ -22,6 +23,9 @@ import com.example.data.local.StatsPeriodTab
 import com.example.data.local.TokenStatsCalculator
 import com.example.data.local.TokenStatsSummary
 import com.example.data.local.TokenUsageRepository
+import com.example.data.location.LocationFetchError
+import com.example.data.location.LocationFetchResult
+import com.example.data.location.LocationHelper
 import com.example.data.network.NineRouterApiClient
 import com.example.data.network.OutgoingChatMessage
 import com.example.data.personality.PersonalityPromptBuilder
@@ -35,6 +39,7 @@ import com.example.data.security.SecurityScreenPhase
 import com.example.data.security.SecurityUiState
 import com.example.data.settings.AppSettings
 import com.example.data.settings.HomeImageMode
+import com.example.data.settings.LocationMode
 import com.example.data.settings.SettingsRepository
 import com.example.service.BackgroundRouterStatus
 import com.example.service.TermuxAiService
@@ -93,10 +98,18 @@ data class SettingsDraftState(
     val testSuccess: Boolean? = null,
 )
 
+data class LocationUiState(
+    val placeDisplay: String? = null,
+    val noticeMessage: String? = null,
+    val isFetching: Boolean = false,
+    val isPermanentlyDenied: Boolean = false,
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class AiSayaViewModel(application: Application) : AndroidViewModel(application) {
 
     private val settingsRepository = SettingsRepository(application)
+    private val locationHelper = LocationHelper(application)
     private val database = AppDatabase.getInstance(application)
     private val chatRepository = ChatRepository(database.chatDao())
     private val tokenUsageRepository = TokenUsageRepository(database.tokenUsageDao())
@@ -257,11 +270,15 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         state.copy(history = history)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), SecurityUiState())
 
+    private val _locationUiState = MutableStateFlow(LocationUiState())
+    val locationUiState: StateFlow<LocationUiState> = _locationUiState.asStateFlow()
+
     private var indexedFilesCache: List<HermesFileItem> = emptyList()
     private val dismissedAutoFileIds = mutableSetOf<String>()
     private val warnedUnsupportedAutoNames = mutableSetOf<String>()
     private var activeSendJob: Job? = null
     private var activeSecurityScanJob: Job? = null
+    private var locationFetchJob: Job? = null
     private var autoMatchJob: Job? = null
     private var statusPollingJob: Job? = null
     private var isAppInForeground: Boolean = true
@@ -293,6 +310,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         viewModelScope.launch {
+            settingsRepository.migrateCountdownsOnceIfNeeded()
             val initial = settingsRepository.settingsFlow.first()
             _settingsDraft.update {
                 it.copy(
@@ -1480,5 +1498,236 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         _snackbarEvents.tryEmit("Pemindaian dibatalkan")
+    }
+
+    // Location actions (privacy-first: only mode persisted, place kept in memory, never logged)
+    fun isLocationPermissionGrantedFor(mode: LocationMode): Boolean =
+        locationHelper.isGranted(mode)
+
+    fun onSettingsLocationScreenOpened() {
+        viewModelScope.launch {
+            val currentMode = settingsRepository.settingsFlow.first().locationMode
+            if (currentMode == LocationMode.OFF) {
+                locationFetchJob?.cancel()
+                if (locationHelper.hasAnyLocationPermission()) {
+                    _locationUiState.update {
+                        it.copy(
+                            placeDisplay = null,
+                            isFetching = false,
+                            isPermanentlyDenied = false,
+                        )
+                    }
+                } else {
+                    _locationUiState.update {
+                        it.copy(placeDisplay = null, isFetching = false)
+                    }
+                }
+                return@launch
+            }
+
+            if (!locationHelper.hasAnyLocationPermission()) {
+                locationFetchJob?.cancel()
+                settingsRepository.saveLocationMode(LocationMode.OFF)
+                _locationUiState.value = LocationUiState(
+                    placeDisplay = null,
+                    noticeMessage = "Izin lokasi ditolak",
+                    isFetching = false,
+                    isPermanentlyDenied = false,
+                )
+                return@launch
+            }
+
+            if (currentMode == LocationMode.PRECISE && !locationHelper.hasFinePermission()) {
+                settingsRepository.saveLocationMode(LocationMode.APPROXIMATE)
+                _locationUiState.update {
+                    it.copy(
+                        noticeMessage = "Android hanya memberi lokasi perkiraan",
+                        isPermanentlyDenied = false,
+                    )
+                }
+                fetchLocationOnceInternal(LocationMode.APPROXIMATE, keepNotice = true)
+                return@launch
+            }
+
+            _locationUiState.update { it.copy(isPermanentlyDenied = false) }
+            fetchLocationOnceInternal(currentMode, keepNotice = false)
+        }
+    }
+
+    fun selectOffLocationMode() {
+        locationFetchJob?.cancel()
+        viewModelScope.launch {
+            settingsRepository.saveLocationMode(LocationMode.OFF)
+            _locationUiState.value = LocationUiState(
+                placeDisplay = null,
+                noticeMessage = null,
+                isFetching = false,
+                isPermanentlyDenied = false,
+            )
+        }
+    }
+
+    fun selectLocationModeWithExistingPermission(mode: LocationMode) {
+        if (mode == LocationMode.OFF) {
+            selectOffLocationMode()
+            return
+        }
+        viewModelScope.launch {
+            settingsRepository.saveLocationMode(mode)
+            _locationUiState.update {
+                it.copy(noticeMessage = null, isPermanentlyDenied = false)
+            }
+            fetchLocationOnceInternal(mode, keepNotice = false)
+        }
+    }
+
+    fun onLocationPermissionResult(
+        requestedMode: LocationMode,
+        grants: Map<String, Boolean>,
+        permanentlyDenied: Boolean,
+    ) {
+        viewModelScope.launch {
+            val coarseGranted = locationHelper.hasCoarsePermission() ||
+                grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true
+            val fineGranted = locationHelper.hasFinePermission() ||
+                grants[Manifest.permission.ACCESS_FINE_LOCATION] == true
+
+            val effectiveMode = LocationHelper.resolveEffectiveModeAfterPermissionResult(
+                requestedMode = requestedMode,
+                coarseGranted = coarseGranted,
+                fineGranted = fineGranted,
+            )
+
+            when {
+                effectiveMode == null -> {
+                    locationFetchJob?.cancel()
+                    settingsRepository.saveLocationMode(LocationMode.OFF)
+                    _locationUiState.value = LocationUiState(
+                        placeDisplay = null,
+                        noticeMessage = "Izin lokasi ditolak",
+                        isFetching = false,
+                        isPermanentlyDenied = permanentlyDenied,
+                    )
+                    _snackbarEvents.tryEmit("Izin lokasi ditolak")
+                }
+                requestedMode == LocationMode.PRECISE && effectiveMode == LocationMode.APPROXIMATE -> {
+                    settingsRepository.saveLocationMode(LocationMode.APPROXIMATE)
+                    _locationUiState.update {
+                        it.copy(
+                            noticeMessage = "Android hanya memberi lokasi perkiraan",
+                            isPermanentlyDenied = false,
+                        )
+                    }
+                    _snackbarEvents.tryEmit("Android hanya memberi lokasi perkiraan")
+                    fetchLocationOnceInternal(LocationMode.APPROXIMATE, keepNotice = true)
+                }
+                else -> {
+                    settingsRepository.saveLocationMode(effectiveMode)
+                    _locationUiState.update {
+                        it.copy(noticeMessage = null, isPermanentlyDenied = false)
+                    }
+                    fetchLocationOnceInternal(effectiveMode, keepNotice = false)
+                }
+            }
+        }
+    }
+
+    fun refreshLocationOnce() {
+        val currentMode = settings.value.locationMode
+        if (currentMode == LocationMode.OFF) return
+
+        viewModelScope.launch {
+            if (!locationHelper.hasAnyLocationPermission()) {
+                settingsRepository.saveLocationMode(LocationMode.OFF)
+                _locationUiState.value = LocationUiState(
+                    placeDisplay = null,
+                    noticeMessage = "Izin lokasi ditolak",
+                    isFetching = false,
+                    isPermanentlyDenied = false,
+                )
+                return@launch
+            }
+            if (currentMode == LocationMode.PRECISE && !locationHelper.hasFinePermission()) {
+                settingsRepository.saveLocationMode(LocationMode.APPROXIMATE)
+                _locationUiState.update {
+                    it.copy(
+                        noticeMessage = "Android hanya memberi lokasi perkiraan",
+                        isPermanentlyDenied = false,
+                    )
+                }
+                fetchLocationOnceInternal(LocationMode.APPROXIMATE, keepNotice = true)
+                return@launch
+            }
+            fetchLocationOnceInternal(currentMode, keepNotice = false)
+        }
+    }
+
+    private fun fetchLocationOnceInternal(
+        mode: LocationMode,
+        keepNotice: Boolean,
+    ) {
+        locationFetchJob?.cancel()
+        locationFetchJob = viewModelScope.launch {
+            _locationUiState.update {
+                it.copy(
+                    isFetching = true,
+                    noticeMessage = if (keepNotice) it.noticeMessage else null,
+                )
+            }
+            try {
+                when (val result = locationHelper.getLocationOnce(mode)) {
+                    is LocationFetchResult.Success -> {
+                        val snapshot = result.snapshot
+                        if (snapshot.downgradedFromPrecise) {
+                            settingsRepository.saveLocationMode(LocationMode.APPROXIMATE)
+                        }
+                        _locationUiState.update { prev ->
+                            LocationUiState(
+                                placeDisplay = snapshot.displayPlaceOrCoordinates(),
+                                noticeMessage = if (snapshot.downgradedFromPrecise) {
+                                    "Android hanya memberi lokasi perkiraan"
+                                } else if (keepNotice) {
+                                    prev.noticeMessage
+                                } else {
+                                    null
+                                },
+                                isFetching = false,
+                                isPermanentlyDenied = false,
+                            )
+                        }
+                    }
+                    is LocationFetchResult.Error -> {
+                        if (result.reason == LocationFetchError.PERMISSION_DENIED) {
+                            settingsRepository.saveLocationMode(LocationMode.OFF)
+                            _locationUiState.value = LocationUiState(
+                                placeDisplay = null,
+                                noticeMessage = result.message,
+                                isFetching = false,
+                                isPermanentlyDenied = false,
+                            )
+                        } else {
+                            _locationUiState.update {
+                                it.copy(
+                                    placeDisplay = null,
+                                    noticeMessage = result.message,
+                                    isFetching = false,
+                                )
+                            }
+                        }
+                        if (result.reason != LocationFetchError.MODE_OFF) {
+                            _snackbarEvents.tryEmit(result.message)
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+                _locationUiState.update {
+                    it.copy(
+                        placeDisplay = null,
+                        noticeMessage = LocationHelper.TIMEOUT_ERROR_MESSAGE,
+                        isFetching = false,
+                    )
+                }
+            }
+        }
     }
 }

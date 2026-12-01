@@ -71,6 +71,7 @@ import com.example.data.security.SecurityScanRecord
 import com.example.data.security.SecurityScreenPhase
 import com.example.data.security.SecuritySeverity
 import com.example.data.security.SecurityUiState
+import com.example.data.settings.LocationMode
 import com.example.ui.components.GothicAtmosphereBackdrop
 import com.example.ui.components.HamburgerMenuButton
 import com.example.ui.components.WingOrnamentMode
@@ -93,6 +94,7 @@ import com.example.ui.theme.StatusSecurityWarning
 fun SecurityScreen(
     uiState: SecurityUiState,
     kafkaExpressionId: String,
+    locationMode: LocationMode,
     onMenuClick: () -> Unit,
     onStartScan: () -> Unit,
     onCancelScan: () -> Unit,
@@ -285,6 +287,7 @@ fun SecurityScreen(
         SecurityCheckDetailDialog(
             checkId = checkId,
             result = itemResult,
+            locationMode = locationMode,
             onDismiss = { activeDetailCheck = null },
         )
     }

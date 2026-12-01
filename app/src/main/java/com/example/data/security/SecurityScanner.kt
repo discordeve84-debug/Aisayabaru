@@ -9,10 +9,12 @@ import android.provider.DocumentsContract
 import com.example.data.network.NineRouterApiClient
 import com.example.data.network.UnauthProbeResult
 import com.example.data.settings.ApiKeyStorageAudit
+import com.example.data.settings.LocationMode
 import com.example.data.settings.SettingsRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.net.Inet4Address
 import java.net.InetSocketAddress
@@ -216,7 +218,13 @@ class SecurityScanner(
         }
     }
 
-    private fun checkAppPermissions(): SecurityCheckResult {
+    private suspend fun checkAppPermissions(): SecurityCheckResult {
+        val locationMode = try {
+            settingsRepository.settingsFlow.first().locationMode
+        } catch (_: Throwable) {
+            LocationMode.OFF
+        }
+        val locationStatusLine = formatLocationPermissionStatusLine(locationMode)
         val packageName = context.packageName
         val requested = try {
             val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -235,7 +243,7 @@ class SecurityScanner(
                 severity = SecuritySeverity.TIDAK_BISA_DIPERIKSA,
                 statusBadge = SecuritySeverity.TIDAK_BISA_DIPERIKSA.label,
                 cardSubtitle = "Gagal membaca daftar izin",
-                detailExplanation = "Tidak bisa membaca daftar izin dari PackageManager (${t.localizedMessage ?: "error"}).",
+                detailExplanation = "Tidak bisa membaca daftar izin dari PackageManager (${t.localizedMessage ?: "error"}).\n\n$locationStatusLine",
                 adviceProblem = "Daftar izin aplikasi gagal diperiksa.",
                 adviceFix = "Coba jalankan Pindai ulang.",
             )
@@ -250,7 +258,7 @@ class SecurityScanner(
                 severity = SecuritySeverity.AMAN,
                 statusBadge = SecuritySeverity.AMAN.label,
                 cardSubtitle = "Sesuai daftar izin aplikasi",
-                detailExplanation = "Semua izin yang diminta sesuai daftar yang diharapkan (${audit.filteredPermissions.size} izin).\n\n$runCommandNote",
+                detailExplanation = "Semua izin yang diminta sesuai daftar yang diharapkan (${audit.filteredPermissions.size} izin).\n\n$locationStatusLine\n\n$runCommandNote",
                 adviceProblem = null,
                 adviceFix = null,
             )
@@ -261,7 +269,7 @@ class SecurityScanner(
                 severity = SecuritySeverity.WASPADA,
                 statusBadge = SecuritySeverity.WASPADA.label,
                 cardSubtitle = "Ada ${audit.unexpectedPermissions.size} izin di luar daftar",
-                detailExplanation = "Ditemukan izin di luar daftar yang diharapkan: $listText.\n\n$runCommandNote",
+                detailExplanation = "Ditemukan izin di luar daftar yang diharapkan: $listText.\n\n$locationStatusLine\n\n$runCommandNote",
                 adviceProblem = "Aplikasi meminta izin tambahan di luar daftar standar: $listText.",
                 adviceFix = "Periksa di Info Aplikasi Android izin apa saja yang aktif, dan cabut izin yang tidak diperlukan.",
             )
@@ -393,7 +401,12 @@ class SecurityScanner(
             "android.permission.FOREGROUND_SERVICE",
             "android.permission.FOREGROUND_SERVICE_SPECIAL_USE",
             "android.permission.POST_NOTIFICATIONS",
+            "android.permission.ACCESS_COARSE_LOCATION",
+            "android.permission.ACCESS_FINE_LOCATION",
         )
+
+        fun formatLocationPermissionStatusLine(mode: LocationMode): String =
+            "Lokasi: ${mode.label}"
 
         fun evaluateServerUrl(rawUrl: String): UrlAssessment {
             val trimmed = rawUrl.trim()

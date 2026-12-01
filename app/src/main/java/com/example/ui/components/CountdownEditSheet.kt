@@ -396,15 +396,15 @@ private fun MonthDayPickerDialog(
                 )
                 Spacer(modifier = Modifier.height(6.dp))
 
-                months.chunked(3).forEachIndexed { rowIdx, rowMonths ->
+                months.chunked(2).forEachIndexed { rowIdx, rowMonths ->
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 6.dp),
                     ) {
                         rowMonths.forEachIndexed { colIdx, monthLabel ->
-                            val monthNumber = rowIdx * 3 + colIdx + 1
+                            val monthNumber = rowIdx * 2 + colIdx + 1
                             val isSelected = pickedMonth == monthNumber
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -425,15 +425,16 @@ private fun MonthDayPickerDialog(
                                             pickedDay = newMax
                                         }
                                     }
-                                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                                    .padding(horizontal = 8.dp, vertical = 6.dp)
                                     .testTag("month_option_$monthNumber"),
                             ) {
                                 Text(
-                                    text = monthLabel.take(3),
+                                    text = monthLabel,
                                     fontSize = 12.5.sp,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                     color = if (isSelected) Color.White else MagentaText,
                                     textAlign = TextAlign.Center,
+                                    maxLines = 1,
                                 )
                             }
                         }

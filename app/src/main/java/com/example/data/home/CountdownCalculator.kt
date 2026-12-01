@@ -1,9 +1,16 @@
 package com.example.data.home
 
 import com.example.data.settings.CountdownItemConfig
-import java.util.Calendar
-import java.util.GregorianCalendar
-import java.util.TimeZone
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.Month
+import java.time.Year
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.ChronoUnit
+import java.util.Locale
 
 data class CountdownRemaining(
     val days: Long,
@@ -16,6 +23,10 @@ data class CountdownRemaining(
 )
 
 object CountdownCalculator {
+    private val indonesianLocale = Locale("id", "ID")
+    private val targetDateFormatter: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("d MMMM yyyy", indonesianLocale)
+
     private val monthNamesId = listOf(
         "Januari",
         "Februari",
@@ -43,12 +54,34 @@ object CountdownCalculator {
     }
 
     fun formatMonthDay(month1Based: Int, day: Int): String {
-        val safeDay = day.coerceIn(1, maxDaysInMonth(month1Based))
-        return "$safeDay ${monthName(month1Based)}"
+        val safeMonth = month1Based.coerceIn(1, 12)
+        val safeDay = day.coerceIn(1, maxDaysInMonth(safeMonth))
+        return "$safeDay ${monthName(safeMonth)}"
     }
 
     fun formatHourMinute(hour: Int, minute: Int): String {
         return "%02d.%02d".format(hour.coerceIn(0, 23), minute.coerceIn(0, 59))
+    }
+
+    fun formatRemainingHms(remaining: CountdownRemaining): String {
+        return "%02d : %02d : %02d".format(
+            remaining.hours,
+            remaining.minutes,
+            remaining.seconds,
+        )
+    }
+
+    fun formatTargetDate(
+        remaining: CountdownRemaining,
+        showExamplePrefix: Boolean = false,
+    ): String {
+        val date = LocalDate.of(
+            remaining.targetYear,
+            remaining.targetMonth.coerceIn(1, 12),
+            remaining.targetDay.coerceIn(1, 31),
+        )
+        val formatted = date.format(targetDateFormatter)
+        return if (showExamplePrefix) "Contoh: $formatted" else formatted
     }
 
     fun greetingForHour(hourOfDay: Int): String = when {
@@ -60,58 +93,32 @@ object CountdownCalculator {
 
     fun calculateRemaining(
         config: CountdownItemConfig,
-        nowMillis: Long = System.currentTimeMillis(),
-        timeZone: TimeZone = TimeZone.getDefault(),
+        now: LocalDateTime,
     ): CountdownRemaining {
-        val nowCal = GregorianCalendar(timeZone).apply {
-            timeInMillis = nowMillis
-        }
-        val startYear = nowCal.get(Calendar.YEAR)
         val cleanMonth = config.month.coerceIn(1, 12)
         val cleanHour = config.hour.coerceIn(0, 23)
         val cleanMinute = config.minute.coerceIn(0, 59)
+        val nowSeconds = now.truncatedTo(ChronoUnit.SECONDS)
 
-        var chosenCal: GregorianCalendar? = null
-        var resolvedDay = config.day.coerceIn(1, maxDaysInMonth(cleanMonth))
-
-        for (offset in 0..8) {
-            val candidateYear = startYear + offset
-            if (cleanMonth == 2 && config.day == 29 && !nowCal.isLeapYear(candidateYear)) {
-                continue
+        fun buildTargetForYear(year: Int): LocalDateTime {
+            val leap = Year.isLeap(year.toLong())
+            val maxMonthDays = Month.of(cleanMonth).length(leap)
+            val resolvedDay = if (cleanMonth == 2 && config.day == 29 && !leap) {
+                28
+            } else {
+                config.day.coerceIn(1, maxMonthDays)
             }
-            val candidate = GregorianCalendar(timeZone).apply {
-                clear()
-                set(Calendar.YEAR, candidateYear)
-                set(Calendar.MONTH, cleanMonth - 1)
-                val maxDayInYear = getActualMaximum(Calendar.DAY_OF_MONTH)
-                resolvedDay = config.day.coerceIn(1, maxDayInYear)
-                set(Calendar.DAY_OF_MONTH, resolvedDay)
-                set(Calendar.HOUR_OF_DAY, cleanHour)
-                set(Calendar.MINUTE, cleanMinute)
-                set(Calendar.SECOND, 0)
-                set(Calendar.MILLISECOND, 0)
-            }
-            if (candidate.timeInMillis > nowMillis) {
-                chosenCal = candidate
-                break
-            }
+            return LocalDateTime.of(year, cleanMonth, resolvedDay, cleanHour, cleanMinute, 0)
         }
 
-        val targetCal = chosenCal ?: GregorianCalendar(timeZone).apply {
-            clear()
-            set(Calendar.YEAR, startYear + 1)
-            set(Calendar.MONTH, cleanMonth - 1)
-            val maxDayInYear = getActualMaximum(Calendar.DAY_OF_MONTH)
-            resolvedDay = config.day.coerceIn(1, maxDayInYear)
-            set(Calendar.DAY_OF_MONTH, resolvedDay)
-            set(Calendar.HOUR_OF_DAY, cleanHour)
-            set(Calendar.MINUTE, cleanMinute)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
+        val thisYearTarget = buildTargetForYear(nowSeconds.year)
+        val target = if (!thisYearTarget.isAfter(nowSeconds)) {
+            buildTargetForYear(nowSeconds.year + 1)
+        } else {
+            thisYearTarget
         }
 
-        val diffMillis = (targetCal.timeInMillis - nowMillis).coerceAtLeast(0L)
-        val totalSeconds = diffMillis / 1000L
+        val totalSeconds = Duration.between(nowSeconds, target).seconds.coerceAtLeast(0L)
         val days = totalSeconds / 86_400L
         val remainder = totalSeconds % 86_400L
         val hours = remainder / 3_600L
@@ -123,9 +130,18 @@ object CountdownCalculator {
             hours = hours,
             minutes = minutes,
             seconds = seconds,
-            targetYear = targetCal.get(Calendar.YEAR),
-            targetMonth = cleanMonth,
-            targetDay = resolvedDay,
+            targetYear = target.year,
+            targetMonth = target.monthValue,
+            targetDay = target.dayOfMonth,
         )
+    }
+
+    fun calculateRemaining(
+        config: CountdownItemConfig,
+        nowMillis: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): CountdownRemaining {
+        val nowDateTime = LocalDateTime.ofInstant(Instant.ofEpochMilli(nowMillis), zoneId)
+        return calculateRemaining(config = config, now = nowDateTime)
     }
 }

@@ -499,33 +499,59 @@ class ExampleUnitTest {
         assertEquals("Selamat sore", com.example.data.home.CountdownCalculator.greetingForHour(16))
         assertEquals("Selamat malam", com.example.data.home.CountdownCalculator.greetingForHour(21))
 
-        val tz = java.util.TimeZone.getTimeZone("Asia/Jakarta")
-        val nowCal = java.util.GregorianCalendar(tz).apply {
-            clear()
-            set(2026, java.util.Calendar.DECEMBER, 1, 15, 34, 0)
-        }
-        val newYear = com.example.data.home.CountdownCalculator.calculateRemaining(
+        // Uji 1 & 2: Sekarang = 1 Desember 2026 pukul 23:14:36
+        val dec1Night = java.time.LocalDateTime.of(2026, 12, 1, 23, 14, 36)
+        val newYearDec1 = com.example.data.home.CountdownCalculator.calculateRemaining(
             config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_2,
-            nowMillis = nowCal.timeInMillis,
-            timeZone = tz,
+            now = dec1Night,
         )
-        assertEquals(2027, newYear.targetYear)
-        assertEquals(30L, newYear.days)
-        assertEquals(8L, newYear.hours)
-        assertEquals(26L, newYear.minutes)
-        assertEquals(0L, newYear.seconds)
+        assertEquals(2027, newYearDec1.targetYear)
+        assertEquals(30L, newYearDec1.days)
+        assertEquals("00 : 45 : 24", com.example.data.home.CountdownCalculator.formatRemainingHms(newYearDec1))
+        assertEquals(
+            "1 Januari 2027",
+            com.example.data.home.CountdownCalculator.formatTargetDate(newYearDec1, showExamplePrefix = false),
+        )
 
-        val birthday = com.example.data.home.CountdownCalculator.calculateRemaining(
+        val birthdayDec1 = com.example.data.home.CountdownCalculator.calculateRemaining(
             config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_1,
-            nowMillis = nowCal.timeInMillis,
-            timeZone = tz,
+            now = dec1Night,
         )
-        assertEquals(2027, birthday.targetYear)
-        assertEquals(74L, birthday.days)
-        assertEquals(8L, birthday.hours)
-        assertEquals(26L, birthday.minutes)
-        assertEquals(0L, birthday.seconds)
+        assertEquals(2027, birthdayDec1.targetYear)
+        assertEquals(74L, birthdayDec1.days)
+        assertEquals("00 : 45 : 24", com.example.data.home.CountdownCalculator.formatRemainingHms(birthdayDec1))
+        assertEquals(
+            "Contoh: 14 Februari 2027",
+            com.example.data.home.CountdownCalculator.formatTargetDate(
+                birthdayDec1,
+                showExamplePrefix = !com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_1.isCustomEdited,
+            ),
+        )
 
+        // Uji 3: Sekarang = 31 Desember 2026 pukul 23:59:59
+        val dec31LastSec = java.time.LocalDateTime.of(2026, 12, 31, 23, 59, 59)
+        val newYearDec31 = com.example.data.home.CountdownCalculator.calculateRemaining(
+            config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_2,
+            now = dec31LastSec,
+        )
+        assertEquals(2027, newYearDec31.targetYear)
+        assertEquals(0L, newYearDec31.days)
+        assertEquals("00 : 00 : 01", com.example.data.home.CountdownCalculator.formatRemainingHms(newYearDec31))
+
+        // Uji 4: Sekarang = 1 Januari 2027 pukul 00:00:00
+        val jan1Exact = java.time.LocalDateTime.of(2027, 1, 1, 0, 0, 0)
+        val newYearJan1 = com.example.data.home.CountdownCalculator.calculateRemaining(
+            config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_2,
+            now = jan1Exact,
+        )
+        assertEquals(2028, newYearJan1.targetYear)
+        assertEquals(365L, newYearJan1.days)
+        assertEquals(
+            "1 Januari 2028",
+            com.example.data.home.CountdownCalculator.formatTargetDate(newYearJan1, showExamplePrefix = false),
+        )
+
+        // Aturan 29 Februari pada tahun bukan kabisat -> 28 Februari
         val leapBirthday = com.example.data.settings.CountdownItemConfig(
             name = "Kabisat",
             month = 2,
@@ -534,11 +560,119 @@ class ExampleUnitTest {
             minute = 0,
             isCustomEdited = true,
         )
-        val leapRes = com.example.data.home.CountdownCalculator.calculateRemaining(
+        val leapResNonLeapYear = com.example.data.home.CountdownCalculator.calculateRemaining(
             config = leapBirthday,
-            nowMillis = nowCal.timeInMillis,
-            timeZone = tz,
+            now = dec1Night,
         )
-        assertEquals(2028, leapRes.targetYear)
+        assertEquals(2027, leapResNonLeapYear.targetYear)
+        assertEquals(2, leapResNonLeapYear.targetMonth)
+        assertEquals(28, leapResNonLeapYear.targetDay)
+        assertEquals(
+            "28 Februari 2027",
+            com.example.data.home.CountdownCalculator.formatTargetDate(leapResNonLeapYear, showExamplePrefix = false),
+        )
+
+        val leapResLeapYear = com.example.data.home.CountdownCalculator.calculateRemaining(
+            config = leapBirthday,
+            now = java.time.LocalDateTime.of(2027, 3, 1, 0, 0, 0),
+        )
+        assertEquals(2028, leapResLeapYear.targetYear)
+        assertEquals(29, leapResLeapYear.targetDay)
+
+        // Migrasi data lama Tahun baru yang tersimpan bulan salah (Desember = 12)
+        assertEquals(true, com.example.data.settings.SettingsRepository.shouldResetCorruptedNewYear("Tahun baru", 12))
+        assertEquals(false, com.example.data.settings.SettingsRepository.shouldResetCorruptedNewYear("Tahun baru", 1))
+        assertEquals(false, com.example.data.settings.SettingsRepository.shouldResetCorruptedNewYear("Liburan", 12))
+    }
+
+    @Test
+    fun locationHelperAndSecurityPermissionsFollowPrivacySpec() {
+        assertEquals(com.example.data.settings.LocationMode.OFF, com.example.data.settings.LocationMode.fromId(null))
+        assertEquals("Mati", com.example.data.settings.LocationMode.OFF.label)
+        assertEquals("Perkiraan", com.example.data.settings.LocationMode.APPROXIMATE.label)
+        assertEquals("Akurat", com.example.data.settings.LocationMode.PRECISE.label)
+
+        // Permissions requested per mode
+        assertEquals(0, com.example.data.location.LocationHelper.requiredPermissionsFor(com.example.data.settings.LocationMode.OFF).size)
+        assertEquals(
+            listOf(android.Manifest.permission.ACCESS_COARSE_LOCATION),
+            com.example.data.location.LocationHelper.requiredPermissionsFor(com.example.data.settings.LocationMode.APPROXIMATE).toList(),
+        )
+        assertEquals(
+            listOf(
+                android.Manifest.permission.ACCESS_FINE_LOCATION,
+                android.Manifest.permission.ACCESS_COARSE_LOCATION,
+            ),
+            com.example.data.location.LocationHelper.requiredPermissionsFor(com.example.data.settings.LocationMode.PRECISE).toList(),
+        )
+
+        // Permission resolution including Android 12+ coarse-only grant and denial fallback to OFF
+        assertEquals(
+            com.example.data.settings.LocationMode.APPROXIMATE,
+            com.example.data.location.LocationHelper.resolveEffectiveModeAfterPermissionResult(
+                requestedMode = com.example.data.settings.LocationMode.APPROXIMATE,
+                coarseGranted = true,
+                fineGranted = false,
+            ),
+        )
+        assertEquals(
+            com.example.data.settings.LocationMode.PRECISE,
+            com.example.data.location.LocationHelper.resolveEffectiveModeAfterPermissionResult(
+                requestedMode = com.example.data.settings.LocationMode.PRECISE,
+                coarseGranted = true,
+                fineGranted = true,
+            ),
+        )
+        assertEquals(
+            com.example.data.settings.LocationMode.APPROXIMATE,
+            com.example.data.location.LocationHelper.resolveEffectiveModeAfterPermissionResult(
+                requestedMode = com.example.data.settings.LocationMode.PRECISE,
+                coarseGranted = true,
+                fineGranted = false,
+            ),
+        )
+        assertEquals(
+            null,
+            com.example.data.location.LocationHelper.resolveEffectiveModeAfterPermissionResult(
+                requestedMode = com.example.data.settings.LocationMode.PRECISE,
+                coarseGranted = false,
+                fineGranted = false,
+            ),
+        )
+
+        // Coordinate rounding fallback (2 decimals for Perkiraan, 5 decimals for Akurat)
+        assertEquals(
+            "-6.21, 106.85",
+            com.example.data.location.LocationHelper.formatCoordinates(
+                -6.2087634,
+                106.8455990,
+                com.example.data.settings.LocationMode.APPROXIMATE,
+            ),
+        )
+        assertEquals(
+            "-6.20876, 106.84560",
+            com.example.data.location.LocationHelper.formatCoordinates(
+                -6.2087634,
+                106.8455990,
+                com.example.data.settings.LocationMode.PRECISE,
+            ),
+        )
+
+        // Security expected permissions include coarse & fine only, never background location
+        assertEquals(true, com.example.data.security.SecurityScanner.EXPECTED_PERMISSIONS.contains("android.permission.ACCESS_COARSE_LOCATION"))
+        assertEquals(true, com.example.data.security.SecurityScanner.EXPECTED_PERMISSIONS.contains("android.permission.ACCESS_FINE_LOCATION"))
+        assertEquals(false, com.example.data.security.SecurityScanner.EXPECTED_PERMISSIONS.contains("android.permission.ACCESS_BACKGROUND_LOCATION"))
+        assertEquals(
+            "Lokasi: Mati",
+            com.example.data.security.SecurityScanner.formatLocationPermissionStatusLine(com.example.data.settings.LocationMode.OFF),
+        )
+        assertEquals(
+            "Lokasi: Perkiraan",
+            com.example.data.security.SecurityScanner.formatLocationPermissionStatusLine(com.example.data.settings.LocationMode.APPROXIMATE),
+        )
+        assertEquals(
+            "Lokasi: Akurat",
+            com.example.data.security.SecurityScanner.formatLocationPermissionStatusLine(com.example.data.settings.LocationMode.PRECISE),
+        )
     }
 }
