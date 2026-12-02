@@ -1,10 +1,7 @@
 <resources>
     <string name="app_name">kafka</string>
+    <string name="home_title">KAFKA</string>
     <string name="app_subtitle">Asisten pribadi di HP Anda</string>
-    <string name="nav_home">Home</string>
-    <string name="nav_chat">Chat</string>
-    <string name="nav_security">Security</string>
-    <string name="nav_settings">Pengaturan</string>
     <string name="status_connected">9Router terhubung</string>
     <string name="status_disconnected">Tidak terhubung</string>
     <string name="status_checking">Memeriksa 9Router…</string>
@@ -37,7 +34,7 @@
     <string name="startup_router_loading">9Router loading…</string>
     <string name="startup_router_connected">9Router terhubung</string>
     <string name="startup_router_disconnected">9Router terputus</string>
-    <string name="startup_loading_progress">Memuat Kafka… %1$d%%</string>
+    <string name="startup_loading_progress">Memuat Kafka... %1$d%%</string>
     <string name="startup_loading_ready">Siap masuk…</string>
     <string name="startup_video_cd">Video pembuka Kafka</string>
 </resources>

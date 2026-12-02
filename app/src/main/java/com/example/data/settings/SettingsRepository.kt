@@ -2,6 +2,7 @@ package com.example.data.settings
 
 import android.content.Context
 import android.net.Uri
+import androidx.annotation.DrawableRes
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -10,6 +11,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.R
 import com.example.data.personality.PersonalityTrait
 import com.example.data.personality.SpeechStyle
 import com.example.data.security.CryptoManager
@@ -47,13 +49,72 @@ enum class LocationMode(val id: String, val label: String) {
     }
 }
 
+enum class LastUsedMenu(
+    val id: String,
+    val displayName: String,
+    @DrawableRes val iconRes: Int,
+) {
+    CHAT("chat", "Chat", R.drawable.tombol_chat),
+    PERSONALITY("personality", "Persona", R.drawable.tombol_personality),
+    STATS("stats", "Statistik token", R.drawable.tombol_statistik),
+    SECURITY("security", "Security", R.drawable.tombol_security),
+    HERMES("hermes", "File Hermes", R.drawable.tombol_folder),
+    DASHBOARD("dashboard", "Dashboard 9Router", R.drawable.tombol_dashboard),
+    OPENCODE("opencode", "OpenCode Web", R.drawable.tombol_kode),
+    SETTINGS("settings", "Pengaturan", R.drawable.tombol_pengaturan),
+    ;
+
+    companion object {
+        val DEFAULT_RECENT_MENUS: List<LastUsedMenu> = listOf(CHAT, PERSONALITY, SECURITY)
+
+        fun fromId(raw: String?): LastUsedMenu =
+            entries.firstOrNull { it.id == raw } ?: CHAT
+
+        fun fromIdOrNull(raw: String?): LastUsedMenu? =
+            entries.firstOrNull { it.id == raw }
+
+        fun decodeRecentMenus(rawList: String?, legacySingleId: String? = null): List<LastUsedMenu> {
+            val parsed = rawList
+                ?.split(",")
+                ?.mapNotNull { token -> fromIdOrNull(token.trim()) }
+                .orEmpty()
+                .distinct()
+
+            if (parsed.isNotEmpty()) {
+                return (parsed + DEFAULT_RECENT_MENUS).distinct().take(3)
+            }
+
+            val legacy = fromIdOrNull(legacySingleId?.trim())
+            return if (legacy != null) {
+                updateRecentMenus(DEFAULT_RECENT_MENUS, legacy)
+            } else {
+                DEFAULT_RECENT_MENUS
+            }
+        }
+
+        fun encodeRecentMenus(menus: List<LastUsedMenu>): String =
+            menus.distinct().take(3).joinToString(",") { it.id }
+
+        fun updateRecentMenus(
+            current: List<LastUsedMenu>,
+            opened: LastUsedMenu,
+        ): List<LastUsedMenu> {
+            return (listOf(opened) + current.filter { it != opened } + DEFAULT_RECENT_MENUS)
+                .distinct()
+                .take(3)
+        }
+    }
+}
+
 data class CountdownItemConfig(
     val name: String,
+    val year: Int = 2027,
     val month: Int,
     val day: Int,
     val hour: Int,
     val minute: Int,
-    val isCustomEdited: Boolean,
+    val repeatYearly: Boolean = true,
+    val isCustomEdited: Boolean = false,
 )
 
 data class AppSettings(
@@ -76,6 +137,8 @@ data class AppSettings(
     val countdown1: CountdownItemConfig = DEFAULT_COUNTDOWN_1,
     val countdown2: CountdownItemConfig = DEFAULT_COUNTDOWN_2,
     val locationMode: LocationMode = LocationMode.OFF,
+    val recentMenus: List<LastUsedMenu> = LastUsedMenu.DEFAULT_RECENT_MENUS,
+    val lastUsedMenu: LastUsedMenu = recentMenus.firstOrNull() ?: LastUsedMenu.CHAT,
 ) {
     companion object {
         const val DEFAULT_SERVER_URL = "http://127.0.0.1:20128/v1"
@@ -86,20 +149,24 @@ data class AppSettings(
 
         val DEFAULT_COUNTDOWN_1 = CountdownItemConfig(
             name = "Ulang tahun",
-            month = 2,
-            day = 14,
+            year = 2027,
+            month = 7,
+            day = 9,
             hour = 0,
             minute = 0,
+            repeatYearly = true,
             isCustomEdited = false,
         )
 
         val DEFAULT_COUNTDOWN_2 = CountdownItemConfig(
             name = "Tahun baru",
+            year = 2027,
             month = 1,
             day = 1,
             hour = 0,
             minute = 0,
-            isCustomEdited = true,
+            repeatYearly = true,
+            isCustomEdited = false,
         )
     }
 }
@@ -126,19 +193,27 @@ class SettingsRepository(
         val ACTIVE_AGENT_DOC_ID = stringPreferencesKey("active_agent_doc_id")
         val ACTIVE_AGENT_NAME = stringPreferencesKey("active_agent_name")
         val COUNTDOWN1_NAME = stringPreferencesKey("countdown1_name")
+        val COUNTDOWN1_YEAR = intPreferencesKey("countdown1_year")
         val COUNTDOWN1_MONTH = intPreferencesKey("countdown1_month")
         val COUNTDOWN1_DAY = intPreferencesKey("countdown1_day")
         val COUNTDOWN1_HOUR = intPreferencesKey("countdown1_hour")
         val COUNTDOWN1_MINUTE = intPreferencesKey("countdown1_minute")
+        val COUNTDOWN1_REPEAT_YEARLY = booleanPreferencesKey("countdown1_repeat_yearly")
         val COUNTDOWN1_EDITED = booleanPreferencesKey("countdown1_edited")
         val COUNTDOWN2_NAME = stringPreferencesKey("countdown2_name")
+        val COUNTDOWN2_YEAR = intPreferencesKey("countdown2_year")
         val COUNTDOWN2_MONTH = intPreferencesKey("countdown2_month")
         val COUNTDOWN2_DAY = intPreferencesKey("countdown2_day")
         val COUNTDOWN2_HOUR = intPreferencesKey("countdown2_hour")
         val COUNTDOWN2_MINUTE = intPreferencesKey("countdown2_minute")
+        val COUNTDOWN2_REPEAT_YEARLY = booleanPreferencesKey("countdown2_repeat_yearly")
         val COUNTDOWN2_EDITED = booleanPreferencesKey("countdown2_edited")
         val COUNTDOWN_V19_MIGRATED = booleanPreferencesKey("countdown_v19_migrated")
+        val COUNTDOWN_V20_MIGRATED = booleanPreferencesKey("countdown_v20_migrated")
+        val COUNTDOWN_V21_MIGRATED = booleanPreferencesKey("countdown_v21_migrated")
         val LOCATION_MODE = stringPreferencesKey("location_mode")
+        val LAST_USED_MENU = stringPreferencesKey("last_used_menu")
+        val RECENT_MENUS = stringPreferencesKey("recent_menus")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -150,32 +225,49 @@ class SettingsRepository(
             ?.takeIf { it > 0L }
             ?: AppSettings.DEFAULT_DAILY_TOKEN_LIMIT
 
-        val countdown1 = CountdownItemConfig(
-            name = prefs[Keys.COUNTDOWN1_NAME]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_COUNTDOWN_1.name,
-            month = (prefs[Keys.COUNTDOWN1_MONTH] ?: AppSettings.DEFAULT_COUNTDOWN_1.month).coerceIn(1, 12),
-            day = (prefs[Keys.COUNTDOWN1_DAY] ?: AppSettings.DEFAULT_COUNTDOWN_1.day).coerceIn(1, 31),
-            hour = (prefs[Keys.COUNTDOWN1_HOUR] ?: AppSettings.DEFAULT_COUNTDOWN_1.hour).coerceIn(0, 23),
-            minute = (prefs[Keys.COUNTDOWN1_MINUTE] ?: AppSettings.DEFAULT_COUNTDOWN_1.minute).coerceIn(0, 59),
-            isCustomEdited = prefs[Keys.COUNTDOWN1_EDITED] ?: AppSettings.DEFAULT_COUNTDOWN_1.isCustomEdited,
-        )
+        val v20Migrated = prefs[Keys.COUNTDOWN_V20_MIGRATED] == true
+        val c1CustomEdited = prefs[Keys.COUNTDOWN1_EDITED] ?: false
+        val countdown1 = if (!v20Migrated && !c1CustomEdited) {
+            AppSettings.DEFAULT_COUNTDOWN_1
+        } else {
+            CountdownItemConfig(
+                name = prefs[Keys.COUNTDOWN1_NAME]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_COUNTDOWN_1.name,
+                year = (prefs[Keys.COUNTDOWN1_YEAR] ?: AppSettings.DEFAULT_COUNTDOWN_1.year).coerceIn(1900, 2200),
+                month = (prefs[Keys.COUNTDOWN1_MONTH] ?: AppSettings.DEFAULT_COUNTDOWN_1.month).coerceIn(1, 12),
+                day = (prefs[Keys.COUNTDOWN1_DAY] ?: AppSettings.DEFAULT_COUNTDOWN_1.day).coerceIn(1, 31),
+                hour = (prefs[Keys.COUNTDOWN1_HOUR] ?: AppSettings.DEFAULT_COUNTDOWN_1.hour).coerceIn(0, 23),
+                minute = (prefs[Keys.COUNTDOWN1_MINUTE] ?: AppSettings.DEFAULT_COUNTDOWN_1.minute).coerceIn(0, 59),
+                repeatYearly = prefs[Keys.COUNTDOWN1_REPEAT_YEARLY] ?: AppSettings.DEFAULT_COUNTDOWN_1.repeatYearly,
+                isCustomEdited = c1CustomEdited,
+            )
+        }
 
         val migrated = prefs[Keys.COUNTDOWN_V19_MIGRATED] == true
         val rawC2Name = prefs[Keys.COUNTDOWN2_NAME]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_COUNTDOWN_2.name
         val rawC2Month = prefs[Keys.COUNTDOWN2_MONTH]
-        val needsNewYearReset = !migrated && shouldResetCorruptedNewYear(rawC2Name, rawC2Month)
+        val c2CustomEdited = prefs[Keys.COUNTDOWN2_EDITED] ?: false
+        val needsNewYearReset = !c2CustomEdited ||
+            (!migrated && shouldResetCorruptedNewYear(rawC2Name, rawC2Month))
 
         val countdown2 = if (needsNewYearReset) {
             AppSettings.DEFAULT_COUNTDOWN_2
         } else {
             CountdownItemConfig(
                 name = rawC2Name,
+                year = (prefs[Keys.COUNTDOWN2_YEAR] ?: AppSettings.DEFAULT_COUNTDOWN_2.year).coerceIn(1900, 2200),
                 month = (rawC2Month ?: AppSettings.DEFAULT_COUNTDOWN_2.month).coerceIn(1, 12),
                 day = (prefs[Keys.COUNTDOWN2_DAY] ?: AppSettings.DEFAULT_COUNTDOWN_2.day).coerceIn(1, 31),
                 hour = (prefs[Keys.COUNTDOWN2_HOUR] ?: AppSettings.DEFAULT_COUNTDOWN_2.hour).coerceIn(0, 23),
                 minute = (prefs[Keys.COUNTDOWN2_MINUTE] ?: AppSettings.DEFAULT_COUNTDOWN_2.minute).coerceIn(0, 59),
-                isCustomEdited = prefs[Keys.COUNTDOWN2_EDITED] ?: AppSettings.DEFAULT_COUNTDOWN_2.isCustomEdited,
+                repeatYearly = prefs[Keys.COUNTDOWN2_REPEAT_YEARLY] ?: AppSettings.DEFAULT_COUNTDOWN_2.repeatYearly,
+                isCustomEdited = c2CustomEdited,
             )
         }
+
+        val recent = LastUsedMenu.decodeRecentMenus(
+            rawList = prefs[Keys.RECENT_MENUS],
+            legacySingleId = prefs[Keys.LAST_USED_MENU],
+        )
 
         AppSettings(
             serverUrl = prefs[Keys.SERVER_URL]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_SERVER_URL,
@@ -197,6 +289,8 @@ class SettingsRepository(
             countdown1 = countdown1,
             countdown2 = countdown2,
             locationMode = LocationMode.fromId(prefs[Keys.LOCATION_MODE]),
+            recentMenus = recent,
+            lastUsedMenu = recent.firstOrNull() ?: LastUsedMenu.CHAT,
         )
     }
 
@@ -234,10 +328,36 @@ class SettingsRepository(
         }
     }
 
+    suspend fun saveServerUrl(serverUrl: String) {
+        val cleanUrl = serverUrl.trim().ifBlank { AppSettings.DEFAULT_SERVER_URL }
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.SERVER_URL] = cleanUrl
+        }
+    }
+
+    suspend fun saveApiKey(apiKey: String) {
+        val encrypted = if (apiKey.isNotEmpty()) cryptoManager.encrypt(apiKey) else ""
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.ENCRYPTED_API_KEY] = encrypted
+        }
+    }
+
     suspend fun saveModelName(modelName: String) {
         val cleanModel = modelName.trim().ifBlank { AppSettings.DEFAULT_MODEL_NAME }
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.MODEL_NAME] = cleanModel
+        }
+    }
+
+    suspend fun saveLastUsedMenu(menu: LastUsedMenu) {
+        context.settingsDataStore.edit { prefs ->
+            val current = LastUsedMenu.decodeRecentMenus(
+                rawList = prefs[Keys.RECENT_MENUS],
+                legacySingleId = prefs[Keys.LAST_USED_MENU],
+            )
+            val updated = LastUsedMenu.updateRecentMenus(current, menu)
+            prefs[Keys.RECENT_MENUS] = LastUsedMenu.encodeRecentMenus(updated)
+            prefs[Keys.LAST_USED_MENU] = updated.first().id
         }
     }
 
@@ -303,17 +423,20 @@ class SettingsRepository(
     suspend fun saveCountdown(
         cardIndex: Int,
         name: String,
+        year: Int,
         month: Int,
         day: Int,
         hour: Int,
         minute: Int,
+        repeatYearly: Boolean,
     ) {
         val defaultConfig = if (cardIndex == 0) {
             AppSettings.DEFAULT_COUNTDOWN_1
         } else {
             AppSettings.DEFAULT_COUNTDOWN_2
         }
-        val cleanName = name.trim().ifBlank { defaultConfig.name }
+        val cleanName = name.trim().take(24).ifBlank { defaultConfig.name }
+        val cleanYear = year.coerceIn(1900, 2200)
         val cleanMonth = month.coerceIn(1, 12)
         val cleanDay = day.coerceIn(1, 31)
         val cleanHour = hour.coerceIn(0, 23)
@@ -322,44 +445,105 @@ class SettingsRepository(
         context.settingsDataStore.edit { prefs ->
             if (cardIndex == 0) {
                 prefs[Keys.COUNTDOWN1_NAME] = cleanName
+                prefs[Keys.COUNTDOWN1_YEAR] = cleanYear
                 prefs[Keys.COUNTDOWN1_MONTH] = cleanMonth
                 prefs[Keys.COUNTDOWN1_DAY] = cleanDay
                 prefs[Keys.COUNTDOWN1_HOUR] = cleanHour
                 prefs[Keys.COUNTDOWN1_MINUTE] = cleanMinute
+                prefs[Keys.COUNTDOWN1_REPEAT_YEARLY] = repeatYearly
                 prefs[Keys.COUNTDOWN1_EDITED] = true
             } else {
                 prefs[Keys.COUNTDOWN2_NAME] = cleanName
+                prefs[Keys.COUNTDOWN2_YEAR] = cleanYear
                 prefs[Keys.COUNTDOWN2_MONTH] = cleanMonth
                 prefs[Keys.COUNTDOWN2_DAY] = cleanDay
                 prefs[Keys.COUNTDOWN2_HOUR] = cleanHour
                 prefs[Keys.COUNTDOWN2_MINUTE] = cleanMinute
+                prefs[Keys.COUNTDOWN2_REPEAT_YEARLY] = repeatYearly
                 prefs[Keys.COUNTDOWN2_EDITED] = true
             }
             prefs[Keys.COUNTDOWN_V19_MIGRATED] = true
+            prefs[Keys.COUNTDOWN_V20_MIGRATED] = true
+            prefs[Keys.COUNTDOWN_V21_MIGRATED] = true
         }
     }
 
     suspend fun migrateCountdownsOnceIfNeeded() {
         context.settingsDataStore.edit { prefs ->
-            if (prefs[Keys.COUNTDOWN_V19_MIGRATED] == true) return@edit
+            if (prefs[Keys.COUNTDOWN_V19_MIGRATED] != true) {
+                val rawC2Name = prefs[Keys.COUNTDOWN2_NAME]
+                val rawC2Month = prefs[Keys.COUNTDOWN2_MONTH]
+                if (shouldResetCorruptedNewYear(rawC2Name, rawC2Month)) {
+                    prefs[Keys.COUNTDOWN2_NAME] = AppSettings.DEFAULT_COUNTDOWN_2.name
+                    prefs[Keys.COUNTDOWN2_YEAR] = AppSettings.DEFAULT_COUNTDOWN_2.year
+                    prefs[Keys.COUNTDOWN2_MONTH] = AppSettings.DEFAULT_COUNTDOWN_2.month
+                    prefs[Keys.COUNTDOWN2_DAY] = AppSettings.DEFAULT_COUNTDOWN_2.day
+                    prefs[Keys.COUNTDOWN2_HOUR] = AppSettings.DEFAULT_COUNTDOWN_2.hour
+                    prefs[Keys.COUNTDOWN2_MINUTE] = AppSettings.DEFAULT_COUNTDOWN_2.minute
+                    prefs[Keys.COUNTDOWN2_REPEAT_YEARLY] = AppSettings.DEFAULT_COUNTDOWN_2.repeatYearly
+                    prefs[Keys.COUNTDOWN2_EDITED] = AppSettings.DEFAULT_COUNTDOWN_2.isCustomEdited
+                }
 
-            val rawC2Name = prefs[Keys.COUNTDOWN2_NAME]
-            val rawC2Month = prefs[Keys.COUNTDOWN2_MONTH]
-            if (shouldResetCorruptedNewYear(rawC2Name, rawC2Month)) {
+                val rawC1Month = prefs[Keys.COUNTDOWN1_MONTH]
+                if (rawC1Month != null && rawC1Month !in 1..12) {
+                    prefs[Keys.COUNTDOWN1_MONTH] = rawC1Month.coerceIn(1, 12)
+                }
+
+                prefs[Keys.COUNTDOWN_V19_MIGRATED] = true
+            }
+
+            if (prefs[Keys.COUNTDOWN_V20_MIGRATED] != true) {
+                if (prefs[Keys.COUNTDOWN1_EDITED] != true) {
+                    prefs[Keys.COUNTDOWN1_NAME] = AppSettings.DEFAULT_COUNTDOWN_1.name
+                    prefs[Keys.COUNTDOWN1_YEAR] = AppSettings.DEFAULT_COUNTDOWN_1.year
+                    prefs[Keys.COUNTDOWN1_MONTH] = AppSettings.DEFAULT_COUNTDOWN_1.month
+                    prefs[Keys.COUNTDOWN1_DAY] = AppSettings.DEFAULT_COUNTDOWN_1.day
+                    prefs[Keys.COUNTDOWN1_HOUR] = AppSettings.DEFAULT_COUNTDOWN_1.hour
+                    prefs[Keys.COUNTDOWN1_MINUTE] = AppSettings.DEFAULT_COUNTDOWN_1.minute
+                    prefs[Keys.COUNTDOWN1_REPEAT_YEARLY] = AppSettings.DEFAULT_COUNTDOWN_1.repeatYearly
+                    prefs[Keys.COUNTDOWN1_EDITED] = AppSettings.DEFAULT_COUNTDOWN_1.isCustomEdited
+                }
+                prefs[Keys.COUNTDOWN_V20_MIGRATED] = true
+            }
+
+            if (prefs[Keys.COUNTDOWN_V21_MIGRATED] != true) {
+                if (prefs[Keys.COUNTDOWN1_YEAR] == null) {
+                    prefs[Keys.COUNTDOWN1_YEAR] = AppSettings.DEFAULT_COUNTDOWN_1.year
+                }
+                if (prefs[Keys.COUNTDOWN1_REPEAT_YEARLY] == null) {
+                    prefs[Keys.COUNTDOWN1_REPEAT_YEARLY] = AppSettings.DEFAULT_COUNTDOWN_1.repeatYearly
+                }
+                if (prefs[Keys.COUNTDOWN2_YEAR] == null) {
+                    prefs[Keys.COUNTDOWN2_YEAR] = AppSettings.DEFAULT_COUNTDOWN_2.year
+                }
+                if (prefs[Keys.COUNTDOWN2_REPEAT_YEARLY] == null) {
+                    prefs[Keys.COUNTDOWN2_REPEAT_YEARLY] = AppSettings.DEFAULT_COUNTDOWN_2.repeatYearly
+                }
+                if (prefs[Keys.COUNTDOWN2_EDITED] != true) {
+                    prefs[Keys.COUNTDOWN2_NAME] = AppSettings.DEFAULT_COUNTDOWN_2.name
+                    prefs[Keys.COUNTDOWN2_YEAR] = AppSettings.DEFAULT_COUNTDOWN_2.year
+                    prefs[Keys.COUNTDOWN2_MONTH] = AppSettings.DEFAULT_COUNTDOWN_2.month
+                    prefs[Keys.COUNTDOWN2_DAY] = AppSettings.DEFAULT_COUNTDOWN_2.day
+                    prefs[Keys.COUNTDOWN2_HOUR] = AppSettings.DEFAULT_COUNTDOWN_2.hour
+                    prefs[Keys.COUNTDOWN2_MINUTE] = AppSettings.DEFAULT_COUNTDOWN_2.minute
+                    prefs[Keys.COUNTDOWN2_REPEAT_YEARLY] = AppSettings.DEFAULT_COUNTDOWN_2.repeatYearly
+                    prefs[Keys.COUNTDOWN2_EDITED] = AppSettings.DEFAULT_COUNTDOWN_2.isCustomEdited
+                }
+                prefs[Keys.COUNTDOWN_V21_MIGRATED] = true
+            }
+
+            if (prefs[Keys.COUNTDOWN2_EDITED] != true &&
+                shouldResetCorruptedNewYear(prefs[Keys.COUNTDOWN2_NAME], prefs[Keys.COUNTDOWN2_MONTH])
+            ) {
                 prefs[Keys.COUNTDOWN2_NAME] = AppSettings.DEFAULT_COUNTDOWN_2.name
+                prefs[Keys.COUNTDOWN2_YEAR] = AppSettings.DEFAULT_COUNTDOWN_2.year
                 prefs[Keys.COUNTDOWN2_MONTH] = AppSettings.DEFAULT_COUNTDOWN_2.month
                 prefs[Keys.COUNTDOWN2_DAY] = AppSettings.DEFAULT_COUNTDOWN_2.day
                 prefs[Keys.COUNTDOWN2_HOUR] = AppSettings.DEFAULT_COUNTDOWN_2.hour
                 prefs[Keys.COUNTDOWN2_MINUTE] = AppSettings.DEFAULT_COUNTDOWN_2.minute
+                prefs[Keys.COUNTDOWN2_REPEAT_YEARLY] = AppSettings.DEFAULT_COUNTDOWN_2.repeatYearly
                 prefs[Keys.COUNTDOWN2_EDITED] = AppSettings.DEFAULT_COUNTDOWN_2.isCustomEdited
             }
-
-            val rawC1Month = prefs[Keys.COUNTDOWN1_MONTH]
-            if (rawC1Month != null && rawC1Month !in 1..12) {
-                prefs[Keys.COUNTDOWN1_MONTH] = rawC1Month.coerceIn(1, 12)
-            }
-
-            prefs[Keys.COUNTDOWN_V19_MIGRATED] = true
         }
     }
 

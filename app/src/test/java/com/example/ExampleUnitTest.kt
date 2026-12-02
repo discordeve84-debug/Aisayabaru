@@ -494,70 +494,112 @@ class ExampleUnitTest {
 
     @Test
     fun countdownCalculatorAndGreetingWorkCorrectly() {
+        assertEquals("Selamat malam", com.example.data.home.CountdownCalculator.greetingForHour(2))
+        assertEquals("Selamat pagi", com.example.data.home.CountdownCalculator.greetingForHour(4))
         assertEquals("Selamat pagi", com.example.data.home.CountdownCalculator.greetingForHour(7))
         assertEquals("Selamat siang", com.example.data.home.CountdownCalculator.greetingForHour(13))
         assertEquals("Selamat sore", com.example.data.home.CountdownCalculator.greetingForHour(16))
         assertEquals("Selamat malam", com.example.data.home.CountdownCalculator.greetingForHour(21))
 
-        // Uji 1 & 2: Sekarang = 1 Desember 2026 pukul 23:14:36
+        // Uji selisih hari kalender (v2.3/v2.4): 2 Desember 2026 -> Ulang tahun 219 hari, Tahun baru 30 hari
+        val dec2Morning = java.time.LocalDateTime.of(2026, 12, 2, 10, 0, 0)
+        val birthdayDec2 = com.example.data.home.CountdownCalculator.calculateRemaining(
+            config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_1,
+            now = dec2Morning,
+        )
+        assertEquals(2027, birthdayDec2.targetYear)
+        assertEquals(7, birthdayDec2.targetMonth)
+        assertEquals(9, birthdayDec2.targetDay)
+        assertEquals(219L, birthdayDec2.days)
+        assertEquals(219L, birthdayDec2.signedDays)
+        assertEquals(false, birthdayDec2.isReached)
+        assertEquals(false, birthdayDec2.isPast)
+        assertEquals("14 jam 00 menit 00 detik", com.example.data.home.CountdownCalculator.formatRemainingWords(birthdayDec2))
+        assertEquals("9 Juli 2027", com.example.data.home.CountdownCalculator.formatTargetDate(birthdayDec2))
+
+        val newYearDec2 = com.example.data.home.CountdownCalculator.calculateRemaining(
+            config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_2,
+            now = dec2Morning,
+        )
+        assertEquals(2027, newYearDec2.targetYear)
+        assertEquals(30L, newYearDec2.days)
+        assertEquals(30L, newYearDec2.signedDays)
+        assertEquals(false, newYearDec2.isReached)
+        assertEquals(false, newYearDec2.isPast)
+        assertEquals("14 jam 00 menit 00 detik", com.example.data.home.CountdownCalculator.formatRemainingWords(newYearDec2))
+        assertEquals("1 Januari 2027", com.example.data.home.CountdownCalculator.formatTargetDate(newYearDec2))
+
+        // Uji 1 Desember 2026 23:14:36 -> selisih hari kalender 31 hari, sisa jam 00:45:24
         val dec1Night = java.time.LocalDateTime.of(2026, 12, 1, 23, 14, 36)
         val newYearDec1 = com.example.data.home.CountdownCalculator.calculateRemaining(
             config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_2,
             now = dec1Night,
         )
-        assertEquals(2027, newYearDec1.targetYear)
-        assertEquals(30L, newYearDec1.days)
-        assertEquals("00 : 45 : 24", com.example.data.home.CountdownCalculator.formatRemainingHms(newYearDec1))
-        assertEquals(
-            "1 Januari 2027",
-            com.example.data.home.CountdownCalculator.formatTargetDate(newYearDec1, showExamplePrefix = false),
-        )
+        assertEquals(31L, newYearDec1.days)
+        assertEquals("0 jam 45 menit 24 detik", com.example.data.home.CountdownCalculator.formatRemainingWords(newYearDec1))
 
-        val birthdayDec1 = com.example.data.home.CountdownCalculator.calculateRemaining(
-            config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_1,
-            now = dec1Night,
+        // Uji jam bukan 00:00 menambahkan ", HH:mm" pada tanggal target
+        val customWithTime = com.example.data.settings.CountdownItemConfig(
+            name = "Ulang tahun",
+            year = 2027,
+            month = 7,
+            day = 9,
+            hour = 8,
+            minute = 30,
+            repeatYearly = true,
+            isCustomEdited = true,
         )
-        assertEquals(2027, birthdayDec1.targetYear)
-        assertEquals(74L, birthdayDec1.days)
-        assertEquals("00 : 45 : 24", com.example.data.home.CountdownCalculator.formatRemainingHms(birthdayDec1))
-        assertEquals(
-            "Contoh: 14 Februari 2027",
-            com.example.data.home.CountdownCalculator.formatTargetDate(
-                birthdayDec1,
-                showExamplePrefix = !com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_1.isCustomEdited,
-            ),
-        )
+        val customRes = com.example.data.home.CountdownCalculator.calculateRemaining(customWithTime, dec2Morning)
+        assertEquals("9 Juli 2027, 08:30", com.example.data.home.CountdownCalculator.formatTargetDate(customRes))
 
-        // Uji 3: Sekarang = 31 Desember 2026 pukul 23:59:59
-        val dec31LastSec = java.time.LocalDateTime.of(2026, 12, 31, 23, 59, 59)
-        val newYearDec31 = com.example.data.home.CountdownCalculator.calculateRemaining(
-            config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_2,
-            now = dec31LastSec,
-        )
-        assertEquals(2027, newYearDec31.targetYear)
-        assertEquals(0L, newYearDec31.days)
-        assertEquals("00 : 00 : 01", com.example.data.home.CountdownCalculator.formatRemainingHms(newYearDec31))
-
-        // Uji 4: Sekarang = 1 Januari 2027 pukul 00:00:00
+        // Hari-H -> isReached = true, isPast = false ("Hari ini"), hari berikutnya + repeatYearly = true -> loncat ke tahun berikutnya
         val jan1Exact = java.time.LocalDateTime.of(2027, 1, 1, 0, 0, 0)
         val newYearJan1 = com.example.data.home.CountdownCalculator.calculateRemaining(
             config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_2,
             now = jan1Exact,
         )
-        assertEquals(2028, newYearJan1.targetYear)
-        assertEquals(365L, newYearJan1.days)
-        assertEquals(
-            "1 Januari 2028",
-            com.example.data.home.CountdownCalculator.formatTargetDate(newYearJan1, showExamplePrefix = false),
+        assertEquals(2027, newYearJan1.targetYear)
+        assertEquals(0L, newYearJan1.days)
+        assertEquals(0L, newYearJan1.signedDays)
+        assertEquals(true, newYearJan1.isReached)
+        assertEquals(false, newYearJan1.isPast)
+
+        val jan2 = java.time.LocalDateTime.of(2027, 1, 2, 10, 0, 0)
+        val newYearJan2 = com.example.data.home.CountdownCalculator.calculateRemaining(
+            config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_2,
+            now = jan2,
         )
+        assertEquals(2028, newYearJan2.targetYear)
+        assertEquals(364L, newYearJan2.days)
+        assertEquals(false, newYearJan2.isReached)
+        assertEquals("1 Januari 2028", com.example.data.home.CountdownCalculator.formatTargetDate(newYearJan2))
+
+        // Target lewat + repeatYearly = false -> isReached = true, isPast = true ("Sudah lewat")
+        val oneTimePast = com.example.data.settings.CountdownItemConfig(
+            name = "Acara",
+            year = 2026,
+            month = 12,
+            day = 1,
+            hour = 0,
+            minute = 0,
+            repeatYearly = false,
+            isCustomEdited = true,
+        )
+        val reachedRes = com.example.data.home.CountdownCalculator.calculateRemaining(oneTimePast, dec2Morning)
+        assertEquals(true, reachedRes.isReached)
+        assertEquals(true, reachedRes.isPast)
+        assertEquals(0L, reachedRes.days)
+        assertEquals(-1L, reachedRes.signedDays)
 
         // Aturan 29 Februari pada tahun bukan kabisat -> 28 Februari
         val leapBirthday = com.example.data.settings.CountdownItemConfig(
             name = "Kabisat",
+            year = 2027,
             month = 2,
             day = 29,
             hour = 0,
             minute = 0,
+            repeatYearly = true,
             isCustomEdited = true,
         )
         val leapResNonLeapYear = com.example.data.home.CountdownCalculator.calculateRemaining(
@@ -567,10 +609,7 @@ class ExampleUnitTest {
         assertEquals(2027, leapResNonLeapYear.targetYear)
         assertEquals(2, leapResNonLeapYear.targetMonth)
         assertEquals(28, leapResNonLeapYear.targetDay)
-        assertEquals(
-            "28 Februari 2027",
-            com.example.data.home.CountdownCalculator.formatTargetDate(leapResNonLeapYear, showExamplePrefix = false),
-        )
+        assertEquals("28 Februari 2027", com.example.data.home.CountdownCalculator.formatTargetDate(leapResNonLeapYear))
 
         val leapResLeapYear = com.example.data.home.CountdownCalculator.calculateRemaining(
             config = leapBirthday,
@@ -583,6 +622,45 @@ class ExampleUnitTest {
         assertEquals(true, com.example.data.settings.SettingsRepository.shouldResetCorruptedNewYear("Tahun baru", 12))
         assertEquals(false, com.example.data.settings.SettingsRepository.shouldResetCorruptedNewYear("Tahun baru", 1))
         assertEquals(false, com.example.data.settings.SettingsRepository.shouldResetCorruptedNewYear("Liburan", 12))
+
+        // 3 Menu terakhir dibuka (default Chat, Persona, Security) & pergeseran tanpa duplikat
+        assertEquals(
+            listOf(
+                com.example.data.settings.LastUsedMenu.CHAT,
+                com.example.data.settings.LastUsedMenu.PERSONALITY,
+                com.example.data.settings.LastUsedMenu.SECURITY,
+            ),
+            com.example.data.settings.LastUsedMenu.DEFAULT_RECENT_MENUS,
+        )
+        val afterOpenStats = com.example.data.settings.LastUsedMenu.updateRecentMenus(
+            current = com.example.data.settings.LastUsedMenu.DEFAULT_RECENT_MENUS,
+            opened = com.example.data.settings.LastUsedMenu.STATS,
+        )
+        assertEquals(
+            listOf(
+                com.example.data.settings.LastUsedMenu.STATS,
+                com.example.data.settings.LastUsedMenu.CHAT,
+                com.example.data.settings.LastUsedMenu.PERSONALITY,
+            ),
+            afterOpenStats,
+        )
+        val afterOpenChatAgain = com.example.data.settings.LastUsedMenu.updateRecentMenus(
+            current = afterOpenStats,
+            opened = com.example.data.settings.LastUsedMenu.CHAT,
+        )
+        assertEquals(
+            listOf(
+                com.example.data.settings.LastUsedMenu.CHAT,
+                com.example.data.settings.LastUsedMenu.STATS,
+                com.example.data.settings.LastUsedMenu.PERSONALITY,
+            ),
+            afterOpenChatAgain,
+        )
+        val encoded = com.example.data.settings.LastUsedMenu.encodeRecentMenus(afterOpenChatAgain)
+        assertEquals(afterOpenChatAgain, com.example.data.settings.LastUsedMenu.decodeRecentMenus(encoded))
+        assertEquals("Statistik token", com.example.data.settings.LastUsedMenu.STATS.displayName)
+        assertEquals("Dashboard 9Router", com.example.data.settings.LastUsedMenu.DASHBOARD.displayName)
+        assertEquals("OpenCode Web", com.example.data.settings.LastUsedMenu.OPENCODE.displayName)
     }
 
     @Test
@@ -674,5 +752,108 @@ class ExampleUnitTest {
             "Lokasi: Akurat",
             com.example.data.security.SecurityScanner.formatLocationPermissionStatusLine(com.example.data.settings.LocationMode.PRECISE),
         )
+    }
+
+    @Test
+    fun loadingProgressMathFollowsKeyframeInterpolationAndBoundarySpec() {
+        val math = com.example.ui.components.LoadingProgressMath
+
+        // Exact keyframe points (detik -> progres)
+        assertEquals(0.00f, math.computeProgressFromSeconds(0.0f), 0.0001f)
+        assertEquals(0.10f, math.computeProgressFromSeconds(0.6f), 0.0001f)
+        assertEquals(0.34f, math.computeProgressFromSeconds(2.2f), 0.0001f)
+        assertEquals(0.52f, math.computeProgressFromSeconds(3.6f), 0.0001f)
+        assertEquals(0.70f, math.computeProgressFromSeconds(5.2f), 0.0001f)
+        assertEquals(0.86f, math.computeProgressFromSeconds(6.6f), 0.0001f)
+        assertEquals(0.97f, math.computeProgressFromSeconds(7.6f), 0.0001f)
+        assertEquals(1.00f, math.computeProgressFromSeconds(8.2f), 0.0001f)
+        assertEquals(1.00f, math.computeProgressFromSeconds(10.1f), 0.0001f)
+
+        // Linear interpolation midpoints
+        assertEquals(0.05f, math.computeProgressFromSeconds(0.3f), 0.0001f)
+        assertEquals(0.22f, math.computeProgressFromSeconds(1.4f), 0.0001f)
+        assertEquals(0.78f, math.computeProgressFromSeconds(5.9f), 0.0001f)
+
+        // Completion flag forces 100% regardless of timestamp
+        assertEquals(1.00f, math.computeProgressFromMillis(positionMs = 1500L, isCompleted = true), 0.0001f)
+        assertEquals(100, math.computePercent(1.00f))
+        assertEquals(0, math.computePercent(0.00f))
+
+        // Bar horizontal visible fill coordinates on 1200x300 viewbox (x = 256 + 806 * p)
+        assertEquals(256f, math.computeFillBoundaryX(0.0f), 0.0001f)
+        assertEquals(256f + 806f * 0.5f, math.computeFillBoundaryX(0.5f), 0.0001f)
+        assertEquals(1062f, math.computeFillBoundaryX(1.0f), 0.0001f)
+    }
+
+    @Test
+    fun settingsTokenBarMathAndFormattingFollowSpec() {
+        val math = com.example.ui.screens.SettingsTokenBarMath
+
+        // Remaining ratio & tokens: (limit - terpakai) / limit
+        assertEquals(37_600L, math.computeRemainingTokens(62_400L, 100_000L))
+        assertEquals(0.376f, math.computeRemainingRatio(62_400L, 100_000L), 0.0001f)
+        assertEquals(38, math.computeRemainingPercent(0.376f))
+        assertEquals(false, math.isEmptyBar(0.376f))
+
+        // Threshold <= 0.004 hides fill and uses kosong frame
+        assertEquals(true, math.isEmptyBar(0.004f))
+        assertEquals(true, math.isEmptyBar(0.0f))
+        assertEquals(false, math.isEmptyBar(0.005f))
+
+        // Clip formula: (250 + 820 * sisa) / 1200
+        assertEquals(250f / 1200f, math.computeVisibleRightRatio(0f), 0.0001f)
+        assertEquals((250f + 820f * 0.5f) / 1200f, math.computeVisibleRightRatio(0.5f), 0.0001f)
+        assertEquals(1070f / 1200f, math.computeVisibleRightRatio(1f), 0.0001f)
+
+        // Limit <= 0 safely returns 0 without division by zero
+        assertEquals(0L, math.computeRemainingTokens(62_400L, 0L))
+        assertEquals(0f, math.computeRemainingRatio(62_400L, 0L), 0.0001f)
+        assertEquals(0, math.computeRemainingPercent(0f))
+
+        // Digits filter (numeric only, max 12 digits) & Indonesian dot formatting
+        assertEquals("123456789012", math.filterLimitDigits("123.456a789-012345"))
+        assertEquals("37.600", math.formatWithDotThousands(37_600L))
+        assertEquals("100.000", math.formatWithDotThousands(100_000L))
+        assertEquals("0", math.formatWithDotThousands(0L))
+
+        val vt = com.example.ui.screens.IndonesianThousandsVisualTransformation()
+        val transformed = vt.filter(androidx.compose.ui.text.AnnotatedString("100000"))
+        assertEquals("100.000", transformed.text.text)
+        assertEquals(0, transformed.offsetMapping.originalToTransformed(0))
+        assertEquals(4, transformed.offsetMapping.originalToTransformed(3))
+        assertEquals(7, transformed.offsetMapping.originalToTransformed(6))
+        assertEquals(6, transformed.offsetMapping.transformedToOriginal(7))
+    }
+
+    @Test
+    fun neonDrawerBridgeMapperMapsRoutesStatusesAndUrls() {
+        val mapper = com.example.ui.components.DrawerBridgeMapper
+
+        assertEquals("home", mapper.routeToActiveKey(Routes.HOME))
+        assertEquals("chat", mapper.routeToActiveKey(Routes.CHAT))
+        assertEquals("persona", mapper.routeToActiveKey(Routes.PERSONALITY))
+        assertEquals("statistik", mapper.routeToActiveKey(Routes.STATS))
+        assertEquals("security", mapper.routeToActiveKey(Routes.SECURITY))
+        assertEquals("pengaturan", mapper.routeToActiveKey(Routes.SETTINGS))
+        assertEquals("home", mapper.routeToActiveKey(null))
+
+        assertEquals("on", mapper.routerStatusToJsStatus(com.example.ui.RouterStatus.Connected(4)))
+        assertEquals("starting", mapper.routerStatusToJsStatus(com.example.ui.RouterStatus.Starting))
+        assertEquals("starting", mapper.routerStatusToJsStatus(com.example.ui.RouterStatus.Checking))
+        assertEquals("off", mapper.routerStatusToJsStatus(com.example.ui.RouterStatus.Disconnected("offline")))
+
+        assertEquals(
+            "file:///android_asset/drawer/navigation_drawer_neon_9x16.html?app&top=37&tutup=1",
+            mapper.buildAppUrl(statusBarTopDp = 37, startClosed = true),
+        )
+        assertEquals(
+            "file:///android_asset/drawer/navigation_drawer_neon_9x16.html?app&top=0",
+            mapper.buildAppUrl(statusBarTopDp = -5, startClosed = false),
+        )
+
+        listOf("home", "chat", "persona", "statistik", "security", "file", "router", "opencode", "pengaturan").forEach {
+            assertEquals(true, mapper.isValidNavigationKey(it))
+        }
+        assertEquals(false, mapper.isValidNavigationKey("unknown"))
     }
 }

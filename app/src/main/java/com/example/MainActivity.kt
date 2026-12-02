@@ -23,20 +23,21 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,8 +47,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -61,11 +65,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.settings.AppSettings
+import com.example.data.settings.LastUsedMenu
 import com.example.termux.TermuxController
 import com.example.ui.AiSayaViewModel
-import com.example.ui.components.AiSayaNavigationDrawerContent
 import com.example.ui.components.HermesFilePickerSheet
 import com.example.ui.components.HermesFolderSelectorSheet
+import com.example.ui.components.NeonWebViewDrawerOverlay
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.DebugScreen
 import com.example.ui.screens.HomeScreen
@@ -80,6 +85,7 @@ import com.example.ui.theme.MagentaBg
 import com.example.ui.theme.MagentaCard
 import com.example.ui.theme.MagentaText
 import com.example.util.BrowserLauncher
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 object Routes {
@@ -163,13 +169,16 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     var skipNextStartForConfigChange by rememberSaveable { mutableStateOf(false) }
     var suppressNextBackgroundAutoStop by rememberSaveable { mutableStateOf(false) }
 
-    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    var isDrawerOpen by rememberSaveable { mutableStateOf(false) }
+    val density = LocalDensity.current
+    val statusBarTopPx = WindowInsets.statusBars.getTop(density)
+    val statusBarTopDp = with(density) { statusBarTopPx.toDp().value.roundToInt() }.coerceAtLeast(0)
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    BackHandler(enabled = drawerState.isOpen) {
-        scope.launch { drawerState.close() }
+    BackHandler(enabled = isDrawerOpen) {
+        isDrawerOpen = false
     }
 
     LaunchedEffect(Unit) {
@@ -273,10 +282,18 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     }
 
     val navigateToTab: (String) -> Unit = { route ->
-        if (route == Routes.SETTINGS) {
-            viewModel.syncSettingsDraftFromStored()
-        } else if (route == Routes.STATS) {
-            viewModel.refreshDailyWindow()
+        when (route) {
+            Routes.CHAT -> viewModel.recordLastUsedMenu(LastUsedMenu.CHAT)
+            Routes.PERSONALITY -> viewModel.recordLastUsedMenu(LastUsedMenu.PERSONALITY)
+            Routes.STATS -> {
+                viewModel.refreshDailyWindow()
+                viewModel.recordLastUsedMenu(LastUsedMenu.STATS)
+            }
+            Routes.SECURITY -> viewModel.recordLastUsedMenu(LastUsedMenu.SECURITY)
+            Routes.SETTINGS -> {
+                viewModel.syncSettingsDraftFromStored()
+                viewModel.recordLastUsedMenu(LastUsedMenu.SETTINGS)
+            }
         }
         navController.navigate(route) {
             popUpTo(navController.graph.findStartDestination().id) {
@@ -288,7 +305,8 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     }
 
     val openDrawer: () -> Unit = {
-        scope.launch { drawerState.open() }
+        viewModel.refreshDailyWindow()
+        isDrawerOpen = true
     }
 
     val openBrowserUrl: (String, String) -> Unit = { url, fallbackError ->
@@ -318,37 +336,36 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     }
 
     val openHermesSheet: (Boolean) -> Unit = { goToChatOnPick ->
+        viewModel.recordLastUsedMenu(LastUsedMenu.HERMES)
         navigateToChatAfterAttach = goToChatOnPick
         viewModel.openHermesFolderListing()
         showHermesSheet = true
     }
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        gesturesEnabled = !showIntroSplash && currentRoute != Routes.DEBUG,
-        scrimColor = androidx.compose.ui.graphics.Color.Black.copy(alpha = 0.65f),
-        drawerContent = {
-            AiSayaNavigationDrawerContent(
-                currentRoute = currentRoute,
-                kafkaExpressionId = settings.kafkaExpressionId,
-                routerStatus = routerStatus,
-                todayUsedTokens = todayUsedTokens,
-                dailyTokenLimit = settings.dailyTokenLimit,
-                onSelectRoute = navigateToTab,
-                onOpenHermesFiles = { openHermesSheet(true) },
-                onOpenDashboard = {
-                    openBrowserUrl(AppSettings.DASHBOARD_URL, "Tidak dapat membuka Dashboard 9Router")
-                },
-                onOpenOpenCodeWeb = {
-                    openBrowserUrl(AppSettings.OPENCODE_URL, "Tidak dapat membuka OpenCode Web")
-                },
-                onCheckStatus = { viewModel.checkRouterStatus() },
-                onCloseDrawer = {
-                    scope.launch { drawerState.close() }
-                },
-            )
-        },
-    ) {
+    val openDashboard: () -> Unit = {
+        viewModel.recordLastUsedMenu(LastUsedMenu.DASHBOARD)
+        openBrowserUrl(AppSettings.DASHBOARD_URL, "Tidak dapat membuka Dashboard 9Router")
+    }
+
+    val openOpenCodeWeb: () -> Unit = {
+        viewModel.recordLastUsedMenu(LastUsedMenu.OPENCODE)
+        openBrowserUrl(AppSettings.OPENCODE_URL, "Tidak dapat membuka OpenCode Web")
+    }
+
+    val openLastUsedMenu: (LastUsedMenu) -> Unit = { menu ->
+        when (menu) {
+            LastUsedMenu.CHAT -> navigateToTab(Routes.CHAT)
+            LastUsedMenu.PERSONALITY -> navigateToTab(Routes.PERSONALITY)
+            LastUsedMenu.STATS -> navigateToTab(Routes.STATS)
+            LastUsedMenu.SECURITY -> navigateToTab(Routes.SECURITY)
+            LastUsedMenu.HERMES -> openHermesSheet(true)
+            LastUsedMenu.DASHBOARD -> openDashboard()
+            LastUsedMenu.OPENCODE -> openOpenCodeWeb()
+            LastUsedMenu.SETTINGS -> navigateToTab(Routes.SETTINGS)
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             containerColor = MagentaBg,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -412,19 +429,9 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                         },
                                         onCheckStatus = { viewModel.checkRouterStatus() },
                                         onStartChat = { navigateToTab(Routes.CHAT) },
-                                        onOpenPersonality = { navigateToTab(Routes.PERSONALITY) },
-                                        onOpenStats = { navigateToTab(Routes.STATS) },
-                                        onOpenSecurity = { navigateToTab(Routes.SECURITY) },
-                                        onOpenHermesFiles = { openHermesSheet(true) },
-                                        onOpenDashboard = {
-                                            openBrowserUrl(AppSettings.DASHBOARD_URL, "Tidak dapat membuka Dashboard 9Router")
-                                        },
-                                        onOpenOpenCode = {
-                                            openBrowserUrl(AppSettings.OPENCODE_URL, "Tidak dapat membuka OpenCode Web")
-                                        },
-                                        onOpenSettings = { navigateToTab(Routes.SETTINGS) },
-                                        onSaveCountdown = { cardIndex, name, month, day, hour, minute ->
-                                            viewModel.saveCountdown(cardIndex, name, month, day, hour, minute)
+                                        onOpenLastUsedMenu = openLastUsedMenu,
+                                        onSaveCountdown = { cardIndex, name, year, month, day, hour, minute, repeatYearly ->
+                                            viewModel.saveCountdown(cardIndex, name, year, month, day, hour, minute, repeatYearly)
                                         },
                                         modifier = Modifier.statusBarsPadding(),
                                         sharedTransitionScope = this@SharedTransitionLayout,
@@ -513,7 +520,8 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             settings = settings,
                             draft = settingsDraft,
                             todayUsedTokens = todayUsedTokens,
-                            routerStatus = routerStatus,
+                            selectedStatsTab = statsTab,
+                            statsSummary = statsSummary,
                             locationUiState = locationUiState,
                             isLocationPermissionGranted = { mode ->
                                 viewModel.isLocationPermissionGrantedFor(mode)
@@ -537,10 +545,9 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                     }
                                 }
                             },
-                            onCheckStatus = { viewModel.checkRouterStatus() },
+                            onSelectStatsTab = { viewModel.selectStatsTab(it) },
                             onMenuClick = openDrawer,
                             onDailyTokenLimitChange = { viewModel.updateDraftDailyTokenLimit(it) },
-                            onOpenTokenStats = { navigateToTab(Routes.STATS) },
                             onServerUrlChange = { viewModel.updateDraftServerUrl(it) },
                             onApiKeyChange = { viewModel.updateDraftApiKey(it) },
                             onModelNameChange = { viewModel.updateDraftModelName(it) },
@@ -549,16 +556,10 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             onDismissModelsSheet = { viewModel.dismissModelsSheet() },
                             onPickHermesFolder = openHermesFolderSelector,
                             onAutoStopOnCloseChange = { viewModel.setAutoStopOnClose(it) },
-                            onSaveAndTest = { viewModel.saveAndTestSettings() },
-                            onOpenDashboard = {
-                                openBrowserUrl(AppSettings.DASHBOARD_URL, "Tidak dapat membuka Dashboard 9Router")
-                            },
-                            onOpenOpenCodeWeb = {
-                                openBrowserUrl(AppSettings.OPENCODE_URL, "Tidak dapat membuka OpenCode Web")
-                            },
+                            onSaveAndTestConnection = { viewModel.saveAndTestSettings() },
+                            onOpenDashboard = openDashboard,
+                            onOpenOpenCodeWeb = openOpenCodeWeb,
                             onOpenDebugLogs = { navController.navigate(Routes.DEBUG) },
-                            onOpenPersonality = { navigateToTab(Routes.PERSONALITY) },
-                            modifier = Modifier.statusBarsPadding(),
                         )
                     }
 
@@ -616,12 +617,63 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             onMenuClick = openDrawer,
                             modifier = Modifier.statusBarsPadding(),
                         )
-                                }
                             }
                         }
                     }
                 }
             }
+        }
+        }
+
+        if (!showIntroSplash && !isDrawerOpen && currentRoute != Routes.DEBUG && !showHermesSheet && !showFolderSelectorSheet) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(top = 96.dp)
+                    .width(20.dp)
+                    .fillMaxHeight()
+                    .pointerInput(Unit) {
+                        var totalDragX = 0f
+                        detectHorizontalDragGestures(
+                            onDragStart = { totalDragX = 0f },
+                            onHorizontalDrag = { _, dragAmount ->
+                                totalDragX += dragAmount
+                                if (totalDragX > 36f) {
+                                    openDrawer()
+                                }
+                            },
+                        )
+                    },
+            )
+        }
+
+        if (!showIntroSplash) {
+            NeonWebViewDrawerOverlay(
+                isOpen = isDrawerOpen,
+                statusBarTopDp = statusBarTopDp,
+                currentRoute = currentRoute,
+                routerStatus = routerStatus,
+                todayUsedTokens = todayUsedTokens,
+                dailyTokenLimit = settings.dailyTokenLimit,
+                onNavigateKey = { key ->
+                    when (key) {
+                        "home" -> navigateToTab(Routes.HOME)
+                        "chat" -> navigateToTab(Routes.CHAT)
+                        "persona" -> navigateToTab(Routes.PERSONALITY)
+                        "statistik" -> navigateToTab(Routes.STATS)
+                        "security" -> navigateToTab(Routes.SECURITY)
+                        "file" -> openHermesSheet(true)
+                        "router" -> openDashboard()
+                        "opencode" -> openOpenCodeWeb()
+                        "pengaturan" -> navigateToTab(Routes.SETTINGS)
+                    }
+                    isDrawerOpen = false
+                },
+                onCloseDrawer = {
+                    isDrawerOpen = false
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
         }
     }
 

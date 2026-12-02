@@ -192,13 +192,16 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `drawer drawables exist and version matches 1_9`() {
+    fun `drawer and v2_1 drawables exist and version matches 2_7`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(10, BuildConfig.VERSION_CODE)
-        assertEquals("1.9", BuildConfig.VERSION_NAME)
+        assertEquals(17, BuildConfig.VERSION_CODE)
+        assertEquals("2.7-debug", BuildConfig.VERSION_NAME)
 
-        val drawerDrawables = listOf(
-            R.drawable.home_aset,
+        val appDrawables = listOf(
+            R.drawable.header_1,
+            R.drawable.header_2,
+            R.drawable.gambar_samping_1,
+            R.drawable.gambar_samping_2,
             R.drawable.drawer_home_normal,
             R.drawable.drawer_home_aktif,
             R.drawable.drawer_chat_normal,
@@ -222,36 +225,37 @@ class ExampleRobolectricTest {
             R.drawable.drawer_tutup,
             R.drawable.drawer_tutup_normal,
         )
-        drawerDrawables.forEach { resId ->
+        appDrawables.forEach { resId ->
             assertEquals(true, context.resources.getDrawable(resId, null) != null)
         }
     }
 
     @Test
     fun `countdown calculator rolls to next year and computes exact breakdown`() {
-        val nowDec1 = java.time.LocalDateTime.of(2026, 12, 1, 23, 14, 36)
+        val zone = java.time.ZoneId.of("Asia/Jakarta")
+        val nowDec2 = java.time.ZonedDateTime.of(2026, 12, 2, 23, 14, 36, 0, zone)
         val newYearResult = com.example.data.home.CountdownCalculator.calculateRemaining(
             config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_2,
-            now = nowDec1,
+            now = nowDec2,
         )
         assertEquals(2027, newYearResult.targetYear)
         assertEquals(30L, newYearResult.days)
-        assertEquals("00 : 45 : 24", com.example.data.home.CountdownCalculator.formatRemainingHms(newYearResult))
+        assertEquals("00:45:24", com.example.data.home.CountdownCalculator.formatRemainingHms(newYearResult))
         assertEquals("1 Januari 2027", com.example.data.home.CountdownCalculator.formatTargetDate(newYearResult, false))
 
         val birthdayResult = com.example.data.home.CountdownCalculator.calculateRemaining(
             config = com.example.data.settings.AppSettings.DEFAULT_COUNTDOWN_1,
-            now = nowDec1,
+            now = nowDec2,
         )
         assertEquals(2027, birthdayResult.targetYear)
-        assertEquals(74L, birthdayResult.days)
-        assertEquals("Contoh: 14 Februari 2027", com.example.data.home.CountdownCalculator.formatTargetDate(birthdayResult, true))
+        assertEquals(219L, birthdayResult.days)
+        assertEquals("9 Juli 2027", com.example.data.home.CountdownCalculator.formatTargetDate(birthdayResult, false))
     }
 
     @Test
     fun `startup intro video resource, status strings, and manifest location permissions match spec`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val afd = context.resources.openRawResourceFd(R.raw.kafka_intro)
+        val afd = context.resources.openRawResourceFd(R.raw.video_loading)
         assertEquals(true, afd != null)
         afd.close()
 

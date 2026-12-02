@@ -3,9 +3,16 @@ package com.example.ui.screens
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,8 +24,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,42 +35,27 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.border
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.PowerSettingsNew
-import androidx.compose.material.icons.rounded.QueryStats
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -71,12 +65,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -85,40 +91,31 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import androidx.core.app.ActivityCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.BuildConfig
+import com.example.R
+import com.example.data.local.StatsPeriodTab
+import com.example.data.local.TokenStatsSummary
 import com.example.data.location.LocationHelper
-import com.example.data.personality.PersonalityTrait
 import com.example.data.settings.AppSettings
 import com.example.data.settings.LocationMode
 import com.example.ui.LocationUiState
-import com.example.ui.RouterStatus
 import com.example.ui.SettingsDraftState
-import com.example.ui.components.DarkOutlinedPillButton
-import com.example.ui.components.GothicAtmosphereBackdrop
-import com.example.ui.components.HamburgerMenuButton
-import com.example.ui.components.LiveConnectionIndicator
-import com.example.ui.components.MagentaPillButton
-import com.example.ui.components.TokenLimitBar
-import com.example.ui.components.WingOrnamentMode
+import com.example.ui.components.CrimsonTextFontFamily
+import com.example.ui.components.DmSansFontFamily
 import com.example.ui.theme.MagentaAccentText
-import com.example.ui.theme.MagentaBannerBg
-import com.example.ui.theme.MagentaBg
 import com.example.ui.theme.MagentaBorder
 import com.example.ui.theme.MagentaCard
 import com.example.ui.theme.MagentaInputBg
-import com.example.ui.theme.MagentaOutlineButtonBorder
 import com.example.ui.theme.MagentaPrimary
 import com.example.ui.theme.MagentaPrimaryBright
 import com.example.ui.theme.MagentaText
 import com.example.ui.theme.MagentaTextMuted
 import com.example.ui.theme.StatusError
-import com.example.ui.theme.StatusGreen
-
-private val SettingsFieldShape = RoundedCornerShape(14.dp)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -126,7 +123,8 @@ fun SettingsScreen(
     settings: AppSettings,
     draft: SettingsDraftState,
     todayUsedTokens: Long,
-    routerStatus: RouterStatus,
+    selectedStatsTab: StatsPeriodTab,
+    statsSummary: TokenStatsSummary,
     locationUiState: LocationUiState,
     isLocationPermissionGranted: (LocationMode) -> Boolean,
     onLocationSettingsVisible: () -> Unit,
@@ -135,10 +133,9 @@ fun SettingsScreen(
     onLocationPermissionResult: (LocationMode, Map<String, Boolean>, Boolean) -> Unit,
     onRefreshLocationOnce: () -> Unit,
     onOpenAppSettingsForLocation: () -> Unit,
-    onCheckStatus: () -> Unit,
+    onSelectStatsTab: (StatsPeriodTab) -> Unit,
     onMenuClick: () -> Unit,
     onDailyTokenLimitChange: (String) -> Unit,
-    onOpenTokenStats: () -> Unit,
     onServerUrlChange: (String) -> Unit,
     onApiKeyChange: (String) -> Unit,
     onModelNameChange: (String) -> Unit,
@@ -147,11 +144,10 @@ fun SettingsScreen(
     onDismissModelsSheet: () -> Unit,
     onPickHermesFolder: () -> Unit,
     onAutoStopOnCloseChange: (Boolean) -> Unit,
-    onSaveAndTest: () -> Unit,
+    onSaveAndTestConnection: () -> Unit,
     onOpenDashboard: () -> Unit,
     onOpenOpenCodeWeb: () -> Unit,
     onOpenDebugLogs: () -> Unit,
-    onOpenPersonality: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -159,6 +155,13 @@ fun SettingsScreen(
     var apiKeyVisible by remember { mutableStateOf(false) }
     var pendingRationaleMode by rememberSaveable { mutableStateOf<LocationMode?>(null) }
     var pendingLauncherMode by rememberSaveable { mutableStateOf<LocationMode?>(null) }
+
+    val appVersionName = remember(context) {
+        BuildConfig.VERSION_NAME.takeIf { it.isNotBlank() } ?: runCatching {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName
+        }.getOrNull().orEmpty().ifBlank { "2.7" }
+    }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
@@ -193,448 +196,270 @@ fun SettingsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MagentaBg),
+            .background(SettingsPalette.BgDark),
     ) {
-        GothicAtmosphereBackdrop(
-            wingMode = WingOrnamentMode.TOP_RIGHT_ONLY,
+        // Fixed background (does not scroll): crop, 58% horizontal focus, top aligned
+        Image(
+            painter = painterResource(id = R.drawable.latar_pengaturan_tanpa_gelap),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = BiasAlignment(horizontalBias = 0.16f, verticalBias = -1f),
             modifier = Modifier.fillMaxSize(),
         )
-
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 600.dp)
-                .align(Alignment.Center)
-                .verticalScroll(rememberScrollState())
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .background(
+                    Brush.verticalGradient(
+                        0.00f to SettingsPalette.BgDark.copy(alpha = 0.64f),
+                        0.35f to SettingsPalette.BgDark.copy(alpha = 0.84f),
+                        1.00f to SettingsPalette.BgDark.copy(alpha = 0.92f),
+                    ),
+                ),
+        )
+
+        // Scrollable content (Header scrolls with content and disappears upward)
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState()),
         ) {
-            // Header with hamburger menu
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                HamburgerMenuButton(
-                    onClick = onMenuClick,
-                    testTag = "settings_menu_button",
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "Pengaturan",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = MagentaText,
-                    modifier = Modifier.weight(1f),
-                )
-                LiveConnectionIndicator(
-                    status = routerStatus,
-                    compact = true,
-                    onClick = onCheckStatus,
-                    testTag = "settings_status_indicator",
-                )
-            }
+            SettingsScrollingHeader(onMenuClick = onMenuClick)
 
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Bar limit token harian (bagian atas)
-            TokenLimitBar(
-                usedTokens = todayUsedTokens,
-                dailyLimit = settings.dailyTokenLimit,
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            SettingsLabel("Limit token per hari")
-            Spacer(modifier = Modifier.height(6.dp))
-            SettingsTextField(
-                value = draft.dailyLimitInput,
-                onValueChange = onDailyTokenLimitChange,
-                placeholder = AppSettings.DEFAULT_DAILY_TOKEN_LIMIT.toString(),
-                keyboardType = KeyboardType.Number,
-                testTag = "settings_daily_limit_input",
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            DarkOutlinedPillButton(
-                text = "Statistik pemakaian",
-                onClick = onOpenTokenStats,
-                icon = Icons.Rounded.QueryStats,
-                testTag = "settings_stats_button",
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Personality
-            Surface(
-                shape = SettingsFieldShape,
-                color = MagentaCard.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, MagentaBorder),
+            Column(
                 modifier = Modifier
+                    .widthIn(max = 400.dp)
                     .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .clip(SettingsFieldShape)
-                    .clickable(onClick = onOpenPersonality)
-                    .testTag("settings_personality_button"),
+                    .padding(horizontal = 18.dp)
+                    .navigationBarsPadding()
+                    .padding(bottom = 26.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                ) {
-                    val activeTrait = settings.personalityTrait
-                    val activeIcon = activeTrait.iconRes
-                    if (activeIcon != null) {
-                        Image(
-                            painter = painterResource(id = activeIcon),
-                            contentDescription = activeTrait.displayName,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.size(36.dp),
-                        )
-                    } else {
-                        Box(
-                            contentAlignment = Alignment.Center,
+                // 1. Kartu "Limit token hari ini"
+                Spacer(modifier = Modifier.height(12.dp))
+                SettingsLimitTokenCard(
+                    usedTokens = todayUsedTokens,
+                    limitInput = draft.dailyLimitInput,
+                    onLimitInputChange = onDailyTokenLimitChange,
+                )
+
+                // 2. Kartu "Statistik pemakaian"
+                Spacer(modifier = Modifier.height(12.dp))
+                SettingsUsageStatsCard(
+                    selectedTab = selectedStatsTab,
+                    summary = statsSummary,
+                    onSelectTab = onSelectStatsTab,
+                )
+
+                // 3. Kolom 9Router & Hermes (tanpa kartu)
+                SettingsFieldLabel("Alamat 9Router")
+                SettingsRoundedInput(
+                    value = draft.serverUrl,
+                    onValueChange = onServerUrlChange,
+                    placeholder = AppSettings.DEFAULT_SERVER_URL,
+                    keyboardType = KeyboardType.Uri,
+                    testTag = "settings_url_input",
+                )
+
+                SettingsFieldLabel("API key 9Router")
+                SettingsRoundedInput(
+                    value = draft.apiKey,
+                    onValueChange = onApiKeyChange,
+                    placeholder = "Masukkan API key 9Router",
+                    keyboardType = KeyboardType.Password,
+                    visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    testTag = "settings_apikey_input",
+                    trailingContent = {
+                        IconButton(
+                            onClick = { apiKeyVisible = !apiKeyVisible },
                             modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .background(MagentaBannerBg.copy(alpha = 0.65f))
-                                .border(1.dp, MagentaBorder, CircleShape),
+                                .size(38.dp)
+                                .testTag("settings_apikey_eye_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = null,
-                                tint = MagentaAccentText,
-                                modifier = Modifier.size(18.dp),
+                                imageVector = if (apiKeyVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                contentDescription = if (apiKeyVisible) "Sembunyikan" else "Lihat",
+                                tint = SettingsPalette.TextSub,
+                                modifier = Modifier.size(22.dp),
                             )
                         }
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Persona",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MagentaText,
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        val summary = if (activeTrait == PersonalityTrait.NORMAL) {
-                            "Netral (tanpa sifat)"
-                        } else {
-                            "${activeTrait.displayName} • ${settings.personalitySpeechStyle.label}"
+                    },
+                )
+
+                SettingsFieldLabel("Nama model")
+                SettingsRoundedInput(
+                    value = draft.modelName,
+                    onValueChange = onModelNameChange,
+                    placeholder = "Masukkan nama model",
+                    testTag = "settings_model_input",
+                    trailingContent = {
+                        IconButton(
+                            onClick = onFetchModels,
+                            enabled = !draft.isFetchingModels,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .testTag("settings_fetch_models_button"),
+                        ) {
+                            if (draft.isFetchingModels) {
+                                CircularProgressIndicator(
+                                    color = SettingsPalette.IconPink,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Rounded.CloudDownload,
+                                    contentDescription = "Ambil daftar model",
+                                    tint = SettingsPalette.TextSub,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         }
-                        Text(
-                            text = summary,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MagentaAccentText,
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = "Buka menu Persona",
-                        tint = MagentaTextMuted,
-                    )
-                }
-            }
+                    },
+                )
 
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Alamat 9Router
-            SettingsLabel("Alamat 9Router")
-            Spacer(modifier = Modifier.height(6.dp))
-            SettingsTextField(
-                value = draft.serverUrl,
-                onValueChange = onServerUrlChange,
-                placeholder = AppSettings.DEFAULT_SERVER_URL,
-                keyboardType = KeyboardType.Uri,
-                testTag = "settings_url_input",
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // API key
-            SettingsLabel("API key")
-            Spacer(modifier = Modifier.height(6.dp))
-            OutlinedTextField(
-                value = draft.apiKey,
-                onValueChange = onApiKeyChange,
-                placeholder = { Text("Masukkan API key 9Router", color = MagentaTextMuted) },
-                singleLine = true,
-                visualTransformation = if (apiKeyVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                trailingIcon = {
-                    IconButton(onClick = { apiKeyVisible = !apiKeyVisible }) {
-                        Icon(
-                            imageVector = if (apiKeyVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = if (apiKeyVisible) "Sembunyikan API key" else "Tampilkan API key",
-                            tint = MagentaTextMuted,
-                        )
-                    }
-                },
-                shape = SettingsFieldShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MagentaCard.copy(alpha = 0.92f),
-                    unfocusedContainerColor = MagentaCard.copy(alpha = 0.92f),
-                    focusedBorderColor = MagentaPrimary,
-                    unfocusedBorderColor = MagentaBorder,
-                    focusedTextColor = MagentaText,
-                    unfocusedTextColor = MagentaText,
-                    cursorColor = MagentaPrimaryBright,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_apikey_input"),
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Nama model + ambil daftar model
-            SettingsLabel("Nama model")
-            Spacer(modifier = Modifier.height(6.dp))
-            OutlinedTextField(
-                value = draft.modelName,
-                onValueChange = onModelNameChange,
-                placeholder = { Text(AppSettings.DEFAULT_MODEL_NAME, color = MagentaTextMuted) },
-                singleLine = true,
-                trailingIcon = {
-                    IconButton(
-                        onClick = onFetchModels,
-                        enabled = !draft.isFetchingModels,
-                        modifier = Modifier.testTag("settings_fetch_models_button"),
-                    ) {
-                        if (draft.isFetchingModels) {
-                            CircularProgressIndicator(
-                                color = MagentaAccentText,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.CloudDownload,
-                                contentDescription = "Ambil daftar model",
-                                tint = MagentaAccentText,
-                            )
-                        }
-                    }
-                },
-                shape = SettingsFieldShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MagentaCard.copy(alpha = 0.92f),
-                    unfocusedContainerColor = MagentaCard.copy(alpha = 0.92f),
-                    focusedBorderColor = MagentaPrimary,
-                    unfocusedBorderColor = MagentaBorder,
-                    focusedTextColor = MagentaText,
-                    unfocusedTextColor = MagentaText,
-                    cursorColor = MagentaPrimaryBright,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("settings_model_input"),
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Folder Hermes
-            SettingsLabel("Folder Hermes")
-            Spacer(modifier = Modifier.height(6.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Surface(
-                    shape = SettingsFieldShape,
-                    color = MagentaCard.copy(alpha = 0.92f),
-                    border = BorderStroke(1.dp, MagentaBorder),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(50.dp),
+                SettingsFieldLabel("Folder Hermes")
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
                     Box(
                         contentAlignment = Alignment.CenterStart,
-                        modifier = Modifier.padding(horizontal = 14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(SettingsPalette.InputBg)
+                            .border(1.dp, SettingsPalette.CardBorder, RoundedCornerShape(16.dp))
+                            .clickable(onClick = onPickHermesFolder)
+                            .padding(horizontal = 14.dp),
                     ) {
+                        val hasFolder = !settings.hermesTreeUri.isNullOrBlank() && settings.hermesFolderLabel.isNotBlank()
                         Text(
-                            text = settings.hermesFolderLabel.ifBlank { "Belum dipilih" },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (settings.hermesFolderLabel.isBlank()) MagentaTextMuted else MagentaText,
+                            text = if (hasFolder) settings.hermesFolderLabel else "Belum dipilih",
+                            fontFamily = DmSansFontFamily,
+                            fontSize = 15.sp,
+                            color = if (hasFolder) Color.White else SettingsPalette.TextSub,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.testTag("settings_hermes_folder_text"),
                         )
                     }
-                }
-                OutlinedButton(
-                    onClick = onPickHermesFolder,
-                    shape = SettingsFieldShape,
-                    border = BorderStroke(1.dp, MagentaOutlineButtonBorder),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
-                    modifier = Modifier
-                        .height(50.dp)
-                        .testTag("settings_pick_hermes_button"),
-                ) {
-                    Text(
+
+                    SettingsDarkPillButton(
                         text = if (settings.hermesTreeUri.isNullOrBlank()) "Pilih" else "Ganti",
-                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                        color = MagentaText,
+                        onClick = onPickHermesFolder,
+                        testTag = "settings_pick_hermes_button",
+                        modifier = Modifier.width(86.dp),
                     )
                 }
-            }
 
-            Spacer(modifier = Modifier.height(14.dp))
+                // 4. Kartu saklar "Matikan 9Router saat keluar" (jarak atas 18dp)
+                Spacer(modifier = Modifier.height(18.dp))
+                SettingsAutoStopCard(
+                    checked = settings.autoStopOnClose,
+                    onCheckedChange = onAutoStopOnCloseChange,
+                )
 
-            // Opsi matikan 9Router saat keluar (hemat baterai & resource)
-            Surface(
-                shape = SettingsFieldShape,
-                color = MagentaCard.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, MagentaBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(SettingsFieldShape)
-                    .clickable { onAutoStopOnCloseChange(!settings.autoStopOnClose) },
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .background(MagentaBannerBg.copy(alpha = 0.65f)),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PowerSettingsNew,
-                            contentDescription = null,
-                            tint = if (settings.autoStopOnClose) MagentaPrimaryBright else MagentaAccentText,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Matikan 9Router saat keluar",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MagentaText,
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (settings.autoStopOnClose) {
-                                "Server 9Router dimatikan otomatis saat aplikasi ditutup untuk menghemat baterai & RAM."
-                            } else {
-                                "Server tetap aktif di latar belakang dengan pembaruan status persisten di bar notifikasi."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MagentaTextMuted,
-                        )
-                    }
-                    Switch(
-                        checked = settings.autoStopOnClose,
-                        onCheckedChange = onAutoStopOnCloseChange,
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = MagentaText,
-                            checkedTrackColor = MagentaPrimary,
-                            checkedBorderColor = MagentaPrimaryBright,
-                            uncheckedThumbColor = MagentaTextMuted,
-                            uncheckedTrackColor = MagentaInputBg,
-                            uncheckedBorderColor = MagentaBorder,
+                // 5. Bagian "Lokasi"
+                Spacer(modifier = Modifier.height(18.dp))
+                Text(
+                    text = "Lokasi",
+                    fontFamily = DmSansFontFamily,
+                    fontSize = 15.sp,
+                    color = SettingsPalette.TextLabel,
+                    style = TextStyle(
+                        shadow = Shadow(
+                            color = Color.Black,
+                            offset = Offset(0f, 1.5f),
+                            blurRadius = 6f,
                         ),
-                        modifier = Modifier.testTag("settings_autostop_switch"),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            // Bagian Lokasi
-            LocationSettingsSection(
-                selectedMode = settings.locationMode,
-                locationUiState = locationUiState,
-                onSelectMode = { targetMode ->
-                    when {
-                        targetMode == LocationMode.OFF -> onSelectOffLocation()
-                        isLocationPermissionGranted(targetMode) -> {
-                            onSelectGrantedLocationMode(targetMode)
+                    ),
+                    modifier = Modifier.padding(horizontal = 2.dp),
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                LocationSettingsSection(
+                    selectedMode = settings.locationMode,
+                    locationUiState = locationUiState,
+                    onSelectMode = { targetMode ->
+                        when {
+                            targetMode == LocationMode.OFF -> onSelectOffLocation()
+                            isLocationPermissionGranted(targetMode) -> {
+                                onSelectGrantedLocationMode(targetMode)
+                            }
+                            else -> {
+                                pendingRationaleMode = targetMode
+                            }
                         }
-                        else -> {
-                            pendingRationaleMode = targetMode
-                        }
-                    }
-                },
-                onCheckLocation = onRefreshLocationOnce,
-                onOpenAppSettings = onOpenAppSettingsForLocation,
-            )
+                    },
+                    onCheckLocation = onRefreshLocationOnce,
+                    onOpenAppSettings = onOpenAppSettingsForLocation,
+                )
 
-            Spacer(modifier = Modifier.height(18.dp))
-
-            // Simpan & tes koneksi
-            MagentaPillButton(
-                text = "Simpan & tes koneksi",
-                onClick = onSaveAndTest,
-                icon = Icons.Rounded.Check,
-                isLoading = draft.isTestingConnection,
-                testTag = "settings_save_test_button",
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            if (draft.testFeedback != null) {
-                Spacer(modifier = Modifier.height(10.dp))
-                val isOk = draft.testSuccess == true
-                Surface(
-                    shape = RoundedCornerShape(16.dp),
-                    color = if (isOk) StatusGreen.copy(alpha = 0.12f) else StatusError.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, if (isOk) StatusGreen else StatusError),
+                // 6. Empat tombol bulat (tinggi 48dp, jarak 10dp, jarak atas 18dp)
+                Spacer(modifier = Modifier.height(18.dp))
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = draft.testFeedback,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (isOk) StatusGreen else MagentaText,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    SettingsPrimaryPillButton(
+                        text = "Simpan & tes koneksi",
+                        isLoading = draft.isTestingConnection,
+                        onClick = onSaveAndTestConnection,
+                        testTag = "settings_save_test_button",
+                    )
+
+                    SettingsDarkPillButton(
+                        text = "Dashboard 9Router",
+                        onClick = onOpenDashboard,
+                        testTag = "settings_dashboard_button",
+                        leadingIcon = {
+                            DashboardBarsIcon(
+                                tint = SettingsPalette.TextPrimary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                    )
+
+                    SettingsDarkPillButton(
+                        text = "OpenCode Web",
+                        onClick = onOpenOpenCodeWeb,
+                        testTag = "settings_opencode_button",
+                        leadingIcon = {
+                            CodeSlashesIcon(
+                                tint = SettingsPalette.TextPrimary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                    )
+
+                    SettingsDarkPillButton(
+                        text = "Log Debug Termux",
+                        onClick = onOpenDebugLogs,
+                        testTag = "settings_debug_button",
+                        leadingIcon = {
+                            TerminalGlyphIcon(
+                                tint = SettingsPalette.TextPrimary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
                     )
                 }
+
+                // 7. Versi dinamis dari BuildConfig / PackageInfo
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = "Versi $appVersionName",
+                    fontFamily = DmSansFontFamily,
+                    fontSize = 12.5.sp,
+                    color = SettingsPalette.TextMuted,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("settings_version_text"),
+                )
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // WebView Shortcuts matching mockup
-            DarkOutlinedPillButton(
-                text = "Dashboard 9Router",
-                onClick = onOpenDashboard,
-                icon = Icons.Rounded.BarChart,
-                testTag = "settings_dashboard_button",
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            DarkOutlinedPillButton(
-                text = "OpenCode Web",
-                onClick = onOpenOpenCodeWeb,
-                icon = Icons.Rounded.Code,
-                testTag = "settings_opencode_button",
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            DarkOutlinedPillButton(
-                text = "Log Debug Termux",
-                onClick = onOpenDebugLogs,
-                icon = Icons.Rounded.Terminal,
-                testTag = "settings_debug_button",
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = "Versi ${BuildConfig.VERSION_NAME}",
-                style = MaterialTheme.typography.labelMedium,
-                color = MagentaTextMuted,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 8.dp)
-                    .testTag("settings_version_text"),
-            )
         }
     }
 
@@ -669,7 +494,7 @@ fun SettingsScreen(
                         val selected = model == draft.modelName
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = if (selected) MagentaBannerBg.copy(alpha = 0.55f) else MagentaInputBg,
+                            color = if (selected) SettingsPalette.BadgeBg.copy(alpha = 0.65f) else MagentaInputBg,
                             border = BorderStroke(1.dp, if (selected) MagentaPrimary else MagentaBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -750,6 +575,254 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun SettingsScrollingHeader(
+    onMenuClick: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .zIndex(1f)
+            .shadow(
+                elevation = 14.dp,
+                spotColor = Color(0xAA000000),
+                ambientColor = Color(0xAA000000),
+            )
+            .background(SettingsPalette.BgDark)
+            .statusBarsPadding(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(64.dp)
+                .padding(horizontal = 8.dp),
+        ) {
+            IconButton(
+                onClick = onMenuClick,
+                modifier = Modifier
+                    .minimumInteractiveComponentSize()
+                    .testTag("settings_menu_button"),
+            ) {
+                SettingsMenuIcon(
+                    tint = SettingsPalette.TitlePink,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+            Spacer(modifier = Modifier.width(2.dp))
+            Text(
+                text = "Pengaturan",
+                fontFamily = CrimsonTextFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 25.sp,
+                color = SettingsPalette.TitlePink,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = SettingsPalette.CardBorder,
+        )
+    }
+}
+
+@Composable
+private fun SettingsFieldLabel(text: String) {
+    Text(
+        text = text,
+        fontFamily = DmSansFontFamily,
+        fontSize = 13.sp,
+        color = SettingsPalette.TextLabel,
+        style = TextStyle(
+            shadow = Shadow(
+                color = Color.Black,
+                offset = Offset(0f, 1.5f),
+                blurRadius = 6f,
+            ),
+        ),
+        modifier = Modifier.padding(start = 2.dp, top = 14.dp, bottom = 6.dp),
+    )
+}
+
+@Composable
+private fun SettingsRoundedInput(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    testTag: String,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    trailingContent: (@Composable () -> Unit)? = null,
+) {
+    val interactionSource = remember { MutableInteractionSource() }
+    val isFocused by interactionSource.collectIsFocusedAsState()
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(SettingsPalette.InputBg)
+            .border(
+                width = 1.dp,
+                color = if (isFocused) SettingsPalette.InputFocusBorder else SettingsPalette.CardBorder,
+                shape = RoundedCornerShape(16.dp),
+            )
+            .padding(start = 14.dp, end = if (trailingContent != null) 6.dp else 14.dp),
+    ) {
+        BasicTextField(
+            value = value,
+            onValueChange = onValueChange,
+            singleLine = true,
+            textStyle = TextStyle(
+                fontFamily = DmSansFontFamily,
+                fontSize = 15.sp,
+                color = Color.White,
+            ),
+            cursorBrush = SolidColor(SettingsPalette.InputFocusBorder),
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            visualTransformation = visualTransformation,
+            interactionSource = interactionSource,
+            decorationBox = { innerTextField ->
+                Box(
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            fontFamily = DmSansFontFamily,
+                            fontSize = 15.sp,
+                            color = SettingsPalette.TextAxis,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    innerTextField()
+                }
+            },
+            modifier = Modifier
+                .weight(1f)
+                .testTag(testTag),
+        )
+        if (trailingContent != null) {
+            Spacer(modifier = Modifier.width(4.dp))
+            trailingContent()
+        }
+    }
+}
+
+@Composable
+private fun SettingsAutoStopCard(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    SettingsGlassCard(
+        modifier = Modifier
+            .clip(RoundedCornerShape(20.dp))
+            .clickable { onCheckedChange(!checked) },
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(13.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(SettingsPalette.BadgeBg),
+            ) {
+                PowerGlyphIcon(
+                    tint = SettingsPalette.TitlePink,
+                    modifier = Modifier.size(24.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Matikan 9Router saat keluar",
+                    fontFamily = DmSansFontFamily,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 15.sp,
+                    color = SettingsPalette.TextPrimary,
+                )
+                Spacer(modifier = Modifier.height(3.dp))
+                Text(
+                    text = "Server tetap aktif di latar belakang dengan pembaruan status persisten di bar notifikasi.",
+                    fontFamily = DmSansFontFamily,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp,
+                    color = SettingsPalette.TextSubtitle,
+                )
+            }
+            SettingsPinkSwitch(
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                modifier = Modifier.testTag("settings_autostop_switch"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsPinkSwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) SettingsPalette.SwitchActiveTrack else SettingsPalette.SwitchInactiveTrack,
+        animationSpec = tween(durationMillis = 200),
+        label = "switch_track",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (checked) SettingsPalette.InputFocusBorder else SettingsPalette.CardBorder,
+        animationSpec = tween(durationMillis = 200),
+        label = "switch_border",
+    )
+    val thumbColor by animateColorAsState(
+        targetValue = if (checked) Color.White else SettingsPalette.TextMuted,
+        animationSpec = tween(durationMillis = 200),
+        label = "switch_thumb",
+    )
+    val thumbOffset by animateDpAsState(
+        targetValue = if (checked) 27.dp else 5.dp,
+        animationSpec = tween(durationMillis = 200),
+        label = "switch_offset",
+    )
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .minimumInteractiveComponentSize()
+            .semantics { role = Role.Switch }
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = { onCheckedChange(!checked) },
+            ),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(width = 54.dp, height = 32.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(trackColor)
+                .border(2.dp, borderColor, RoundedCornerShape(16.dp)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .offset(x = thumbOffset, y = 7.dp)
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(thumbColor),
+            )
+        }
+    }
+}
+
+@Composable
 private fun LocationSettingsSection(
     selectedMode: LocationMode,
     locationUiState: LocationUiState,
@@ -757,102 +830,102 @@ private fun LocationSettingsSection(
     onCheckLocation: () -> Unit,
     onOpenAppSettings: () -> Unit,
 ) {
-    SettingsLabel("Lokasi")
-    Spacer(modifier = Modifier.height(6.dp))
-    Surface(
-        shape = SettingsFieldShape,
-        color = MagentaCard.copy(alpha = 0.92f),
-        border = BorderStroke(1.dp, MagentaBorder),
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("settings_location_card"),
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 14.dp),
-        ) {
-            val options = listOf(
-                LocationMode.OFF to "aplikasi tidak memakai lokasi dan tidak meminta izin.",
-                LocationMode.APPROXIMATE to "sekitar kota. Lebih privat dan hemat baterai.",
-                LocationMode.PRECISE to "titik yang tepat (memakai GPS). Lebih boros baterai.",
-            )
+    val options = listOf(
+        LocationMode.OFF to "aplikasi tidak memakai lokasi dan tidak meminta izin.",
+        LocationMode.APPROXIMATE to "sekitar kota. Lebih privat dan hemat baterai.",
+        LocationMode.PRECISE to "titik yang tepat (memakai GPS). Lebih boros baterai.",
+    )
+    val isActive = selectedMode != LocationMode.OFF
 
-            options.forEachIndexed { index, (mode, description) ->
-                val isSelected = selectedMode == mode
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
+    SettingsGlassCard(modifier = Modifier.testTag("settings_location_card")) {
+        options.forEach { (mode, description) ->
+            val isSelected = selectedMode == mode
+            Row(
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .clip(RoundedCornerShape(12.dp))
+                    .semantics { role = Role.RadioButton }
+                    .clickable { onSelectMode(mode) }
+                    .padding(horizontal = 2.dp, vertical = 10.dp)
+                    .testTag("settings_location_mode_${mode.id}"),
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onSelectMode(mode) }
-                        .padding(vertical = 6.dp, horizontal = 4.dp)
-                        .testTag("settings_location_mode_${mode.id}"),
-                ) {
-                    RadioButton(
-                        selected = isSelected,
-                        onClick = { onSelectMode(mode) },
-                        colors = RadioButtonDefaults.colors(
-                            selectedColor = MagentaPrimaryBright,
-                            unselectedColor = MagentaTextMuted,
+                        .padding(top = 1.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .border(
+                            width = 2.5.dp,
+                            color = if (isSelected) SettingsPalette.InputFocusBorder else SettingsPalette.TextMuted,
+                            shape = CircleShape,
                         ),
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = mode.label,
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MagentaText,
-                        )
-                        Text(
-                            text = description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MagentaTextMuted,
+                ) {
+                    if (isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .size(13.dp)
+                                .clip(CircleShape)
+                                .background(SettingsPalette.InputFocusBorder),
                         )
                     }
                 }
-                if (index < options.lastIndex) {
-                    Spacer(modifier = Modifier.height(4.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = mode.label,
+                        fontFamily = DmSansFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = 15.sp,
+                        color = SettingsPalette.TextPrimary,
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = description,
+                        fontFamily = DmSansFontFamily,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp,
+                        color = SettingsPalette.TextMuted,
+                    )
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
-            val statusText = when {
-                selectedMode == LocationMode.OFF && locationUiState.isPermanentlyDenied ->
-                    "Diblokir, buka pengaturan HP"
-                selectedMode == LocationMode.OFF ->
-                    "Belum diizinkan"
-                else ->
-                    "Aktif"
-            }
-            val statusColor = when {
-                selectedMode == LocationMode.OFF && locationUiState.isPermanentlyDenied -> StatusError
-                selectedMode == LocationMode.OFF -> MagentaTextMuted
-                else -> StatusGreen
-            }
+        val statusText = when {
+            !isActive && locationUiState.isPermanentlyDenied -> "Diblokir, buka pengaturan HP"
+            isActive -> "Aktif"
+            else -> "Nonaktif"
+        }
+        val statusColor = when {
+            !isActive && locationUiState.isPermanentlyDenied -> StatusError
+            isActive -> SettingsPalette.LocationActive
+            else -> SettingsPalette.TextAxis
+        }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.LocationOn,
-                    contentDescription = null,
-                    tint = statusColor,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = statusColor,
-                    modifier = Modifier.testTag("settings_location_status_text"),
-                )
-            }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            LocationPinIcon(
+                tint = statusColor,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = statusText,
+                fontFamily = DmSansFontFamily,
+                fontSize = 15.sp,
+                color = statusColor,
+                modifier = Modifier.testTag("settings_location_status_text"),
+            )
+        }
 
-            Spacer(modifier = Modifier.height(4.dp))
-
+        if (isActive) {
+            Spacer(modifier = Modifier.height(6.dp))
             val placeLine = if (locationUiState.isFetching) {
                 "Lokasi: mencari…"
             } else {
@@ -860,125 +933,170 @@ private fun LocationSettingsSection(
             }
             Text(
                 text = placeLine,
-                style = MaterialTheme.typography.bodySmall,
-                color = MagentaText,
+                fontFamily = DmSansFontFamily,
+                fontSize = 13.5.sp,
+                color = SettingsPalette.TextPrimary,
                 modifier = Modifier.testTag("settings_location_place_text"),
             )
-
-            val notice = locationUiState.noticeMessage
-            if (!notice.isNullOrBlank()) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = notice,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = StatusError,
-                    modifier = Modifier.testTag("settings_location_notice_text"),
-                )
-            }
-
-            if (selectedMode == LocationMode.OFF && locationUiState.isPermanentlyDenied) {
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedButton(
-                    onClick = onOpenAppSettings,
-                    shape = SettingsFieldShape,
-                    border = BorderStroke(1.dp, MagentaOutlineButtonBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .testTag("settings_location_open_app_settings_button"),
-                ) {
-                    Text(
-                        text = "Buka pengaturan HP",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MagentaAccentText,
-                    )
-                }
-            }
-
+            Spacer(modifier = Modifier.height(12.dp))
+        } else {
             Spacer(modifier = Modifier.height(10.dp))
+        }
 
-            OutlinedButton(
-                onClick = onCheckLocation,
-                enabled = selectedMode != LocationMode.OFF && !locationUiState.isFetching,
-                shape = SettingsFieldShape,
-                border = BorderStroke(
-                    width = 1.dp,
-                    color = if (selectedMode != LocationMode.OFF) {
-                        MagentaOutlineButtonBorder
-                    } else {
-                        MagentaBorder.copy(alpha = 0.5f)
-                    },
-                ),
+        val notice = locationUiState.noticeMessage
+        if (!notice.isNullOrBlank()) {
+            Text(
+                text = notice,
+                fontFamily = DmSansFontFamily,
+                fontSize = 12.sp,
+                color = StatusError,
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .minimumInteractiveComponentSize()
-                    .testTag("settings_location_check_button"),
-            ) {
-                if (locationUiState.isFetching) {
+                    .padding(bottom = 8.dp)
+                    .testTag("settings_location_notice_text"),
+            )
+        }
+
+        if (!isActive && locationUiState.isPermanentlyDenied) {
+            SettingsDarkPillButton(
+                text = "Buka pengaturan HP",
+                onClick = onOpenAppSettings,
+                testTag = "settings_location_open_app_settings_button",
+                modifier = Modifier.padding(bottom = 8.dp),
+            )
+        }
+
+        SettingsDarkPillButton(
+            text = "Cek lokasi",
+            enabled = isActive && !locationUiState.isFetching,
+            onClick = onCheckLocation,
+            testTag = "settings_location_check_button",
+            modifier = Modifier.alpha(if (isActive) 1f else 0.45f),
+            leadingIcon = if (locationUiState.isFetching) {
+                {
                     CircularProgressIndicator(
-                        color = MagentaAccentText,
+                        color = SettingsPalette.InputFocusBorder,
                         strokeWidth = 2.dp,
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
                 }
-                Text(
-                    text = "Cek lokasi",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (selectedMode != LocationMode.OFF) MagentaText else MagentaTextMuted,
+            } else {
+                null
+            },
+        )
+
+        Spacer(modifier = Modifier.height(11.dp))
+
+        Text(
+            text = "Lokasi hanya dipakai di HP ini dan tidak dikirim ke mana pun.",
+            fontFamily = DmSansFontFamily,
+            fontSize = 11.5.sp,
+            color = SettingsPalette.TextAxis,
+        )
+    }
+}
+
+@Composable
+private fun SettingsPrimaryPillButton(
+    text: String,
+    isLoading: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(999.dp)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .shadow(
+                elevation = 14.dp,
+                shape = shape,
+                spotColor = Color(0x88FF2F92),
+                ambientColor = Color(0x55FF2F92),
+            )
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(SettingsPalette.PrimaryPink, SettingsPalette.PrimaryPinkDeep),
+                ),
+            )
+            .border(1.5.dp, SettingsPalette.PrimaryBorder, shape)
+            .clickable(enabled = !isLoading, onClick = onClick)
+            .padding(horizontal = 16.dp)
+            .testTag(testTag),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            if (isLoading) {
+                CircularProgressIndicator(
+                    color = Color.White,
+                    strokeWidth = 2.dp,
+                    modifier = Modifier.size(18.dp),
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(20.dp),
                 )
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
             Text(
-                text = "Lokasi hanya dipakai di HP ini dan tidak dikirim ke mana pun.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MagentaTextMuted,
+                text = text,
+                fontFamily = DmSansFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
     }
 }
 
 @Composable
-private fun SettingsLabel(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelLarge.copy(
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium,
-        ),
-        color = MagentaTextMuted,
-    )
-}
-
-@Composable
-private fun SettingsTextField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    placeholder: String,
+private fun SettingsDarkPillButton(
+    text: String,
+    onClick: () -> Unit,
+    testTag: String,
     modifier: Modifier = Modifier,
-    keyboardType: KeyboardType = KeyboardType.Text,
-    testTag: String? = null,
+    enabled: Boolean = true,
+    leadingIcon: (@Composable () -> Unit)? = null,
 ) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = onValueChange,
-        placeholder = { Text(placeholder, color = MagentaTextMuted) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        shape = SettingsFieldShape,
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedContainerColor = MagentaCard.copy(alpha = 0.92f),
-            unfocusedContainerColor = MagentaCard.copy(alpha = 0.92f),
-            focusedBorderColor = MagentaPrimary,
-            unfocusedBorderColor = MagentaBorder,
-            focusedTextColor = MagentaText,
-            unfocusedTextColor = MagentaText,
-            cursorColor = MagentaPrimaryBright,
-        ),
+    val shape = RoundedCornerShape(999.dp)
+    Surface(
+        shape = shape,
+        color = SettingsPalette.PillBg,
+        border = BorderStroke(1.5.dp, SettingsPalette.PillBorder),
         modifier = modifier
             .fillMaxWidth()
-            .let { if (testTag != null) it.testTag(testTag) else it },
-    )
+            .height(48.dp)
+            .clip(shape)
+            .clickable(enabled = enabled, onClick = onClick)
+            .testTag(testTag),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 12.dp),
+        ) {
+            if (leadingIcon != null) {
+                leadingIcon()
+            }
+            Text(
+                text = text,
+                fontFamily = DmSansFontFamily,
+                fontWeight = FontWeight.Normal,
+                fontSize = 15.sp,
+                color = SettingsPalette.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }

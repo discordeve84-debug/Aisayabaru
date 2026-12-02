@@ -39,6 +39,7 @@ import com.example.data.security.SecurityScreenPhase
 import com.example.data.security.SecurityUiState
 import com.example.data.settings.AppSettings
 import com.example.data.settings.HomeImageMode
+import com.example.data.settings.LastUsedMenu
 import com.example.data.settings.LocationMode
 import com.example.data.settings.SettingsRepository
 import com.example.service.BackgroundRouterStatus
@@ -281,6 +282,9 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     private var locationFetchJob: Job? = null
     private var autoMatchJob: Job? = null
     private var statusPollingJob: Job? = null
+    private var serverUrlSaveJob: Job? = null
+    private var apiKeySaveJob: Job? = null
+    private var modelNameSaveJob: Job? = null
     private var isAppInForeground: Boolean = true
     private var stoppedByUser: Boolean = false
     private var lastStartCommandAtMs: Long = 0L
@@ -1217,16 +1221,37 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun recordLastUsedMenu(menu: LastUsedMenu) {
+        viewModelScope.launch {
+            settingsRepository.saveLastUsedMenu(menu)
+        }
+    }
+
     fun updateDraftServerUrl(value: String) {
         _settingsDraft.update { it.copy(serverUrl = value, testFeedback = null) }
+        serverUrlSaveJob?.cancel()
+        serverUrlSaveJob = viewModelScope.launch {
+            delay(250L)
+            settingsRepository.saveServerUrl(value)
+        }
     }
 
     fun updateDraftApiKey(value: String) {
         _settingsDraft.update { it.copy(apiKey = value, testFeedback = null) }
+        apiKeySaveJob?.cancel()
+        apiKeySaveJob = viewModelScope.launch {
+            delay(250L)
+            settingsRepository.saveApiKey(value)
+        }
     }
 
     fun updateDraftModelName(value: String) {
         _settingsDraft.update { it.copy(modelName = value, testFeedback = null) }
+        modelNameSaveJob?.cancel()
+        modelNameSaveJob = viewModelScope.launch {
+            delay(250L)
+            settingsRepository.saveModelName(value)
+        }
     }
 
     fun fetchModelsForSettings() {
@@ -1237,13 +1262,15 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             result.fold(
                 onSuccess = { models ->
                     if (models.isEmpty()) {
+                        val msg = "Server terhubung, tetapi daftar model kosong."
                         _settingsDraft.update {
                             it.copy(
                                 isFetchingModels = false,
                                 testSuccess = false,
-                                testFeedback = "Server terhubung, tetapi daftar model kosong.",
+                                testFeedback = msg,
                             )
                         }
+                        _snackbarEvents.tryEmit(msg)
                     } else {
                         _settingsDraft.update {
                             it.copy(
@@ -1255,13 +1282,15 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                     }
                 },
                 onFailure = { err ->
+                    val msg = err.message ?: "Gagal mengambil daftar model"
                     _settingsDraft.update {
                         it.copy(
                             isFetchingModels = false,
                             testSuccess = false,
-                            testFeedback = err.message ?: "Gagal mengambil daftar model",
+                            testFeedback = msg,
                         )
                     }
+                    _snackbarEvents.tryEmit(msg)
                 },
             )
         }
@@ -1300,15 +1329,17 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             val result = apiClient.fetchModels(draft.serverUrl, draft.apiKey)
             result.fold(
                 onSuccess = { models ->
+                    val successMsg = "Tersimpan & terhubung ke 9Router (${models.size} model tersedia)."
                     updateRouterStatus(RouterStatus.Connected(models.size))
                     _settingsDraft.update {
                         it.copy(
                             isTestingConnection = false,
                             fetchedModels = models,
                             testSuccess = true,
-                            testFeedback = "Terhubung ke 9Router (${models.size} model tersedia).",
+                            testFeedback = successMsg,
                         )
                     }
+                    _snackbarEvents.tryEmit(successMsg)
                 },
                 onFailure = { err ->
                     val msg = err.message ?: "Tidak dapat terhubung ke 9Router"
@@ -1320,6 +1351,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                             testFeedback = "$msg\nBuka Termux, ketik ai, pilih 1 atau 2.",
                         )
                     }
+                    _snackbarEvents.tryEmit("Pengaturan disimpan, koneksi gagal: $msg")
                 },
             )
         }
@@ -1355,19 +1387,23 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     fun saveCountdown(
         cardIndex: Int,
         name: String,
+        year: Int,
         month: Int,
         day: Int,
         hour: Int,
         minute: Int,
+        repeatYearly: Boolean,
     ) {
         viewModelScope.launch {
             settingsRepository.saveCountdown(
                 cardIndex = cardIndex,
                 name = name,
+                year = year,
                 month = month,
                 day = day,
                 hour = hour,
                 minute = minute,
+                repeatYearly = repeatYearly,
             )
             _snackbarEvents.tryEmit("Hitung mundur disimpan")
         }
