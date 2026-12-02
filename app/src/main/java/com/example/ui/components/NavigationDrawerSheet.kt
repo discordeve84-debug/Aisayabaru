@@ -4,15 +4,24 @@ import android.annotation.SuppressLint
 import android.graphics.Color
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -23,6 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -31,10 +42,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.R
 import com.example.Routes
+import com.example.termux.TermuxLogger
 import com.example.ui.RouterStatus
 
 object DrawerBridgeMapper {
-    const val DRAWER_ASSET_URL = "file:///android_asset/drawer/navigation_drawer_neon_9x16.html"
+    const val DRAWER_ASSET_URL = "file:///android_asset/drawer/navigation_drawer_app.html"
 
     private val validKeys = setOf(
         "home",
@@ -48,14 +60,7 @@ object DrawerBridgeMapper {
         "pengaturan",
     )
 
-    fun buildAppUrl(statusBarTopDp: Int, startClosed: Boolean = true): String {
-        val safeTop = statusBarTopDp.coerceAtLeast(0)
-        return if (startClosed) {
-            "$DRAWER_ASSET_URL?app&top=$safeTop&tutup=1"
-        } else {
-            "$DRAWER_ASSET_URL?app&top=$safeTop"
-        }
-    }
+    private val validStatuses = setOf("on", "starting", "off")
 
     fun routeToActiveKey(route: String?): String = when (route) {
         Routes.HOME -> "home"
@@ -74,6 +79,25 @@ object DrawerBridgeMapper {
     }
 
     fun isValidNavigationKey(key: String): Boolean = key in validKeys
+
+    fun buildSyncScript(
+        activeKey: String,
+        statusKey: String,
+        usedTokens: Long,
+        dailyLimit: Long,
+    ): String {
+        val safeActive = if (activeKey in validKeys) activeKey else "home"
+        val safeStatus = if (statusKey in validStatuses) statusKey else "off"
+        val safeUsed = usedTokens.coerceAtLeast(0L)
+        val safeLimit = dailyLimit.coerceAtLeast(0L)
+        return buildString {
+            append("if(window.Drawer){")
+            append("Drawer.setActive('").append(safeActive).append("');")
+            append("Drawer.setStatus('").append(safeStatus).append("');")
+            append("Drawer.setToken(").append(safeUsed).append(',').append(safeLimit).append(");")
+            append("}")
+        }
+    }
 }
 
 @Composable
@@ -97,10 +121,10 @@ fun HamburgerMenuButton(
     }
 }
 
-private class NeonDrawerJsBridge(
+private class DrawerBridge(
     private val mainHandler: Handler,
     private val onNavigate: (String) -> Unit,
-    private val onCloseDrawer: () -> Unit,
+    private val onClose: () -> Unit,
 ) {
     @JavascriptInterface
     fun navigate(key: String?) {
@@ -111,15 +135,14 @@ private class NeonDrawerJsBridge(
 
     @JavascriptInterface
     fun closeDrawer() {
-        mainHandler.post { onCloseDrawer() }
+        mainHandler.post { onClose() }
     }
 }
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun NeonWebViewDrawerOverlay(
+fun NeonDrawerSheetContent(
     isOpen: Boolean,
-    statusBarTopDp: Int,
     currentRoute: String?,
     routerStatus: RouterStatus,
     todayUsedTokens: Long,
@@ -132,16 +155,12 @@ fun NeonWebViewDrawerOverlay(
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val currentOnNavigate by rememberUpdatedState(onNavigateKey)
     val currentOnClose by rememberUpdatedState(onCloseDrawer)
-    val currentIsOpen by rememberUpdatedState(isOpen)
     val currentActiveKey by rememberUpdatedState(DrawerBridgeMapper.routeToActiveKey(currentRoute))
     val currentStatusKey by rememberUpdatedState(DrawerBridgeMapper.routerStatusToJsStatus(routerStatus))
     val currentUsedTokens by rememberUpdatedState(todayUsedTokens.coerceAtLeast(0L))
     val currentTokenLimit by rememberUpdatedState(dailyTokenLimit.coerceAtLeast(0L))
 
     var isPageLoaded by remember { mutableStateOf(false) }
-    var loadedTopDp by remember { mutableStateOf(statusBarTopDp.coerceAtLeast(0)) }
-
-    val hideRunnableRef = remember { arrayOfNulls<Runnable>(1) }
 
     val webView = remember(context) {
         WebView(context).apply {
@@ -156,7 +175,6 @@ fun NeonWebViewDrawerOverlay(
             isHapticFeedbackEnabled = false
             isLongClickable = false
             setOnLongClickListener { true }
-            visibility = View.GONE
 
             settings.apply {
                 javaScriptEnabled = true
@@ -166,17 +184,22 @@ fun NeonWebViewDrawerOverlay(
                 allowFileAccessFromFileURLs = false
                 @Suppress("DEPRECATION")
                 allowUniversalAccessFromFileURLs = false
-                domStorageEnabled = false
+                domStorageEnabled = true
                 setSupportZoom(false)
                 builtInZoomControls = false
                 displayZoomControls = false
+                useWideViewPort = true
+                loadWithOverviewMode = false
+                textZoom = 100
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
             }
+            setInitialScale(0)
 
             addJavascriptInterface(
-                NeonDrawerJsBridge(
+                DrawerBridge(
                     mainHandler = mainHandler,
                     onNavigate = { key -> currentOnNavigate(key) },
-                    onCloseDrawer = { currentOnClose() },
+                    onClose = { currentOnClose() },
                 ),
                 "Android",
             )
@@ -193,31 +216,23 @@ fun NeonWebViewDrawerOverlay(
                 override fun onPageFinished(view: WebView?, url: String?) {
                     isPageLoaded = true
                     if (view == null) return
-                    val syncScript = buildString {
-                        append("if(window.Drawer){")
-                        append("Drawer.setActive('${currentActiveKey}');")
-                        append("Drawer.setStatus('${currentStatusKey}');")
-                        append("Drawer.setToken(${currentUsedTokens},${currentTokenLimit});")
-                        if (currentIsOpen) {
-                            append("window.dispatchEvent(new Event('resize'));")
-                            append("requestAnimationFrame(function(){requestAnimationFrame(function(){if(window.Drawer)Drawer.open();});});")
-                        }
-                        append("}")
+                    val syncJs = DrawerBridgeMapper.buildSyncScript(
+                        activeKey = currentActiveKey,
+                        statusKey = currentStatusKey,
+                        usedTokens = currentUsedTokens,
+                        dailyLimit = currentTokenLimit,
+                    )
+                    view.evaluateJavascript(syncJs, null)
+                    view.evaluateJavascript(
+                        "innerWidth+'x'+innerHeight+' dpr='+devicePixelRatio",
+                    ) { metrics ->
+                        Log.d("NeonDrawerWebView", "onPageFinished viewport=$metrics")
+                        TermuxLogger.info("Drawer", "WebView viewport=$metrics")
                     }
-                    view.evaluateJavascript(syncScript, null)
                 }
             }
 
-            loadUrl(DrawerBridgeMapper.buildAppUrl(loadedTopDp, startClosed = true))
-        }
-    }
-
-    LaunchedEffect(statusBarTopDp, isOpen) {
-        val safeTop = statusBarTopDp.coerceAtLeast(0)
-        if (!isOpen && safeTop != loadedTopDp) {
-            loadedTopDp = safeTop
-            isPageLoaded = false
-            webView.loadUrl(DrawerBridgeMapper.buildAppUrl(safeTop, startClosed = true))
+            loadUrl(DrawerBridgeMapper.DRAWER_ASSET_URL)
         }
     }
 
@@ -229,54 +244,50 @@ fun NeonWebViewDrawerOverlay(
         currentUsedTokens,
         currentTokenLimit,
     ) {
-        hideRunnableRef[0]?.let { mainHandler.removeCallbacks(it) }
-        hideRunnableRef[0] = null
-
-        if (isOpen) {
-            webView.visibility = View.VISIBLE
-            if (isPageLoaded) {
-                val js = buildString {
-                    append("window.dispatchEvent(new Event('resize'));")
-                    append("if(window.Drawer){")
-                    append("Drawer.setActive('${currentActiveKey}');")
-                    append("Drawer.setStatus('${currentStatusKey}');")
-                    append("Drawer.setToken(${currentUsedTokens},${currentTokenLimit});")
-                    append("requestAnimationFrame(function(){requestAnimationFrame(function(){if(window.Drawer)Drawer.open();});});")
-                    append("}")
-                }
-                webView.evaluateJavascript(js, null)
+        if (!isPageLoaded) return@LaunchedEffect
+        val js = buildString {
+            if (isOpen) {
+                append("window.dispatchEvent(new Event('resize'));")
             }
-        } else {
-            if (webView.visibility == View.VISIBLE) {
-                if (isPageLoaded) {
-                    webView.evaluateJavascript(
-                        "var s=document.getElementById('stage');if(s)s.classList.add('closed');",
-                        null,
-                    )
-                }
-                val hideTask = Runnable {
-                    if (!currentIsOpen) {
-                        webView.visibility = View.GONE
-                    }
-                }
-                hideRunnableRef[0] = hideTask
-                mainHandler.postDelayed(hideTask, 340L)
-            }
+            append(
+                DrawerBridgeMapper.buildSyncScript(
+                    activeKey = currentActiveKey,
+                    statusKey = currentStatusKey,
+                    usedTokens = currentUsedTokens,
+                    dailyLimit = currentTokenLimit,
+                ),
+            )
         }
+        webView.evaluateJavascript(js, null)
     }
 
     DisposableEffect(webView) {
         onDispose {
-            hideRunnableRef[0]?.let { mainHandler.removeCallbacks(it) }
-            hideRunnableRef[0] = null
             webView.removeJavascriptInterface("Android")
             webView.stopLoading()
             webView.destroy()
         }
     }
 
-    AndroidView(
-        factory = { webView },
-        modifier = modifier.testTag("neon_webview_drawer"),
-    )
+    ModalDrawerSheet(
+        drawerContainerColor = ComposeColor.Transparent,
+        drawerContentColor = ComposeColor.White,
+        drawerTonalElevation = 0.dp,
+        drawerShape = RectangleShape,
+        windowInsets = WindowInsets(0, 0, 0, 0),
+        modifier = modifier
+            .width(278.dp)
+            .fillMaxHeight()
+            .statusBarsPadding()
+            .testTag("neon_drawer_sheet"),
+    ) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            AndroidView(
+                factory = { webView },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("neon_webview_drawer"),
+            )
+        }
+    }
 }

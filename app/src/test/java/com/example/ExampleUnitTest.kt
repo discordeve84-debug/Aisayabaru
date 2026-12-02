@@ -843,12 +843,18 @@ class ExampleUnitTest {
         assertEquals("off", mapper.routerStatusToJsStatus(com.example.ui.RouterStatus.Disconnected("offline")))
 
         assertEquals(
-            "file:///android_asset/drawer/navigation_drawer_neon_9x16.html?app&top=37&tutup=1",
-            mapper.buildAppUrl(statusBarTopDp = 37, startClosed = true),
+            "file:///android_asset/drawer/navigation_drawer_app.html",
+            mapper.DRAWER_ASSET_URL,
         )
+
         assertEquals(
-            "file:///android_asset/drawer/navigation_drawer_neon_9x16.html?app&top=0",
-            mapper.buildAppUrl(statusBarTopDp = -5, startClosed = false),
+            "if(window.Drawer){Drawer.setActive('chat');Drawer.setStatus('on');Drawer.setToken(12500,100000);}",
+            mapper.buildSyncScript(
+                activeKey = "chat",
+                statusKey = "on",
+                usedTokens = 12_500L,
+                dailyLimit = 100_000L,
+            ),
         )
 
         listOf("home", "chat", "persona", "statistik", "security", "file", "router", "opencode", "pengaturan").forEach {

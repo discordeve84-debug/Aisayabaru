@@ -160,7 +160,7 @@ fun SettingsScreen(
         BuildConfig.VERSION_NAME.takeIf { it.isNotBlank() } ?: runCatching {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "2.8" }
+        }.getOrNull().orEmpty().ifBlank { "2.9" }
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
