@@ -142,13 +142,15 @@ fun HomeScreen(
         repeatYearly: Boolean,
     ) -> Unit,
     modifier: Modifier = Modifier,
+    pauseBackgroundUpdates: Boolean = false,
     sharedTransitionScope: SharedTransitionScope? = null,
     animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var nowDateTime by remember { mutableStateOf(LocalDateTime.now()) }
-    LaunchedEffect(lifecycleOwner) {
+    LaunchedEffect(lifecycleOwner, pauseBackgroundUpdates) {
+        if (pauseBackgroundUpdates) return@LaunchedEffect
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
                 nowDateTime = LocalDateTime.now()

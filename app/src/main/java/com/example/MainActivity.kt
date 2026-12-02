@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -30,13 +31,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -46,6 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.platform.LocalContext
@@ -68,6 +70,7 @@ import com.example.ui.AiSayaViewModel
 import com.example.ui.components.HermesFilePickerSheet
 import com.example.ui.components.HermesFolderSelectorSheet
 import com.example.ui.components.NeonDrawerSheetContent
+import com.example.ui.components.rememberPreloadedDrawerWebView
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.DebugScreen
 import com.example.ui.screens.HomeScreen
@@ -82,6 +85,7 @@ import com.example.ui.theme.MagentaBg
 import com.example.ui.theme.MagentaCard
 import com.example.ui.theme.MagentaText
 import com.example.util.BrowserLauncher
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 object Routes {
@@ -165,13 +169,28 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     var skipNextStartForConfigChange by rememberSaveable { mutableStateOf(false) }
     var suppressNextBackgroundAutoStop by rememberSaveable { mutableStateOf(false) }
 
-    val drawerState = rememberDrawerState(DrawerValue.Closed)
+    val drawerState = remember { DrawerState(initialValue = DrawerValue.Closed) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
     BackHandler(enabled = drawerState.isOpen) {
         scope.launch { drawerState.close() }
+    }
+
+    LaunchedEffect(drawerState) {
+        snapshotFlow { Triple(drawerState.currentValue, drawerState.targetValue, drawerState.isAnimationRunning) }
+            .distinctUntilChanged()
+            .collect { (current, target, animating) ->
+                if (target == DrawerValue.Open) {
+                    Log.d("Drawer", "open dari: ${Throwable().stackTrace.getOrNull(1)} (current=$current, animating=$animating)")
+                } else {
+                    Log.d("Drawer", "state current=$current target=$target animating=$animating")
+                }
+                if (!animating && current == DrawerValue.Open) {
+                    viewModel.refreshDailyWindow()
+                }
+            }
     }
 
     LaunchedEffect(Unit) {
@@ -298,7 +317,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     }
 
     val openDrawer: () -> Unit = {
-        viewModel.refreshDailyWindow()
+        Log.d("Drawer", "open dari: " + Throwable().stackTrace.getOrNull(1))
         scope.launch { drawerState.open() }
     }
 
@@ -358,37 +377,43 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         }
     }
 
+    val drawerWebViewHolder = rememberPreloadedDrawerWebView(
+        currentRoute = currentRoute,
+        routerStatus = routerStatus,
+        todayUsedTokens = todayUsedTokens,
+        dailyTokenLimit = settings.dailyTokenLimit,
+        onNavigateKey = { key ->
+            when (key) {
+                "home" -> navigateToTab(Routes.HOME)
+                "chat" -> navigateToTab(Routes.CHAT)
+                "persona" -> navigateToTab(Routes.PERSONALITY)
+                "statistik" -> navigateToTab(Routes.STATS)
+                "security" -> navigateToTab(Routes.SECURITY)
+                "file" -> openHermesSheet(true)
+                "router" -> openDashboard()
+                "opencode" -> openOpenCodeWeb()
+                "pengaturan" -> navigateToTab(Routes.SETTINGS)
+            }
+            scope.launch { drawerState.close() }
+        },
+        onCloseDrawer = {
+            scope.launch { drawerState.close() }
+        },
+    )
+
     ModalNavigationDrawer(
         drawerState = drawerState,
         gesturesEnabled = !showIntroSplash && currentRoute != Routes.DEBUG && !showHermesSheet && !showFolderSelectorSheet,
         scrimColor = ComposeColor.Black.copy(alpha = 0.58f),
         drawerContent = {
-            if (!showIntroSplash) {
-                NeonDrawerSheetContent(
-                    isOpen = drawerState.isOpen || drawerState.targetValue == DrawerValue.Open,
-                    currentRoute = currentRoute,
-                    routerStatus = routerStatus,
-                    todayUsedTokens = todayUsedTokens,
-                    dailyTokenLimit = settings.dailyTokenLimit,
-                    onNavigateKey = { key ->
-                        when (key) {
-                            "home" -> navigateToTab(Routes.HOME)
-                            "chat" -> navigateToTab(Routes.CHAT)
-                            "persona" -> navigateToTab(Routes.PERSONALITY)
-                            "statistik" -> navigateToTab(Routes.STATS)
-                            "security" -> navigateToTab(Routes.SECURITY)
-                            "file" -> openHermesSheet(true)
-                            "router" -> openDashboard()
-                            "opencode" -> openOpenCodeWeb()
-                            "pengaturan" -> navigateToTab(Routes.SETTINGS)
-                        }
-                        scope.launch { drawerState.close() }
-                    },
-                    onCloseDrawer = {
-                        scope.launch { drawerState.close() }
-                    },
-                )
-            }
+            NeonDrawerSheetContent(
+                drawerHolder = drawerWebViewHolder,
+                drawerState = drawerState,
+                currentRoute = currentRoute,
+                routerStatus = routerStatus,
+                todayUsedTokens = todayUsedTokens,
+                dailyTokenLimit = settings.dailyTokenLimit,
+            )
         },
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -460,6 +485,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                             viewModel.saveCountdown(cardIndex, name, year, month, day, hour, minute, repeatYearly)
                                         },
                                         modifier = Modifier.statusBarsPadding(),
+                                        pauseBackgroundUpdates = drawerState.isAnimationRunning || drawerState.currentValue == DrawerValue.Open,
                                         sharedTransitionScope = this@SharedTransitionLayout,
                                         animatedVisibilityScope = this@AnimatedContent,
                                     )
