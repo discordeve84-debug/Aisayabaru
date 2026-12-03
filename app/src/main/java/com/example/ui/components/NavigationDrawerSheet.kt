@@ -24,13 +24,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.ripple.RippleAlpha
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
-import androidx.compose.material.ripple.RippleAlpha
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -42,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
@@ -54,7 +53,6 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.toPath
 import androidx.compose.ui.input.pointer.pointerInput
@@ -105,18 +103,23 @@ data class DrawerHotspotSpec(
     val destination: DrawerDestination? = null,
 )
 
+data class HotspotBoundsPx(
+    val x: Int,
+    val y: Int,
+    val width: Int,
+    val height: Int,
+)
+
 object DrawerLayoutConfig {
-    const val SOURCE_FULL_WIDTH_PX = 941f
-    const val SOURCE_ART_WIDTH_PX = 784f
-    const val SOURCE_ART_HEIGHT_PX = 1672f
-    const val DRAWER_WIDTH_FRACTION = SOURCE_ART_WIDTH_PX / SOURCE_FULL_WIDTH_PX // ~0.8331562f (83.3%)
-    const val DRAWER_IMAGE_ASPECT_RATIO = SOURCE_ART_WIDTH_PX / SOURCE_ART_HEIGHT_PX // 784 / 1672
+    const val SOURCE_FULL_WIDTH_PX = 1080f
+    const val SOURCE_ART_WIDTH_PX = 900f
+    const val SOURCE_ART_HEIGHT_PX = 2400f
+    const val DRAWER_WIDTH_FRACTION = SOURCE_ART_WIDTH_PX / SOURCE_FULL_WIDTH_PX // 0.8333333f (83.33%)
+    const val DRAWER_IMAGE_ASPECT_RATIO = SOURCE_ART_WIDTH_PX / SOURCE_ART_HEIGHT_PX // 3:8 (0.375f)
     const val DRAWER_ANIMATION_DURATION_MS = 250
     val DrawerEasing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1.0f)
 
     val DrawerSheetBgColor = Color(0xFF12060F)
-    val DrawerFillGradientTop = Color(0xFF0A0008).copy(alpha = 0.35f)
-    val DrawerFillGradientBottom = Color(0xFF0A0008).copy(alpha = 0.92f)
     val DrawerScrimColor = Color.Black.copy(alpha = 0.60f)
     val HotspotPressHighlight = Color.White.copy(alpha = 0.12f)
     val LoveButtonPink = Color(0xFFFF3FB8)
@@ -126,9 +129,9 @@ object DrawerLayoutConfig {
             id = "close",
             label = "Tutup",
             leftFraction = 0.8712f,
-            topFraction = 0.0478f,
+            topFraction = 0.0382f,
             widthFraction = 0.1148f,
-            heightFraction = 0.0538f,
+            heightFraction = 0.0430f,
             isCircle = true,
             destination = null,
         ),
@@ -136,81 +139,81 @@ object DrawerLayoutConfig {
             id = "home",
             label = DrawerDestination.HOME.label,
             leftFraction = 0.0383f,
-            topFraction = 0.3678f,
+            topFraction = 0.2920f,
             widthFraction = 0.9273f,
-            heightFraction = 0.0538f,
+            heightFraction = 0.0530f,
             destination = DrawerDestination.HOME,
         ),
         DrawerHotspotSpec(
             id = "chat",
             label = DrawerDestination.CHAT.label,
             leftFraction = 0.0383f,
-            topFraction = 0.4246f,
+            topFraction = 0.3491f,
             widthFraction = 0.9273f,
-            heightFraction = 0.0520f,
+            heightFraction = 0.0566f,
             destination = DrawerDestination.CHAT,
         ),
         DrawerHotspotSpec(
             id = "persona",
             label = DrawerDestination.PERSONALITY.label,
             leftFraction = 0.0383f,
-            topFraction = 0.4785f,
+            topFraction = 0.4107f,
             widthFraction = 0.9273f,
-            heightFraction = 0.0508f,
+            heightFraction = 0.0538f,
             destination = DrawerDestination.PERSONALITY,
         ),
         DrawerHotspotSpec(
             id = "statistik",
             label = DrawerDestination.STATS.label,
             leftFraction = 0.0383f,
-            topFraction = 0.5311f,
+            topFraction = 0.4686f,
             widthFraction = 0.9273f,
-            heightFraction = 0.0502f,
+            heightFraction = 0.0533f,
             destination = DrawerDestination.STATS,
         ),
         DrawerHotspotSpec(
             id = "security",
             label = DrawerDestination.SECURITY.label,
             leftFraction = 0.0383f,
-            topFraction = 0.5831f,
+            topFraction = 0.5274f,
             widthFraction = 0.9273f,
-            heightFraction = 0.0508f,
+            heightFraction = 0.0542f,
             destination = DrawerDestination.SECURITY,
         ),
         DrawerHotspotSpec(
             id = "file",
             label = DrawerDestination.HERMES.label,
             leftFraction = 0.0383f,
-            topFraction = 0.6639f,
+            topFraction = 0.6220f,
             widthFraction = 0.9273f,
-            heightFraction = 0.0508f,
+            heightFraction = 0.0562f,
             destination = DrawerDestination.HERMES,
         ),
         DrawerHotspotSpec(
             id = "router",
             label = DrawerDestination.DASHBOARD.label,
             leftFraction = 0.0383f,
-            topFraction = 0.7147f,
+            topFraction = 0.6837f,
             widthFraction = 0.9273f,
-            heightFraction = 0.0467f,
+            heightFraction = 0.0495f,
             destination = DrawerDestination.DASHBOARD,
         ),
         DrawerHotspotSpec(
             id = "opencode",
             label = DrawerDestination.OPENCODE.label,
             leftFraction = 0.0383f,
-            topFraction = 0.7626f,
+            topFraction = 0.7387f,
             widthFraction = 0.9273f,
-            heightFraction = 0.0449f,
+            heightFraction = 0.0495f,
             destination = DrawerDestination.OPENCODE,
         ),
         DrawerHotspotSpec(
             id = "pengaturan",
             label = DrawerDestination.SETTINGS.label,
             leftFraction = 0.0536f,
-            topFraction = 0.9228f,
+            topFraction = 0.8969f,
             widthFraction = 0.8865f,
-            heightFraction = 0.0562f,
+            heightFraction = 0.0529f,
             destination = DrawerDestination.SETTINGS,
         ),
     )
@@ -221,8 +224,79 @@ object DrawerLayoutConfig {
     fun computeArtworkHeightPx(drawerWidthPx: Int): Int =
         (drawerWidthPx.coerceAtLeast(1) * (SOURCE_ART_HEIGHT_PX / SOURCE_ART_WIDTH_PX)).roundToInt()
 
-    fun computeBottomFillHeightPx(sheetHeightPx: Int, artworkHeightPx: Int): Int =
-        if (sheetHeightPx > artworkHeightPx) (sheetHeightPx - artworkHeightPx + 1) else 0
+    /**
+     * Artwork aligns to BottomStart inside the full-height sheet:
+     * - On 9:20 (e.g. 1080x2400): offset = 0 (exact fit, zero top or bottom gap)
+     * - On shorter screens (e.g. 9:19.5): offset < 0 (clips slightly at very top, menus remain intact)
+     * - On taller screens (> 9:20): offset > 0 (top gap filled with #12060F)
+     */
+    fun computeArtworkTopOffsetPx(sheetHeightPx: Int, artworkHeightPx: Int): Int =
+        sheetHeightPx - artworkHeightPx
+
+    fun computeTopFillHeightPx(sheetHeightPx: Int, artworkHeightPx: Int): Int =
+        (sheetHeightPx - artworkHeightPx).coerceAtLeast(0)
+
+    /**
+     * Computes pixel bounds for each hotspot inside the artwork box, expanding touch height
+     * symmetrically up to [minTouchPx] (48dp) without overlapping adjacent menu rows.
+     */
+    fun computeHotspotBoundsPx(
+        boxWidthPx: Int,
+        boxHeightPx: Int,
+        minTouchPx: Int,
+    ): List<HotspotBoundsPx> {
+        val wF = boxWidthPx.toFloat()
+        val hF = boxHeightPx.toFloat()
+        val menuSpots = hotspots.filter { it.destination != null }.sortedBy { it.topFraction }
+        return hotspots.map { spot ->
+            val rawW = (wF * spot.widthFraction).roundToInt().coerceAtLeast(1)
+            val rawH = (hF * spot.heightFraction).roundToInt().coerceAtLeast(1)
+            val rawX = (wF * spot.leftFraction).roundToInt()
+            val rawY = (hF * spot.topFraction).roundToInt()
+
+            if (spot.isCircle) {
+                val targetW = maxOf(rawW, minTouchPx).coerceAtMost(boxWidthPx)
+                val targetH = maxOf(rawH, minTouchPx).coerceAtMost(boxHeightPx)
+                val x = (rawX - (targetW - rawW) / 2).coerceIn(0, (boxWidthPx - targetW).coerceAtLeast(0))
+                val y = (rawY - (targetH - rawH) / 2).coerceIn(0, (boxHeightPx - targetH).coerceAtLeast(0))
+                HotspotBoundsPx(x = x, y = y, width = targetW, height = targetH)
+            } else {
+                val menuIndex = menuSpots.indexOf(spot)
+                val minAllowedY = if (menuIndex > 0) {
+                    val prev = menuSpots[menuIndex - 1]
+                    val prevBottom = prev.topFraction + prev.heightFraction
+                    (hF * ((prevBottom + spot.topFraction) * 0.5f)).roundToInt()
+                } else {
+                    0
+                }
+                val maxAllowedBottom = if (menuIndex in 0 until menuSpots.lastIndex) {
+                    val next = menuSpots[menuIndex + 1]
+                    val curBottom = spot.topFraction + spot.heightFraction
+                    (hF * ((curBottom + next.topFraction) * 0.5f)).roundToInt()
+                } else {
+                    boxHeightPx
+                }
+
+                val needed = (minTouchPx - rawH).coerceAtLeast(0)
+                val maxGrowUp = (rawY - minAllowedY).coerceAtLeast(0)
+                val maxGrowDown = (maxAllowedBottom - (rawY + rawH)).coerceAtLeast(0)
+                var growUp = minOf(needed / 2, maxGrowUp)
+                var growDown = minOf(needed - growUp, maxGrowDown)
+                if (growUp + growDown < needed) {
+                    val extraUp = minOf(needed - growUp - growDown, (maxGrowUp - growUp).coerceAtLeast(0))
+                    growUp += extraUp
+                }
+                val finalY = (rawY - growUp).coerceAtLeast(0)
+                val finalH = (rawH + growUp + growDown).coerceAtMost(boxHeightPx - finalY)
+                HotspotBoundsPx(
+                    x = rawX.coerceIn(0, (boxWidthPx - rawW).coerceAtLeast(0)),
+                    y = finalY,
+                    width = rawW,
+                    height = finalH,
+                )
+            }
+        }
+    }
 
     fun routeForDestination(destination: DrawerDestination): String? = when (destination) {
         DrawerDestination.HOME -> Routes.HOME
@@ -247,50 +321,29 @@ object DrawerImagePreloader {
     fun preload(context: Context, targetDrawerWidthPx: Int = computeDefaultArtWidthPx(context)) {
         val safeWidth = targetDrawerWidthPx.coerceIn(300, 1440)
         val artHeight = DrawerLayoutConfig.computeArtworkHeightPx(safeWidth)
-        val loader = context.imageLoader
-
-        loader.enqueue(
+        context.imageLoader.enqueue(
             ImageRequest.Builder(context)
-                .data(R.drawable.drawer_baru)
+                .data(R.drawable.drawer_baru_900x2400)
                 .size(Size(safeWidth, artHeight))
-                .dispatcher(Dispatchers.IO)
-                .memoryCachePolicy(CachePolicy.ENABLED)
-                .build(),
-        )
-        loader.enqueue(
-            ImageRequest.Builder(context)
-                .data(R.drawable.drawer_isi_bawah)
-                .size(Size(safeWidth, 16))
                 .dispatcher(Dispatchers.IO)
                 .memoryCachePolicy(CachePolicy.ENABLED)
                 .build(),
         )
     }
 
-    suspend fun decodeBitmaps(
+    suspend fun decodeArtBitmap(
         context: Context,
         targetDrawerWidthPx: Int,
-    ): Pair<ImageBitmap?, ImageBitmap?> = withContext(Dispatchers.IO) {
+    ): ImageBitmap? = withContext(Dispatchers.IO) {
         val safeWidth = targetDrawerWidthPx.coerceIn(300, 1440)
         val artHeight = DrawerLayoutConfig.computeArtworkHeightPx(safeWidth)
-        val loader = context.imageLoader
-
-        val artRequest = ImageRequest.Builder(context)
-            .data(R.drawable.drawer_baru)
+        val request = ImageRequest.Builder(context)
+            .data(R.drawable.drawer_baru_900x2400)
             .size(Size(safeWidth, artHeight))
             .dispatcher(Dispatchers.IO)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .build()
-        val fillRequest = ImageRequest.Builder(context)
-            .data(R.drawable.drawer_isi_bawah)
-            .size(Size(safeWidth, 16))
-            .dispatcher(Dispatchers.IO)
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .build()
-
-        val artBitmap = (loader.execute(artRequest).drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()
-        val fillBitmap = (loader.execute(fillRequest).drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()
-        artBitmap to fillBitmap
+        (context.imageLoader.execute(request).drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()
     }
 }
 
@@ -393,16 +446,14 @@ fun EdgeToEdgeDrawerHost(
     val drawerWidthPxInt = drawerWidthPx.roundToInt().coerceAtLeast(1)
 
     var artBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
-    var fillBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
 
     LaunchedEffect(allowPreload, drawerWidthPxInt) {
         if (allowPreload) {
-            val (decodedArt, decodedFill) = DrawerImagePreloader.decodeBitmaps(
+            val decodedArt = DrawerImagePreloader.decodeArtBitmap(
                 context = context,
                 targetDrawerWidthPx = drawerWidthPxInt,
             )
             if (decodedArt != null) artBitmap = decodedArt
-            if (decodedFill != null) fillBitmap = decodedFill
         }
     }
 
@@ -434,10 +485,9 @@ fun EdgeToEdgeDrawerHost(
                     .testTag("drawer_scrim"),
             )
 
-            // Edge-to-edge drawer container: starts at y = 0, spans full height, width = 83.3% screen.
+            // Edge-to-edge drawer container: y = 0..bottom, width = 83.33% screen, artwork aligned BottomStart.
             Layout(
                 content = {
-                    // Child 0: Original 784:1672 artwork box (never stretched) + percentage hotspots
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -459,7 +509,7 @@ fun EdgeToEdgeDrawerHost(
                             )
                         } else {
                             Image(
-                                painter = painterResource(id = R.drawable.drawer_baru),
+                                painter = painterResource(id = R.drawable.drawer_baru_900x2400),
                                 contentDescription = null,
                                 contentScale = ContentScale.FillBounds,
                                 modifier = absorbModifier,
@@ -470,41 +520,6 @@ fun EdgeToEdgeDrawerHost(
                             enabled = isOpen,
                             onCloseDrawer = onCloseDrawer,
                             onSelectDestination = onSelectDestination,
-                        )
-                    }
-
-                    // Child 1: Bottom fill strip + dark vertical gradient for screens taller than 9:16
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(Unit) {
-                                detectTapGestures { }
-                            },
-                    ) {
-                        if (fillBitmap != null) {
-                            Image(
-                                bitmap = fillBitmap!!,
-                                contentDescription = null,
-                                contentScale = ContentScale.FillBounds,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            Image(
-                                painter = painterResource(id = R.drawable.drawer_isi_bawah),
-                                contentDescription = null,
-                                contentScale = ContentScale.FillBounds,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0f to DrawerLayoutConfig.DrawerFillGradientTop,
-                                        1f to DrawerLayoutConfig.DrawerFillGradientBottom,
-                                    ),
-                                ),
                         )
                     }
                 },
@@ -524,17 +539,12 @@ fun EdgeToEdgeDrawerHost(
                 val artPlaceable = measurables[0].measure(
                     Constraints.fixed(width = width, height = artHeight),
                 )
-                val fillHeight = DrawerLayoutConfig.computeBottomFillHeightPx(sheetHeight, artHeight)
-                val fillPlaceable = if (fillHeight > 0 && measurables.size > 1) {
-                    measurables[1].measure(Constraints.fixed(width = width, height = fillHeight))
-                } else {
-                    null
-                }
+                val topOffsetY = DrawerLayoutConfig.computeArtworkTopOffsetPx(
+                    sheetHeightPx = sheetHeight,
+                    artworkHeightPx = artHeight,
+                )
                 layout(width, sheetHeight) {
-                    artPlaceable.placeRelative(0, 0)
-                    if (fillPlaceable != null) {
-                        fillPlaceable.placeRelative(0, (artHeight - 1).coerceAtLeast(0))
-                    }
+                    artPlaceable.placeRelative(0, topOffsetY)
                 }
             }
         }
@@ -599,25 +609,19 @@ private fun DrawerHotspotsOverlay(
             },
             modifier = Modifier.fillMaxSize(),
         ) { measurables, constraints ->
-            val boxW = constraints.maxWidth.toFloat()
-            val boxH = constraints.maxHeight.toFloat()
-            val minCloseTouchPx = 48.dp.roundToPx()
+            val minTouchPx = 48.dp.roundToPx()
+            val boundsList = DrawerLayoutConfig.computeHotspotBoundsPx(
+                boxWidthPx = constraints.maxWidth,
+                boxHeightPx = constraints.maxHeight,
+                minTouchPx = minTouchPx,
+            )
             val measured = measurables.mapIndexed { index, measurable ->
-                val spot = hotspots[index]
-                val w = (boxW * spot.widthFraction).roundToInt().coerceAtLeast(1)
-                val h = (boxH * spot.heightFraction).roundToInt().coerceAtLeast(1)
-                val finalW = if (spot.isCircle) maxOf(w, minCloseTouchPx) else w
-                val finalH = if (spot.isCircle) maxOf(h, minCloseTouchPx) else h
-                Triple(measurable.measure(Constraints.fixed(finalW, finalH)), spot, Pair(finalW - w, finalH - h))
+                val bounds = boundsList[index]
+                measurable.measure(Constraints.fixed(bounds.width, bounds.height)) to bounds
             }
             layout(constraints.maxWidth, constraints.maxHeight) {
-                measured.forEach { (placeable, spot, extra) ->
-                    val x = (boxW * spot.leftFraction).roundToInt() - (extra.first / 2)
-                    val y = (boxH * spot.topFraction).roundToInt() - (extra.second / 2)
-                    placeable.placeRelative(
-                        x = x.coerceIn(0, (constraints.maxWidth - placeable.width).coerceAtLeast(0)),
-                        y = y.coerceIn(0, (constraints.maxHeight - placeable.height).coerceAtLeast(0)),
-                    )
+                measured.forEach { (placeable, bounds) ->
+                    placeable.placeRelative(x = bounds.x, y = bounds.y)
                 }
             }
         }

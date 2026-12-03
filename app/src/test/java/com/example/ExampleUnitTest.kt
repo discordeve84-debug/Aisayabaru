@@ -839,31 +839,28 @@ class ExampleUnitTest {
         assertEquals(23, BuildConfig.VERSION_CODE)
         assertEquals("3.2-debug", BuildConfig.VERSION_NAME)
 
-        // Width is 83.3% (784 / 941) of screen width
-        assertEquals(784f / 941f, cfg.DRAWER_WIDTH_FRACTION, 0.0001f)
-        assertEquals(784f / 1672f, cfg.DRAWER_IMAGE_ASPECT_RATIO, 0.0001f)
+        // Width is 83.33% (900 / 1080) of screen width, image aspect ratio 3:8 (900 / 2400)
+        assertEquals(900f / 1080f, cfg.DRAWER_WIDTH_FRACTION, 0.0001f)
+        assertEquals(900f / 2400f, cfg.DRAWER_IMAGE_ASPECT_RATIO, 0.0001f)
 
-        // 1) Reference 9:16 screenshot (941x1672): drawer width 784, art height 1672, bottom fill 0
-        val w916 = kotlin.math.round(cfg.computeDrawerWidthDp(941f)).toInt()
-        assertEquals(784, w916)
-        val artH916 = cfg.computeArtworkHeightPx(w916)
-        assertEquals(1672, artH916)
-        assertEquals(0, cfg.computeBottomFillHeightPx(sheetHeightPx = 1672, artworkHeightPx = artH916))
+        // 1) Target phone 1080x2400 (9:20): drawer width 900, art height 2400, offset 0 (no top or bottom gap)
+        val w920 = kotlin.math.round(cfg.computeDrawerWidthDp(1080f)).toInt()
+        assertEquals(900, w920)
+        val artH920 = cfg.computeArtworkHeightPx(w920)
+        assertEquals(2400, artH920)
+        assertEquals(0, cfg.computeArtworkTopOffsetPx(sheetHeightPx = 2400, artworkHeightPx = artH920))
+        assertEquals(0, cfg.computeTopFillHeightPx(sheetHeightPx = 2400, artworkHeightPx = artH920))
 
-        // 2) Tall screen 9:19.5 (1080x2340): drawer width 900, art height preserves 784:1672, bottom fill > 0
-        val w195 = kotlin.math.round(cfg.computeDrawerWidthDp(1080f)).toInt()
-        assertEquals(900, w195)
-        val artH195 = cfg.computeArtworkHeightPx(w195)
-        assertEquals(kotlin.math.round(w195 * (1672f / 784f)).toInt(), artH195)
-        val fill195 = cfg.computeBottomFillHeightPx(sheetHeightPx = 2340, artworkHeightPx = artH195)
-        assertEquals(2340 - artH195 + 1, fill195)
+        // 2) Shorter screen 9:19.5 (1080x2340): BottomStart anchor gives -60px offset at top, menus stay intact
+        assertEquals(-60, cfg.computeArtworkTopOffsetPx(sheetHeightPx = 2340, artworkHeightPx = artH920))
+        assertEquals(0, cfg.computeTopFillHeightPx(sheetHeightPx = 2340, artworkHeightPx = artH920))
 
-        // 3) Tall screen 9:20 (1080x2400): bottom fill covers remaining area
-        val fill20 = cfg.computeBottomFillHeightPx(sheetHeightPx = 2400, artworkHeightPx = artH195)
-        assertEquals(2400 - artH195 + 1, fill20)
+        // 3) Shorter screen 9:16 (1080x1920): BottomStart anchor keeps 3:8 ratio without stretching
+        assertEquals(-480, cfg.computeArtworkTopOffsetPx(sheetHeightPx = 1920, artworkHeightPx = artH920))
 
-        // 4) Shorter screen (< 9:16, e.g. 1080x1600): art keeps 784:1672 aspect ratio, bottom fill is 0 (clips bottom cleanly)
-        assertEquals(0, cfg.computeBottomFillHeightPx(sheetHeightPx = 1600, artworkHeightPx = artH195))
+        // 4) Taller screen > 9:20 (e.g. 1080x2520): top gap filled cleanly with #12060F
+        assertEquals(120, cfg.computeArtworkTopOffsetPx(sheetHeightPx = 2520, artworkHeightPx = artH920))
+        assertEquals(120, cfg.computeTopFillHeightPx(sheetHeightPx = 2520, artworkHeightPx = artH920))
 
         // All 10 hotspots (1 close + 9 navigation destinations) valid and non-overlapping vertically for menus
         assertEquals(10, cfg.hotspots.size)
@@ -874,11 +871,16 @@ class ExampleUnitTest {
             assertEquals(true, spot.topFraction >= 0f && spot.topFraction + spot.heightFraction <= 1f)
             assertEquals(true, spot.widthFraction > 0f && spot.heightFraction > 0f)
         }
-        val sortedNav = navHotspots.sortedBy { it.topFraction }
-        for (i in 0 until sortedNav.size - 1) {
-            val currentBottom = sortedNav[i].topFraction + sortedNav[i].heightFraction
-            assertEquals(true, currentBottom <= sortedNav[i + 1].topFraction + 0.001f)
+
+        // Verify 48dp touch expansion on 1080x2400 (density ~2.625 => 48dp = 126px) never overlaps neighbors
+        val bounds = cfg.computeHotspotBoundsPx(boxWidthPx = 900, boxHeightPx = 2400, minTouchPx = 126)
+        assertEquals(10, bounds.size)
+        val navBounds = bounds.drop(1) // index 0 is close button
+        for (i in 0 until navBounds.size - 1) {
+            assertEquals(true, navBounds[i].y + navBounds[i].height <= navBounds[i + 1].y)
         }
+        assertEquals(true, bounds[0].height >= 126)
+        assertEquals(true, bounds[0].width >= 126)
 
         // Route mapping covers all drawer destinations
         assertEquals(Routes.HOME, cfg.routeForDestination(com.example.ui.components.DrawerDestination.HOME))

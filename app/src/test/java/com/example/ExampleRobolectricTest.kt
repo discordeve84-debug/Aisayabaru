@@ -202,8 +202,7 @@ class ExampleRobolectricTest {
             R.drawable.header_2,
             R.drawable.gambar_samping_1,
             R.drawable.gambar_samping_2,
-            R.drawable.drawer_baru,
-            R.drawable.drawer_isi_bawah,
+            R.drawable.drawer_baru_900x2400,
         )
         appDrawables.forEach { resId ->
             assertEquals(true, context.resources.getDrawable(resId, null) != null)
