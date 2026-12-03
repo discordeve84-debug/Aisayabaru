@@ -192,38 +192,18 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `drawer and v2_1 drawables exist and version matches 3_1`() {
+    fun `drawer drawables exist and version matches 3_2`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(22, BuildConfig.VERSION_CODE)
-        assertEquals("3.1-debug", BuildConfig.VERSION_NAME)
+        assertEquals(23, BuildConfig.VERSION_CODE)
+        assertEquals("3.2-debug", BuildConfig.VERSION_NAME)
 
         val appDrawables = listOf(
             R.drawable.header_1,
             R.drawable.header_2,
             R.drawable.gambar_samping_1,
             R.drawable.gambar_samping_2,
-            R.drawable.drawer_home_normal,
-            R.drawable.drawer_home_aktif,
-            R.drawable.drawer_chat_normal,
-            R.drawable.drawer_chat_aktif,
-            R.drawable.drawer_personality_normal,
-            R.drawable.drawer_personality_aktif,
-            R.drawable.drawer_statistik_normal,
-            R.drawable.drawer_statistik_aktif,
-            R.drawable.drawer_security_normal,
-            R.drawable.drawer_security_aktif,
-            R.drawable.drawer_folder_normal,
-            R.drawable.drawer_folder_aktif,
-            R.drawable.drawer_dashboard_normal,
-            R.drawable.drawer_dashboard_aktif,
-            R.drawable.drawer_kode_normal,
-            R.drawable.drawer_kode_aktif,
-            R.drawable.drawer_pengaturan_normal,
-            R.drawable.drawer_pengaturan_aktif,
-            R.drawable.drawer_menu,
-            R.drawable.drawer_menu_aktif,
-            R.drawable.drawer_tutup,
-            R.drawable.drawer_tutup_normal,
+            R.drawable.drawer_baru,
+            R.drawable.drawer_isi_bawah,
         )
         appDrawables.forEach { resId ->
             assertEquals(true, context.resources.getDrawable(resId, null) != null)

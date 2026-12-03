@@ -114,6 +114,7 @@ import com.example.ui.LocationUiState
 import com.example.ui.SettingsDraftState
 import com.example.ui.components.CrimsonTextFontFamily
 import com.example.ui.components.DmSansFontFamily
+import com.example.ui.components.LoveMenuButton
 import com.example.ui.theme.MagentaAccentText
 import com.example.ui.theme.MagentaBorder
 import com.example.ui.theme.MagentaCard
@@ -167,7 +168,7 @@ fun SettingsScreen(
         BuildConfig.VERSION_NAME.takeIf { it.isNotBlank() } ?: runCatching {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "3.1" }
+        }.getOrNull().orEmpty().ifBlank { "3.2" }
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -612,17 +613,10 @@ private fun SettingsScrollingHeader(
                 .height(64.dp)
                 .padding(horizontal = 8.dp),
         ) {
-            IconButton(
+            LoveMenuButton(
                 onClick = onMenuClick,
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .testTag("settings_menu_button"),
-            ) {
-                SettingsMenuIcon(
-                    tint = SettingsPalette.TitlePink,
-                    modifier = Modifier.size(26.dp),
-                )
-            }
+                testTag = "settings_menu_button",
+            )
             Spacer(modifier = Modifier.width(2.dp))
             Text(
                 text = "Pengaturan",

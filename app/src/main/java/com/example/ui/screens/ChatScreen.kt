@@ -103,7 +103,7 @@ import com.example.ui.PendingAttachmentUi
 import com.example.ui.RouterStatus
 import com.example.ui.components.DarkOutlinedPillButton
 import com.example.ui.components.GothicAtmosphereBackdrop
-import com.example.ui.components.HamburgerMenuButton
+import com.example.ui.components.LoveMenuButton
 import com.example.ui.components.LiveConnectionIndicator
 import com.example.ui.components.MagentaPillButton
 import com.example.ui.components.WingOrnamentMode
@@ -237,7 +237,7 @@ fun ChatScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             ) {
-                HamburgerMenuButton(
+                LoveMenuButton(
                     onClick = onMenuClick,
                     testTag = "chat_menu_button",
                 )

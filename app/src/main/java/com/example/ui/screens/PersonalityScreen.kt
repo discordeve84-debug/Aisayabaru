@@ -57,7 +57,7 @@ import com.example.data.model.KafkaModelSheet
 import com.example.data.personality.PersonalityTrait
 import com.example.data.personality.SpeechStyle
 import com.example.ui.components.GothicAtmosphereBackdrop
-import com.example.ui.components.HamburgerMenuButton
+import com.example.ui.components.LoveMenuButton
 import com.example.ui.components.MagentaPillButton
 import com.example.ui.components.WingOrnamentMode
 import com.example.ui.theme.MagentaAccentText
@@ -109,7 +109,7 @@ fun PersonalityScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                HamburgerMenuButton(
+                LoveMenuButton(
                     onClick = onMenuClick,
                     testTag = "personality_menu_button",
                 )

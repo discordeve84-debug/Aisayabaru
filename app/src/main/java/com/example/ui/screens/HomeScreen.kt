@@ -87,6 +87,7 @@ import com.example.ui.RouterStatus
 import com.example.ui.components.CountdownEditSheet
 import com.example.ui.components.DmSansFontFamily
 import com.example.ui.components.HomeIcons
+import com.example.ui.components.LoveMenuButton
 import com.example.ui.components.SharedRouterStatusPill
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.MagentaAccentText
@@ -216,19 +217,10 @@ fun HomeScreen(
                         .fillMaxWidth()
                         .height(64.dp),
                 ) {
-                    IconButton(
+                    LoveMenuButton(
                         onClick = onMenuClick,
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .testTag("home_menu_button"),
-                    ) {
-                        Icon(
-                            imageVector = HomeIcons.Menu,
-                            contentDescription = "Buka menu navigasi",
-                            tint = HomePinkTitle,
-                            modifier = Modifier.size(26.dp),
-                        )
-                    }
+                        testTag = "home_menu_button",
+                    )
 
                     Spacer(modifier = Modifier.width(4.dp))
 

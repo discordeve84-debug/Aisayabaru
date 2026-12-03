@@ -832,40 +832,63 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun neonDrawerBridgeMapperMapsRoutesStatusesAndUrls() {
-        val mapper = com.example.ui.components.DrawerBridgeMapper
+    fun edgeToEdgeDrawerLayoutConfigPreservesAspectRatioHotspotsAndVersion() {
+        val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        assertEquals("home", mapper.routeToActiveKey(Routes.HOME))
-        assertEquals("chat", mapper.routeToActiveKey(Routes.CHAT))
-        assertEquals("persona", mapper.routeToActiveKey(Routes.PERSONALITY))
-        assertEquals("statistik", mapper.routeToActiveKey(Routes.STATS))
-        assertEquals("security", mapper.routeToActiveKey(Routes.SECURITY))
-        assertEquals("pengaturan", mapper.routeToActiveKey(Routes.SETTINGS))
-        assertEquals("home", mapper.routeToActiveKey(null))
+        // Version 3.2 (debug)
+        assertEquals(23, BuildConfig.VERSION_CODE)
+        assertEquals("3.2-debug", BuildConfig.VERSION_NAME)
 
-        assertEquals("on", mapper.routerStatusToJsStatus(com.example.ui.RouterStatus.Connected(4)))
-        assertEquals("starting", mapper.routerStatusToJsStatus(com.example.ui.RouterStatus.Starting))
-        assertEquals("starting", mapper.routerStatusToJsStatus(com.example.ui.RouterStatus.Checking))
-        assertEquals("off", mapper.routerStatusToJsStatus(com.example.ui.RouterStatus.Disconnected("offline")))
+        // Width is 83.3% (784 / 941) of screen width
+        assertEquals(784f / 941f, cfg.DRAWER_WIDTH_FRACTION, 0.0001f)
+        assertEquals(784f / 1672f, cfg.DRAWER_IMAGE_ASPECT_RATIO, 0.0001f)
 
-        assertEquals(
-            "file:///android_asset/drawer/navigation_drawer_app.html",
-            mapper.DRAWER_ASSET_URL,
-        )
+        // 1) Reference 9:16 screenshot (941x1672): drawer width 784, art height 1672, bottom fill 0
+        val w916 = kotlin.math.round(cfg.computeDrawerWidthDp(941f)).toInt()
+        assertEquals(784, w916)
+        val artH916 = cfg.computeArtworkHeightPx(w916)
+        assertEquals(1672, artH916)
+        assertEquals(0, cfg.computeBottomFillHeightPx(sheetHeightPx = 1672, artworkHeightPx = artH916))
 
-        assertEquals(
-            "if(window.Drawer){Drawer.setActive('chat');Drawer.setStatus('on');Drawer.setToken(12500,100000);}",
-            mapper.buildSyncScript(
-                activeKey = "chat",
-                statusKey = "on",
-                usedTokens = 12_500L,
-                dailyLimit = 100_000L,
-            ),
-        )
+        // 2) Tall screen 9:19.5 (1080x2340): drawer width 900, art height preserves 784:1672, bottom fill > 0
+        val w195 = kotlin.math.round(cfg.computeDrawerWidthDp(1080f)).toInt()
+        assertEquals(900, w195)
+        val artH195 = cfg.computeArtworkHeightPx(w195)
+        assertEquals(kotlin.math.round(w195 * (1672f / 784f)).toInt(), artH195)
+        val fill195 = cfg.computeBottomFillHeightPx(sheetHeightPx = 2340, artworkHeightPx = artH195)
+        assertEquals(2340 - artH195 + 1, fill195)
 
-        listOf("home", "chat", "persona", "statistik", "security", "file", "router", "opencode", "pengaturan").forEach {
-            assertEquals(true, mapper.isValidNavigationKey(it))
+        // 3) Tall screen 9:20 (1080x2400): bottom fill covers remaining area
+        val fill20 = cfg.computeBottomFillHeightPx(sheetHeightPx = 2400, artworkHeightPx = artH195)
+        assertEquals(2400 - artH195 + 1, fill20)
+
+        // 4) Shorter screen (< 9:16, e.g. 1080x1600): art keeps 784:1672 aspect ratio, bottom fill is 0 (clips bottom cleanly)
+        assertEquals(0, cfg.computeBottomFillHeightPx(sheetHeightPx = 1600, artworkHeightPx = artH195))
+
+        // All 10 hotspots (1 close + 9 navigation destinations) valid and non-overlapping vertically for menus
+        assertEquals(10, cfg.hotspots.size)
+        val navHotspots = cfg.hotspots.filter { it.destination != null }
+        assertEquals(9, navHotspots.size)
+        cfg.hotspots.forEach { spot ->
+            assertEquals(true, spot.leftFraction >= 0f && spot.leftFraction + spot.widthFraction <= 1f)
+            assertEquals(true, spot.topFraction >= 0f && spot.topFraction + spot.heightFraction <= 1f)
+            assertEquals(true, spot.widthFraction > 0f && spot.heightFraction > 0f)
         }
-        assertEquals(false, mapper.isValidNavigationKey("unknown"))
+        val sortedNav = navHotspots.sortedBy { it.topFraction }
+        for (i in 0 until sortedNav.size - 1) {
+            val currentBottom = sortedNav[i].topFraction + sortedNav[i].heightFraction
+            assertEquals(true, currentBottom <= sortedNav[i + 1].topFraction + 0.001f)
+        }
+
+        // Route mapping covers all drawer destinations
+        assertEquals(Routes.HOME, cfg.routeForDestination(com.example.ui.components.DrawerDestination.HOME))
+        assertEquals(Routes.CHAT, cfg.routeForDestination(com.example.ui.components.DrawerDestination.CHAT))
+        assertEquals(Routes.PERSONALITY, cfg.routeForDestination(com.example.ui.components.DrawerDestination.PERSONALITY))
+        assertEquals(Routes.STATS, cfg.routeForDestination(com.example.ui.components.DrawerDestination.STATS))
+        assertEquals(Routes.SECURITY, cfg.routeForDestination(com.example.ui.components.DrawerDestination.SECURITY))
+        assertEquals(Routes.SETTINGS, cfg.routeForDestination(com.example.ui.components.DrawerDestination.SETTINGS))
+        assertEquals(null, cfg.routeForDestination(com.example.ui.components.DrawerDestination.HERMES))
+        assertEquals(null, cfg.routeForDestination(com.example.ui.components.DrawerDestination.DASHBOARD))
+        assertEquals(null, cfg.routeForDestination(com.example.ui.components.DrawerDestination.OPENCODE))
     }
 }

@@ -73,7 +73,7 @@ import com.example.data.security.SecuritySeverity
 import com.example.data.security.SecurityUiState
 import com.example.data.settings.LocationMode
 import com.example.ui.components.GothicAtmosphereBackdrop
-import com.example.ui.components.HamburgerMenuButton
+import com.example.ui.components.LoveMenuButton
 import com.example.ui.components.WingOrnamentMode
 import com.example.ui.theme.MagentaAccentText
 import com.example.ui.theme.MagentaBg
@@ -135,7 +135,7 @@ fun SecurityScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                HamburgerMenuButton(
+                LoveMenuButton(
                     onClick = onMenuClick,
                     testTag = "security_menu_button",
                 )

@@ -57,7 +57,7 @@ import com.example.data.local.StatsBucket
 import com.example.data.local.StatsPeriodTab
 import com.example.data.local.TokenStatsCalculator
 import com.example.data.local.TokenStatsSummary
-import com.example.ui.components.HamburgerMenuButton
+import com.example.ui.components.LoveMenuButton
 import kotlin.math.ceil
 
 private val StatsBackground = Color(0xFF170A14)
@@ -105,7 +105,7 @@ fun TokenStatsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                HamburgerMenuButton(
+                LoveMenuButton(
                     onClick = onMenuClick,
                     testTag = "stats_menu_button",
                 )

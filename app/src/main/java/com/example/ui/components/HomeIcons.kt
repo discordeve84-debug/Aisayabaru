@@ -52,13 +52,6 @@ object HomeIcons {
         }.build()
     }
 
-    val Menu: ImageVector by lazy {
-        strokeIcon(
-            "HomeMenu",
-            listOf("M3 6h18M3 12h18M3 18h12"),
-        )
-    }
-
     val Chat: ImageVector by lazy {
         strokeIcon(
             "HomeChat",

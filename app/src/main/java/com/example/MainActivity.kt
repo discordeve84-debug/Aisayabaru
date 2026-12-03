@@ -9,7 +9,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Looper
-import android.util.Log
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -24,16 +24,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DrawerState
-import androidx.compose.material3.DrawerValue
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
@@ -47,10 +41,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -69,10 +61,11 @@ import com.example.data.settings.AppSettings
 import com.example.data.settings.LastUsedMenu
 import com.example.termux.TermuxController
 import com.example.ui.AiSayaViewModel
+import com.example.ui.components.DrawerDestination
+import com.example.ui.components.DrawerImagePreloader
+import com.example.ui.components.EdgeToEdgeDrawerHost
 import com.example.ui.components.HermesFilePickerSheet
 import com.example.ui.components.HermesFolderSelectorSheet
-import com.example.ui.components.NeonDrawerSheetContent
-import com.example.ui.components.rememberPreloadedDrawerWebView
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.DebugScreen
 import com.example.ui.screens.HomeImagePreloader
@@ -90,7 +83,6 @@ import com.example.ui.theme.MagentaCard
 import com.example.ui.theme.MagentaText
 import com.example.util.BrowserLauncher
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 object Routes {
@@ -107,6 +99,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -178,7 +176,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     var skipNextStartForConfigChange by rememberSaveable { mutableStateOf(false) }
     var suppressNextBackgroundAutoStop by rememberSaveable { mutableStateOf(false) }
 
-    val drawerState = remember { DrawerState(initialValue = DrawerValue.Closed) }
+    var isDrawerOpen by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -187,6 +185,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     LaunchedEffect(showIntroSplash) {
         if (!showIntroSplash) {
             HomeImagePreloader.preload(context)
+            DrawerImagePreloader.preload(context)
             if (keepSplashMounted) {
                 delay(AppMotion.durationMs(context).toLong() + 40L)
                 keepSplashMounted = false
@@ -194,7 +193,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         }
     }
 
-    // Defer WebView, 9Router/Termux, and Hermes indexing until video finishes and transition settles.
+    // Defer drawer bitmap decode, 9Router/Termux, and Hermes indexing until video finishes and transition settles.
     LaunchedEffect(showIntroSplash, keepSplashMounted) {
         if (!showIntroSplash && !keepSplashMounted && !allowDeferredStartup) {
             Looper.myQueue().addIdleHandler {
@@ -204,23 +203,14 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         }
     }
 
-    BackHandler(enabled = drawerState.isOpen) {
-        scope.launch { drawerState.close() }
+    BackHandler(enabled = isDrawerOpen) {
+        isDrawerOpen = false
     }
 
-    LaunchedEffect(drawerState) {
-        snapshotFlow { Triple(drawerState.currentValue, drawerState.targetValue, drawerState.isAnimationRunning) }
-            .distinctUntilChanged()
-            .collect { (current, target, animating) ->
-                if (target == DrawerValue.Open) {
-                    Log.d("Drawer", "open dari: ${Throwable().stackTrace.getOrNull(1)} (current=$current, animating=$animating)")
-                } else {
-                    Log.d("Drawer", "state current=$current target=$target animating=$animating")
-                }
-                if (!animating && current == DrawerValue.Open) {
-                    viewModel.refreshDailyWindow()
-                }
-            }
+    LaunchedEffect(isDrawerOpen) {
+        if (isDrawerOpen) {
+            viewModel.refreshDailyWindow()
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -287,6 +277,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     LaunchedEffect(allowDeferredStartup, pendingForegroundStart) {
         if (allowDeferredStartup) {
             HomeImagePreloader.preload(context)
+            DrawerImagePreloader.preload(context)
             viewModel.triggerDeferredStartupWork()
             if (pendingForegroundStart) {
                 pendingForegroundStart = false
@@ -357,18 +348,21 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                 viewModel.recordLastUsedMenu(LastUsedMenu.SETTINGS)
             }
         }
-        navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
+        if (currentRoute != route) {
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
             }
-            launchSingleTop = true
-            restoreState = true
         }
     }
 
     val openDrawer: () -> Unit = {
-        Log.d("Drawer", "open dari: " + Throwable().stackTrace.getOrNull(1))
-        scope.launch { drawerState.open() }
+        if (!showIntroSplash) {
+            isDrawerOpen = true
+        }
     }
 
     val openBrowserUrl: (String, String) -> Unit = { url, fallbackError ->
@@ -427,56 +421,22 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         }
     }
 
-    ModalNavigationDrawer(
-        drawerState = drawerState,
-        gesturesEnabled = !showIntroSplash && allowDeferredStartup && currentRoute != Routes.DEBUG && !showHermesSheet && !showFolderSelectorSheet,
-        scrimColor = ComposeColor.Black.copy(alpha = 0.58f),
-        drawerContent = {
-            if (allowDeferredStartup) {
-                val drawerWebViewHolder = rememberPreloadedDrawerWebView(
-                    currentRoute = currentRoute,
-                    routerStatus = routerStatus,
-                    todayUsedTokens = todayUsedTokens,
-                    dailyTokenLimit = settings.dailyTokenLimit,
-                    onNavigateKey = { key ->
-                        when (key) {
-                            "home" -> navigateToTab(Routes.HOME)
-                            "chat" -> navigateToTab(Routes.CHAT)
-                            "persona" -> navigateToTab(Routes.PERSONALITY)
-                            "statistik" -> navigateToTab(Routes.STATS)
-                            "security" -> navigateToTab(Routes.SECURITY)
-                            "file" -> openHermesSheet(true)
-                            "router" -> openDashboard()
-                            "opencode" -> openOpenCodeWeb()
-                            "pengaturan" -> navigateToTab(Routes.SETTINGS)
-                        }
-                        scope.launch { drawerState.close() }
-                    },
-                    onCloseDrawer = {
-                        scope.launch { drawerState.close() }
-                    },
-                )
-                NeonDrawerSheetContent(
-                    drawerHolder = drawerWebViewHolder,
-                    drawerState = drawerState,
-                    currentRoute = currentRoute,
-                    routerStatus = routerStatus,
-                    todayUsedTokens = todayUsedTokens,
-                    dailyTokenLimit = settings.dailyTokenLimit,
-                )
-            } else {
-                // Reserve the exact 278.dp drawer sheet width from frame 0 so Closed anchor stays -278.dp without WebView cost.
-                ModalDrawerSheet(
-                    drawerContainerColor = ComposeColor.Transparent,
-                    drawerContentColor = ComposeColor.White,
-                    drawerTonalElevation = 0.dp,
-                    drawerShape = RectangleShape,
-                    windowInsets = WindowInsets(0, 0, 0, 0),
-                    modifier = Modifier
-                        .width(278.dp)
-                        .fillMaxHeight()
-                        .statusBarsPadding(),
-                ) {}
+    EdgeToEdgeDrawerHost(
+        isOpen = isDrawerOpen,
+        allowPreload = allowDeferredStartup,
+        onCloseDrawer = { isDrawerOpen = false },
+        onSelectDestination = { destination ->
+            isDrawerOpen = false
+            when (destination) {
+                DrawerDestination.HOME -> navigateToTab(Routes.HOME)
+                DrawerDestination.CHAT -> navigateToTab(Routes.CHAT)
+                DrawerDestination.PERSONALITY -> navigateToTab(Routes.PERSONALITY)
+                DrawerDestination.STATS -> navigateToTab(Routes.STATS)
+                DrawerDestination.SECURITY -> navigateToTab(Routes.SECURITY)
+                DrawerDestination.HERMES -> openHermesSheet(true)
+                DrawerDestination.DASHBOARD -> openDashboard()
+                DrawerDestination.OPENCODE -> openOpenCodeWeb()
+                DrawerDestination.SETTINGS -> navigateToTab(Routes.SETTINGS)
             }
         },
         modifier = Modifier.fillMaxSize(),
@@ -549,7 +509,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                     viewModel.saveCountdown(cardIndex, name, year, month, day, hour, minute, repeatYearly)
                                 },
                                 modifier = Modifier.statusBarsPadding(),
-                                pauseBackgroundUpdates = drawerState.isAnimationRunning || drawerState.currentValue == DrawerValue.Open,
+                                pauseBackgroundUpdates = isDrawerOpen,
                             )
                         }
 

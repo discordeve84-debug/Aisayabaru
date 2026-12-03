@@ -639,21 +639,6 @@ private fun StatsKpiColumn(
 }
 
 @Composable
-internal fun SettingsMenuIcon(
-    tint: Color,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier) {
-        val sx = size.width / 24f
-        val sy = size.height / 24f
-        val strokeWidth = 1.9f * sx
-        drawLine(tint, Offset(3f * sx, 6f * sy), Offset(21f * sx, 6f * sy), strokeWidth, StrokeCap.Round)
-        drawLine(tint, Offset(3f * sx, 12f * sy), Offset(21f * sx, 12f * sy), strokeWidth, StrokeCap.Round)
-        drawLine(tint, Offset(3f * sx, 18f * sy), Offset(15f * sx, 18f * sy), strokeWidth, StrokeCap.Round)
-    }
-}
-
-@Composable
 internal fun DashboardBarsIcon(
     tint: Color,
     modifier: Modifier = Modifier,
