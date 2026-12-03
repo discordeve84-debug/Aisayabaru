@@ -62,10 +62,10 @@ import com.example.data.settings.LastUsedMenu
 import com.example.termux.TermuxController
 import com.example.ui.AiSayaViewModel
 import com.example.ui.components.DrawerDestination
-import com.example.ui.components.DrawerImagePreloader
 import com.example.ui.components.EdgeToEdgeDrawerHost
 import com.example.ui.components.HermesFilePickerSheet
 import com.example.ui.components.HermesFolderSelectorSheet
+import com.example.ui.components.MenuWebViewController
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.DebugScreen
 import com.example.ui.screens.HomeImagePreloader
@@ -141,7 +141,8 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val agentSkippedTooLarge by viewModel.agentSkippedTooLarge.collectAsStateWithLifecycle()
     val agentSearchQuery by viewModel.agentSearchQuery.collectAsStateWithLifecycle()
     val isPreparingFile by viewModel.isPreparingFile.collectAsStateWithLifecycle()
-    val securityUiState by viewModel.securityUiState.collectAsStateWithLifecycle()
+    val lastWebScanMeta by viewModel.lastWebScanMeta.collectAsStateWithLifecycle()
+    val isWebScanInterrupted by viewModel.isWebScanInterrupted.collectAsStateWithLifecycle()
     val locationUiState by viewModel.locationUiState.collectAsStateWithLifecycle()
     val hermesFiles by viewModel.hermesFiles.collectAsStateWithLifecycle()
     val hermesLoading by viewModel.hermesLoading.collectAsStateWithLifecycle()
@@ -177,15 +178,23 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     var suppressNextBackgroundAutoStop by rememberSaveable { mutableStateOf(false) }
 
     var isDrawerOpen by rememberSaveable { mutableStateOf(false) }
+    val securityWebController = remember { MenuWebViewController() }
+    val statsWebController = remember { MenuWebViewController() }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    DisposableEffect(Unit) {
+        onDispose {
+            securityWebController.destroy()
+            statsWebController.destroy()
+        }
+    }
 
     // Hold TextureView on its last frame while Home fades in (250 ms); release ExoPlayer only after transition ends.
     LaunchedEffect(showIntroSplash) {
         if (!showIntroSplash) {
             HomeImagePreloader.preload(context)
-            DrawerImagePreloader.preload(context)
             if (keepSplashMounted) {
                 delay(AppMotion.durationMs(context).toLong() + 40L)
                 keepSplashMounted = false
@@ -277,7 +286,6 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     LaunchedEffect(allowDeferredStartup, pendingForegroundStart) {
         if (allowDeferredStartup) {
             HomeImagePreloader.preload(context)
-            DrawerImagePreloader.preload(context)
             viewModel.triggerDeferredStartupWork()
             if (pendingForegroundStart) {
                 pendingForegroundStart = false
@@ -325,10 +333,17 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
             try {
                 context.contentResolver.takePersistableUriPermission(
                     uri,
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
                 )
             } catch (_: Throwable) {
-                // Best effort; some providers don't support persistable grants
+                try {
+                    context.contentResolver.takePersistableUriPermission(
+                        uri,
+                        Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                    )
+                } catch (_: Throwable) {
+                    // Best effort; some providers don't support persistable grants
+                }
             }
             viewModel.onHermesFolderSelected(uri)
         }
@@ -421,9 +436,18 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         }
     }
 
+    val activeDrawerMenuId = if (showHermesSheet) {
+        DrawerDestination.HERMES.key
+    } else {
+        DrawerDestination.activeMenuIdForRoute(currentRoute)
+    }
+
     EdgeToEdgeDrawerHost(
         isOpen = isDrawerOpen,
         allowPreload = allowDeferredStartup,
+        activeMenuId = activeDrawerMenuId,
+        usedTokens = todayUsedTokens,
+        dailyTokenLimit = settings.dailyTokenLimit,
         onCloseDrawer = { isDrawerOpen = false },
         onSelectDestination = { destination ->
             isDrawerOpen = false
@@ -438,6 +462,10 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                 DrawerDestination.OPENCODE -> openOpenCodeWeb()
                 DrawerDestination.SETTINGS -> navigateToTab(Routes.SETTINGS)
             }
+        },
+        onDrawerBusyChanged = { busy ->
+            securityWebController.setDrawerBusy(busy)
+            statsWebController.setDrawerBusy(busy)
         },
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -573,19 +601,24 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
 
                     composable(Routes.SECURITY) {
                         SecurityScreen(
-                            uiState = securityUiState,
-                            kafkaExpressionId = settings.kafkaExpressionId,
-                            locationMode = settings.locationMode,
+                            controller = securityWebController,
+                            lastScanMeta = lastWebScanMeta,
+                            isScanInterrupted = isWebScanInterrupted,
                             onMenuClick = openDrawer,
-                            onStartScan = { viewModel.startSecurityScan() },
-                            onCancelScan = { viewModel.cancelSecurityScan() },
+                            onStartScan = {
+                                viewModel.startWebSecurityScan(
+                                    emitJs = { script -> securityWebController.evaluateJs(script) },
+                                )
+                            },
+                            onScanDone = { status -> viewModel.recordWebScanDone(status) },
+                            onLeaveScreen = { viewModel.cancelWebSecurityScanOnLeave() },
+                            onClearInterrupted = { viewModel.clearWebScanInterrupted() },
                             onShowMessage = { msg ->
                                 scope.launch {
                                     snackbarHostState.currentSnackbarData?.dismiss()
                                     snackbarHostState.showSnackbar(msg)
                                 }
                             },
-                            modifier = Modifier.statusBarsPadding(),
                         )
                     }
 
@@ -634,19 +667,19 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             onOpenDashboard = openDashboard,
                             onOpenOpenCodeWeb = openOpenCodeWeb,
                             onOpenDebugLogs = { navController.navigate(Routes.DEBUG) },
+                            onOpenUsageStats = { navigateToTab(Routes.STATS) },
                         )
                     }
 
                     composable(Routes.STATS) {
                         TokenStatsScreen(
-                            selectedTab = statsTab,
-                            periodOffset = statsPeriodOffset,
-                            summary = statsSummary,
-                            onSelectTab = { viewModel.selectStatsTab(it) },
-                            onPreviousPeriod = { viewModel.previousStatsPeriod() },
-                            onNextPeriod = { viewModel.nextStatsPeriod() },
+                            controller = statsWebController,
+                            dailyTokenLimit = settings.dailyTokenLimit,
+                            usageUpdatedEvents = viewModel.usageUpdatedEvents,
+                            onFetchWebStats = { tab, offset ->
+                                viewModel.buildWebStatsPayload(tab, offset)
+                            },
                             onMenuClick = openDrawer,
-                            modifier = Modifier.statusBarsPadding(),
                         )
                     }
 

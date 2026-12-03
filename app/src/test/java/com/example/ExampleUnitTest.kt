@@ -832,55 +832,47 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun edgeToEdgeDrawerLayoutConfigPreservesAspectRatioHotspotsAndVersion() {
+    fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 3.2 (debug)
-        assertEquals(23, BuildConfig.VERSION_CODE)
-        assertEquals("3.2-debug", BuildConfig.VERSION_NAME)
+        // Version 3.7.2 (debug)
+        assertEquals(25, BuildConfig.VERSION_CODE)
+        assertEquals("3.7.2-debug", BuildConfig.VERSION_NAME)
 
-        // Width is 83.33% (900 / 1080) of screen width, image aspect ratio 3:8 (900 / 2400)
-        assertEquals(900f / 1080f, cfg.DRAWER_WIDTH_FRACTION, 0.0001f)
-        assertEquals(900f / 2400f, cfg.DRAWER_IMAGE_ASPECT_RATIO, 0.0001f)
+        // Drawer URL includes version query param and passes bridge whitelist
+        val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=3.7.2-debug", drawerUrl)
+        assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
-        // 1) Target phone 1080x2400 (9:20): drawer width 900, art height 2400, offset 0 (no top or bottom gap)
-        val w920 = kotlin.math.round(cfg.computeDrawerWidthDp(1080f)).toInt()
-        assertEquals(900, w920)
-        val artH920 = cfg.computeArtworkHeightPx(w920)
-        assertEquals(2400, artH920)
-        assertEquals(0, cfg.computeArtworkTopOffsetPx(sheetHeightPx = 2400, artworkHeightPx = artH920))
-        assertEquals(0, cfg.computeTopFillHeightPx(sheetHeightPx = 2400, artworkHeightPx = artH920))
+        // Width follows min(84vw, 360dp)
+        assertEquals(0.84f, cfg.DRAWER_WIDTH_FRACTION, 0.0001f)
+        assertEquals(360f, cfg.DRAWER_MAX_WIDTH_DP, 0.0001f)
+        assertEquals(302.4f, cfg.computeDrawerWidthDp(360f), 0.01f)
+        assertEquals(360f, cfg.computeDrawerWidthDp(800f), 0.01f)
 
-        // 2) Shorter screen 9:19.5 (1080x2340): BottomStart anchor gives -60px offset at top, menus stay intact
-        assertEquals(-60, cfg.computeArtworkTopOffsetPx(sheetHeightPx = 2340, artworkHeightPx = artH920))
-        assertEquals(0, cfg.computeTopFillHeightPx(sheetHeightPx = 2340, artworkHeightPx = artH920))
+        // Menu ID mapping covers exact HTML IDs and legacy aliases
+        assertEquals(com.example.ui.components.DrawerDestination.HOME, com.example.ui.components.DrawerDestination.fromMenuId("home"))
+        assertEquals(com.example.ui.components.DrawerDestination.CHAT, com.example.ui.components.DrawerDestination.fromMenuId("chat"))
+        assertEquals(com.example.ui.components.DrawerDestination.PERSONALITY, com.example.ui.components.DrawerDestination.fromMenuId("persona"))
+        assertEquals(com.example.ui.components.DrawerDestination.STATS, com.example.ui.components.DrawerDestination.fromMenuId("stat"))
+        assertEquals(com.example.ui.components.DrawerDestination.STATS, com.example.ui.components.DrawerDestination.fromMenuId("statistik"))
+        assertEquals(com.example.ui.components.DrawerDestination.SECURITY, com.example.ui.components.DrawerDestination.fromMenuId("security"))
+        assertEquals(com.example.ui.components.DrawerDestination.HERMES, com.example.ui.components.DrawerDestination.fromMenuId("hermes"))
+        assertEquals(com.example.ui.components.DrawerDestination.HERMES, com.example.ui.components.DrawerDestination.fromMenuId("file"))
+        assertEquals(com.example.ui.components.DrawerDestination.DASHBOARD, com.example.ui.components.DrawerDestination.fromMenuId("router"))
+        assertEquals(com.example.ui.components.DrawerDestination.OPENCODE, com.example.ui.components.DrawerDestination.fromMenuId("opencode"))
+        assertEquals(com.example.ui.components.DrawerDestination.SETTINGS, com.example.ui.components.DrawerDestination.fromMenuId("settings"))
+        assertEquals(com.example.ui.components.DrawerDestination.SETTINGS, com.example.ui.components.DrawerDestination.fromMenuId("pengaturan"))
+        assertEquals(null, com.example.ui.components.DrawerDestination.fromMenuId("unknown"))
 
-        // 3) Shorter screen 9:16 (1080x1920): BottomStart anchor keeps 3:8 ratio without stretching
-        assertEquals(-480, cfg.computeArtworkTopOffsetPx(sheetHeightPx = 1920, artworkHeightPx = artH920))
-
-        // 4) Taller screen > 9:20 (e.g. 1080x2520): top gap filled cleanly with #12060F
-        assertEquals(120, cfg.computeArtworkTopOffsetPx(sheetHeightPx = 2520, artworkHeightPx = artH920))
-        assertEquals(120, cfg.computeTopFillHeightPx(sheetHeightPx = 2520, artworkHeightPx = artH920))
-
-        // All 10 hotspots (1 close + 9 navigation destinations) valid and non-overlapping vertically for menus
-        assertEquals(10, cfg.hotspots.size)
-        val navHotspots = cfg.hotspots.filter { it.destination != null }
-        assertEquals(9, navHotspots.size)
-        cfg.hotspots.forEach { spot ->
-            assertEquals(true, spot.leftFraction >= 0f && spot.leftFraction + spot.widthFraction <= 1f)
-            assertEquals(true, spot.topFraction >= 0f && spot.topFraction + spot.heightFraction <= 1f)
-            assertEquals(true, spot.widthFraction > 0f && spot.heightFraction > 0f)
-        }
-
-        // Verify 48dp touch expansion on 1080x2400 (density ~2.625 => 48dp = 126px) never overlaps neighbors
-        val bounds = cfg.computeHotspotBoundsPx(boxWidthPx = 900, boxHeightPx = 2400, minTouchPx = 126)
-        assertEquals(10, bounds.size)
-        val navBounds = bounds.drop(1) // index 0 is close button
-        for (i in 0 until navBounds.size - 1) {
-            assertEquals(true, navBounds[i].y + navBounds[i].height <= navBounds[i + 1].y)
-        }
-        assertEquals(true, bounds[0].height >= 126)
-        assertEquals(true, bounds[0].width >= 126)
+        // Active menu highlight mapping from Compose routes (including Back navigation)
+        assertEquals("home", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.HOME))
+        assertEquals("chat", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.CHAT))
+        assertEquals("persona", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.PERSONALITY))
+        assertEquals("stat", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.STATS))
+        assertEquals("security", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.SECURITY))
+        assertEquals("settings", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.SETTINGS))
+        assertEquals("settings", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.DEBUG))
 
         // Route mapping covers all drawer destinations
         assertEquals(Routes.HOME, cfg.routeForDestination(com.example.ui.components.DrawerDestination.HOME))
@@ -892,5 +884,134 @@ class ExampleUnitTest {
         assertEquals(null, cfg.routeForDestination(com.example.ui.components.DrawerDestination.HERMES))
         assertEquals(null, cfg.routeForDestination(com.example.ui.components.DrawerDestination.DASHBOARD))
         assertEquals(null, cfg.routeForDestination(com.example.ui.components.DrawerDestination.OPENCODE))
+    }
+
+    @Test
+    fun securityV371CategoriesMaskingAndWebViewConfigFollowSpec() {
+        assertEquals(
+            listOf(
+                "konfigurasi",
+                "koneksi",
+                "hermes",
+                "layanan",
+                "izin",
+                "kunci",
+                "integritas",
+                "log",
+            ),
+            com.example.data.security.SecurityCategoryKey.entries.map { it.key },
+        )
+
+        val rawKey = "sk-live-secret1234567890abcd"
+        val masked = com.example.data.security.SecurityScanner.maskSecret(rawKey)
+        assertEquals("sk-…abcd", masked)
+        assertEquals(false, masked.contains("secret1234"))
+
+        val redacted = com.example.data.security.SecurityScanner.maskSensitiveInText(
+            text = "Header Authorization: Bearer $rawKey gagal dikirim",
+            knownSecret = rawKey,
+        )
+        assertEquals(false, redacted.contains(rawKey))
+        assertEquals(true, redacted.contains("sk-…abcd"))
+
+        // Allowed URLs vs rejected URLs & hardened WebView flags
+        val webCfg = com.example.data.security.MenuWebViewConfig
+        assertEquals(true, webCfg.SECURITY_URL.contains("embed=1"))
+        assertEquals(true, webCfg.SECURITY_URL.contains("transparan=1"))
+        assertEquals(true, webCfg.STATS_URL.contains("embed=1"))
+        assertEquals(true, webCfg.STATS_URL.contains("transparan=1"))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.SECURITY_URL))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.STATS_URL))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("3.7.2-debug")))
+        assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
+        assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
+        assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))
+        assertEquals(false, webCfg.isAllowedBridgeUrl(""))
+        assertEquals(false, webCfg.ALLOW_UNIVERSAL_ACCESS_FROM_FILE_URLS)
+        assertEquals(false, webCfg.ALLOW_FILE_ACCESS_FROM_FILE_URLS)
+        assertEquals(false, webCfg.SUPPORT_ZOOM)
+        assertEquals(false, webCfg.BUILT_IN_ZOOM_CONTROLS)
+
+        // Indonesian timestamp formatting
+        val zone = java.time.ZoneId.of("Asia/Jakarta")
+        val tsMs = java.time.ZonedDateTime.of(2026, 12, 3, 17, 23, 0, 0, zone).toInstant().toEpochMilli()
+        assertEquals(
+            "3 Des 2026, 17.23",
+            com.example.data.security.SecurityHistoryRepository.formatIndonesianTimestamp(tsMs, zone),
+        )
+    }
+
+    @Test
+    fun webTokenStatsAggregates24hWeeklyMonthlyPrevTotalAndTimezoneBoundary() {
+        // Ceil estimation check
+        val ceilEst = NineRouterApiClient.estimateUsageFromChars(promptChars = 1, completionChars = 1)
+        assertEquals(1, ceilEst.promptTokens)
+        assertEquals(1, ceilEst.completionTokens)
+        assertEquals(2, ceilEst.totalTokens)
+        assertEquals(true, ceilEst.isEstimated)
+
+        val zone = java.time.ZoneId.of("Asia/Jakarta")
+        val nowDec3 = java.time.ZonedDateTime.of(2026, 12, 3, 14, 15, 0, 0, zone).toInstant().toEpochMilli()
+        val dec3Morning = java.time.ZonedDateTime.of(2026, 12, 3, 9, 5, 0, 0, zone).toInstant().toEpochMilli()
+        val dec3MidnightEdge = java.time.ZonedDateTime.of(2026, 12, 3, 0, 0, 1, 0, zone).toInstant().toEpochMilli()
+        val dec2LateNight = java.time.ZonedDateTime.of(2026, 12, 2, 23, 59, 59, 0, zone).toInstant().toEpochMilli()
+
+        val entries = listOf(
+            com.example.data.local.TokenUsageEntity(1L, dec2LateNight, "gpt-5", 100, 50, 150, false),
+            com.example.data.local.TokenUsageEntity(2L, dec3MidnightEdge, "gpt-5", 200, 100, 300, false),
+            com.example.data.local.TokenUsageEntity(3L, dec3Morning, "claude-sonnet", 400, 200, 600, true),
+        )
+
+        // Harian: 24 slots, prevTotal is dec2 (150), models descending by tokens
+        val harian = com.example.data.local.TokenStatsCalculator.calculateWebStatsData(
+            tabKey = "harian",
+            offset = 0,
+            entries = entries,
+            nowMs = nowDec3,
+            zoneId = zone,
+        )
+        assertEquals(24, harian.values.size)
+        assertEquals(300L, harian.values[0])
+        assertEquals(600L, harian.values[9])
+        assertEquals(600L, harian.input)
+        assertEquals(300L, harian.output)
+        assertEquals(150L, harian.prevTotal)
+        assertEquals(true, harian.estimasi)
+        assertEquals(listOf("claude-sonnet", "gpt-5"), harian.models.map { it.name })
+        assertEquals(listOf(600L, 300L), harian.models.map { it.tokens })
+
+        // Mingguan: 7 Mon..Sun slots (2026-12-02 = Wed -> index 2, 2026-12-03 = Thu -> index 3)
+        val mingguan = com.example.data.local.TokenStatsCalculator.calculateWebStatsData(
+            tabKey = "mingguan",
+            offset = 0,
+            entries = entries,
+            nowMs = nowDec3,
+            zoneId = zone,
+        )
+        assertEquals(7, mingguan.values.size)
+        assertEquals(150L, mingguan.values[2])
+        assertEquals(900L, mingguan.values[3])
+        assertEquals(0L, mingguan.prevTotal)
+
+        // Bulanan: Dec 2026 -> 31 days; Feb 2028 (leap year, offset +14 months from Dec 2026) -> 29 days
+        val bulananDec = com.example.data.local.TokenStatsCalculator.calculateWebStatsData(
+            tabKey = "bulanan",
+            offset = 0,
+            entries = entries,
+            nowMs = nowDec3,
+            zoneId = zone,
+        )
+        assertEquals(31, bulananDec.values.size)
+        assertEquals(150L, bulananDec.values[1])
+        assertEquals(900L, bulananDec.values[2])
+
+        val bulananFeb2028 = com.example.data.local.TokenStatsCalculator.calculateWebStatsData(
+            tabKey = "bulanan",
+            offset = 14,
+            entries = entries,
+            nowMs = nowDec3,
+            zoneId = zone,
+        )
+        assertEquals(29, bulananFeb2028.values.size)
     }
 }

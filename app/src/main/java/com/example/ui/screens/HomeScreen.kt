@@ -109,6 +109,7 @@ object HomeImagePreloader {
             R.drawable.gambar_samping_1 to Size(420, 746),
             R.drawable.gambar_samping_2 to Size(420, 746),
             R.drawable.latar_pengaturan_tanpa_gelap to Size(540, 959),
+            R.drawable.latar_halaman to Size(540, 1200),
         )
         targets.forEach { (resId, targetSize) ->
             loader.enqueue(

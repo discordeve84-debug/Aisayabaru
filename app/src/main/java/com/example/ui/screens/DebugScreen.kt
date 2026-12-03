@@ -53,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.BuildConfig
 import com.example.termux.TermuxLogEntry
 import com.example.termux.TermuxLogLevel
 import com.example.termux.TermuxLogger
@@ -169,9 +170,10 @@ fun DebugScreen(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${logs.size} catatan aktivitas",
+                        text = "Versi ${BuildConfig.VERSION_NAME} • ${logs.size} catatan aktivitas",
                         style = MaterialTheme.typography.labelSmall,
                         color = MagentaTextMuted,
+                        modifier = Modifier.testTag("debug_version_text"),
                     )
                 }
                 LiveConnectionIndicator(

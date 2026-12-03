@@ -1,5 +1,8 @@
 package com.example.data.security
 
+import org.json.JSONArray
+import org.json.JSONObject
+
 enum class SecuritySeverity(val label: String) {
     AMAN("Aman"),
     WASPADA("Waspada"),
@@ -29,6 +32,62 @@ enum class SecurityCheckId(
     PERMISSIONS("permissions", "Izin aplikasi", "Akses yang diminta"),
     HERMES_FOLDER("hermes", "Folder Hermes", "Akses file"),
     APP_CODE("code", "Kode aplikasi", "Mode debug dan cadangan data"),
+}
+
+enum class SecurityCategoryKey(
+    val key: String,
+    val title: String,
+) {
+    KONFIGURASI("konfigurasi", "Konfigurasi 9Router"),
+    KONEKSI("koneksi", "Koneksi 9Router"),
+    HERMES("hermes", "Folder Hermes"),
+    LAYANAN("layanan", "Layanan OpenCode & Termux"),
+    IZIN("izin", "Izin aplikasi"),
+    KUNCI("kunci", "Kunci & penyimpanan"),
+    INTEGRITAS("integritas", "Integritas & debug"),
+    LOG("log", "Log & crash"),
+}
+
+data class SecurityCategoryOutcome(
+    val key: SecurityCategoryKey,
+    val status: String,
+    val temuan: List<String>,
+    val saran: String = "",
+) {
+    fun toJsonObject(): JSONObject {
+        val cleanStatus = when (status) {
+            "aman", "waspada", "bahaya" -> status
+            else -> "waspada"
+        }
+        return JSONObject().apply {
+            put("status", cleanStatus)
+            put("temuan", JSONArray(temuan))
+            put("saran", if (cleanStatus == "aman") "" else saran)
+        }
+    }
+}
+
+object MenuWebViewConfig {
+    const val ALLOWED_PREFIX = "file:///android_asset/menu/"
+    const val DRAWER_BASE_URL = "file:///android_asset/menu/navigation_drawer.html"
+    const val SECURITY_URL = "file:///android_asset/menu/security.html?embed=1&transparan=1"
+    const val STATS_URL = "file:///android_asset/menu/statistik_token.html?embed=1&transparan=1"
+    const val JAVA_SCRIPT_ENABLED = true
+
+    fun drawerUrl(versionName: String): String = "$DRAWER_BASE_URL?v=$versionName"
+    const val ALLOW_FILE_ACCESS = true
+    const val DOM_STORAGE_ENABLED = true
+    const val ALLOW_UNIVERSAL_ACCESS_FROM_FILE_URLS = false
+    const val ALLOW_FILE_ACCESS_FROM_FILE_URLS = false
+    const val SUPPORT_ZOOM = false
+    const val BUILT_IN_ZOOM_CONTROLS = false
+    const val USE_WIDE_VIEW_PORT = true
+    const val LOAD_WITH_OVERVIEW_MODE = false
+    const val TEXT_ZOOM = 100
+    const val INITIAL_SCALE = 0
+
+    fun isAllowedBridgeUrl(url: String?): Boolean =
+        !url.isNullOrBlank() && url.startsWith(ALLOWED_PREFIX)
 }
 
 data class SecurityCheckResult(

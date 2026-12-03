@@ -31,12 +31,14 @@ import com.example.data.network.OutgoingChatMessage
 import com.example.data.personality.PersonalityPromptBuilder
 import com.example.data.personality.PersonalityTrait
 import com.example.data.personality.SpeechStyle
+import com.example.data.security.LastSecurityScanMeta
 import com.example.data.security.ScanCardStatus
 import com.example.data.security.SecurityCheckId
 import com.example.data.security.SecurityHistoryRepository
 import com.example.data.security.SecurityScanner
 import com.example.data.security.SecurityScreenPhase
 import com.example.data.security.SecurityUiState
+import org.json.JSONObject
 import com.example.data.settings.AppSettings
 import com.example.data.settings.HomeImageMode
 import com.example.data.settings.LastUsedMenu
@@ -265,6 +267,15 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
 
+    private val _usageUpdatedEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
+    val usageUpdatedEvents: SharedFlow<Unit> = _usageUpdatedEvents.asSharedFlow()
+
+    val lastWebScanMeta: StateFlow<LastSecurityScanMeta?> = securityHistoryRepository.lastWebScanFlow
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _isWebScanInterrupted = MutableStateFlow(false)
+    val isWebScanInterrupted: StateFlow<Boolean> = _isWebScanInterrupted.asStateFlow()
+
     private val _securityUiState = MutableStateFlow(SecurityUiState())
     val securityUiState: StateFlow<SecurityUiState> = combine(
         _securityUiState,
@@ -281,6 +292,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     private val warnedUnsupportedAutoNames = mutableSetOf<String>()
     private var activeSendJob: Job? = null
     private var activeSecurityScanJob: Job? = null
+    private var activeWebSecurityScanJob: Job? = null
     private var locationFetchJob: Job? = null
     private var autoMatchJob: Job? = null
     private var statusPollingJob: Job? = null
@@ -319,6 +331,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         }
         viewModelScope.launch(Dispatchers.IO) {
             settingsRepository.migrateCountdownsOnceIfNeeded()
+            runCatching { tokenUsageRepository.pruneOlderThan13Months() }
             val initial = settingsRepository.settingsFlow.first()
             _settingsDraft.update {
                 it.copy(
@@ -353,8 +366,29 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         val latest = TokenStatsCalculator.todayBoundsMillis()
         if (_todayBounds.value != latest) {
             _todayBounds.value = latest
+            _usageUpdatedEvents.tryEmit(Unit)
         }
     }
+
+    suspend fun buildWebStatsPayload(tabKey: String, offset: Int): Pair<JSONObject, Long> =
+        withContext(Dispatchers.IO) {
+            val nowMs = System.currentTimeMillis()
+            val tab = StatsPeriodTab.fromWebKey(tabKey)
+            val curRange = TokenStatsCalculator.computePeriodRange(tab = tab, offset = offset, nowMs = nowMs)
+            val prevRange = TokenStatsCalculator.computePeriodRange(tab = tab, offset = offset - 1, nowMs = nowMs)
+            val queryStart = minOf(prevRange.startMs, curRange.startMs)
+            val queryEnd = maxOf(prevRange.endMs, curRange.endMs)
+            val entries = tokenUsageRepository.getUsageInRange(queryStart, queryEnd)
+            val webData = TokenStatsCalculator.calculateWebStatsData(
+                tabKey = tab.webKey,
+                offset = offset,
+                entries = entries,
+                nowMs = nowMs,
+            )
+            val limit = runCatching { settingsRepository.settingsFlow.first().dailyTokenLimit }
+                .getOrDefault(settings.value.dailyTokenLimit)
+            webData.toJsonObject() to limit
+        }
 
     fun selectStatsTab(tab: StatsPeriodTab) {
         if (_statsTab.value != tab) {
@@ -1143,6 +1177,8 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                             totalTokens = completion.usage.totalTokens,
                             isEstimated = completion.usage.isEstimated,
                         )
+                        runCatching { tokenUsageRepository.pruneOlderThan13Months() }
+                        _usageUpdatedEvents.tryEmit(Unit)
                     },
                     onFailure = { error ->
                         if (error is NineRouterApiClient.CancellationSignalException) {
@@ -1545,6 +1581,73 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             )
         }
         _snackbarEvents.tryEmit("Pemindaian dibatalkan")
+    }
+
+    fun startWebSecurityScan(
+        emitJs: (String) -> Unit,
+        onCompleted: () -> Unit = {},
+    ) {
+        activeWebSecurityScanJob?.cancel()
+        _isWebScanInterrupted.value = false
+        activeWebSecurityScanJob = viewModelScope.launch {
+            try {
+                val outcomes = securityScanner.runHtmlSecurityScan(
+                    onStart = {
+                        // Note: security.html already invokes begin() on button click,
+                        // calling begin() ensures clean reset when triggered repeatedly.
+                        emitJs("if(window.Security&&Security.begin){Security.begin();}")
+                    },
+                    onCheckRunning = { category, progress, label ->
+                        val kJs = JSONObject.quote(category.key)
+                        val lJs = JSONObject.quote(label)
+                        emitJs(
+                            "if(window.Security){if(Security.update)Security.update($kJs,'run',$lJs);" +
+                                "if(Security.progress)Security.progress($progress,$lJs);}",
+                        )
+                    },
+                    onCheckComplete = { outcome, progress ->
+                        val kJs = JSONObject.quote(outcome.key.key)
+                        val objJson = outcome.toJsonObject().toString()
+                        val doneLabel = JSONObject.quote("Selesai: ${outcome.key.title}")
+                        emitJs(
+                            "if(window.Security){if(Security.setCheck)Security.setCheck($kJs,$objJson);" +
+                                "if(Security.progress)Security.progress($progress,$doneLabel);}",
+                        )
+                    },
+                )
+                val worst = when {
+                    outcomes.any { it.status == "bahaya" } -> "bahaya"
+                    outcomes.any { it.status == "waspada" } -> "waspada"
+                    else -> "aman"
+                }
+                securityHistoryRepository.saveLastWebScan(worst)
+                emitJs("if(window.Security&&Security.finish){Security.finish();}")
+                onCompleted()
+            } catch (_: CancellationException) {
+                // Handled by cancelWebSecurityScanOnLeave
+            } finally {
+                activeWebSecurityScanJob = null
+            }
+        }
+    }
+
+    fun recordWebScanDone(status: String) {
+        viewModelScope.launch {
+            securityHistoryRepository.saveLastWebScan(status)
+        }
+    }
+
+    fun cancelWebSecurityScanOnLeave() {
+        val job = activeWebSecurityScanJob
+        if (job != null && job.isActive) {
+            job.cancel()
+            activeWebSecurityScanJob = null
+            _isWebScanInterrupted.value = true
+        }
+    }
+
+    fun clearWebScanInterrupted() {
+        _isWebScanInterrupted.value = false
     }
 
     // Location actions (privacy-first: only mode persisted, place kept in memory, never logged)

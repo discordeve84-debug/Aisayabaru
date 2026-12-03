@@ -192,21 +192,29 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `drawer drawables exist and version matches 3_2`() {
+    fun `drawer asset exists and version matches 3_7_2`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(23, BuildConfig.VERSION_CODE)
-        assertEquals("3.2-debug", BuildConfig.VERSION_NAME)
+        assertEquals(25, BuildConfig.VERSION_CODE)
+        assertEquals("3.7.2-debug", BuildConfig.VERSION_NAME)
 
         val appDrawables = listOf(
             R.drawable.header_1,
             R.drawable.header_2,
             R.drawable.gambar_samping_1,
             R.drawable.gambar_samping_2,
-            R.drawable.drawer_baru_900x2400,
+            R.drawable.latar_halaman,
         )
         appDrawables.forEach { resId ->
             assertEquals(true, context.resources.getDrawable(resId, null) != null)
         }
+
+        val menuAssets = context.assets.list("menu")?.toSet().orEmpty()
+        assertEquals(true, menuAssets.contains("navigation_drawer.html"))
+        val drawerHtml = context.assets.open("menu/navigation_drawer.html").bufferedReader().use { it.readText() }
+        assertEquals(true, drawerHtml.contains("data:image/webp;base64"))
+        assertEquals(true, drawerHtml.contains("Android.onMenuSelected"))
+        assertEquals(true, drawerHtml.contains("Drawer.setToken") || drawerHtml.contains("setToken:function"))
+        assertEquals(true, drawerHtml.contains("setActiveMenu"))
     }
 
     @Test
@@ -250,5 +258,87 @@ class ExampleRobolectricTest {
         assertEquals(true, perms.contains(android.Manifest.permission.ACCESS_COARSE_LOCATION))
         assertEquals(true, perms.contains(android.Manifest.permission.ACCESS_FINE_LOCATION))
         assertEquals(false, perms.contains(android.Manifest.permission.ACCESS_BACKGROUND_LOCATION))
+    }
+
+    @Test
+    fun `drawer webview cache clears once on version change and persists new version`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val webView = android.webkit.WebView(context)
+        context.getSharedPreferences("drawer_webview_cache_prefs", Context.MODE_PRIVATE).edit().clear().commit()
+
+        val firstClear = com.example.ui.components.DrawerWebViewCacheManager.clearCacheIfVersionChanged(
+            context = context,
+            webView = webView,
+            currentVersionName = "3.7.1-debug",
+        )
+        assertEquals(true, firstClear)
+        assertEquals("3.7.1-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
+
+        val sameVersionClear = com.example.ui.components.DrawerWebViewCacheManager.clearCacheIfVersionChanged(
+            context = context,
+            webView = webView,
+            currentVersionName = "3.7.1-debug",
+        )
+        assertEquals(false, sameVersionClear)
+
+        val upgradeClear = com.example.ui.components.DrawerWebViewCacheManager.clearCacheIfVersionChanged(
+            context = context,
+            webView = webView,
+            currentVersionName = BuildConfig.VERSION_NAME,
+        )
+        assertEquals(true, upgradeClear)
+        assertEquals("3.7.2-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
+
+        val postUpgradeClear = com.example.ui.components.DrawerWebViewCacheManager.clearCacheIfVersionChanged(
+            context = context,
+            webView = webView,
+            currentVersionName = BuildConfig.VERSION_NAME,
+        )
+        assertEquals(false, postUpgradeClear)
+        webView.destroy()
+    }
+
+    @Test
+    fun `v371 assets, stream payload, outcome json, and crash reporter work cleanly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // HTML assets exist in assets/menu/
+        val assetFiles = context.assets.list("menu")?.toSet().orEmpty()
+        assertEquals(true, assetFiles.contains("navigation_drawer.html"))
+        assertEquals(true, assetFiles.contains("security.html"))
+        assertEquals(true, assetFiles.contains("statistik_token.html"))
+
+        // Streaming chat payload requests stream_options.include_usage = true
+        val convo = listOf(com.example.data.network.OutgoingChatMessage(role = "user", text = "Hai"))
+        val streamJson = org.json.JSONObject(
+            com.example.data.network.NineRouterApiClient.buildChatPayload("m1", convo, stream = true),
+        )
+        assertEquals(true, streamJson.getBoolean("stream"))
+        assertEquals(true, streamJson.getJSONObject("stream_options").getBoolean("include_usage"))
+
+        // SecurityCategoryOutcome omits saran when status == "aman"
+        val amanOutcome = com.example.data.security.SecurityCategoryOutcome(
+            key = com.example.data.security.SecurityCategoryKey.KUNCI,
+            status = "aman",
+            temuan = listOf("Terenkripsi"),
+            saran = "Seharusnya dikosongkan",
+        ).toJsonObject()
+        assertEquals("aman", amanOutcome.getString("status"))
+        assertEquals("", amanOutcome.getString("saran"))
+
+        // AppCrashReporter stores masked crash message and retrieves recent 24h entries
+        com.example.util.AppCrashReporter.clear(context)
+        val nowMs = System.currentTimeMillis()
+        com.example.util.AppCrashReporter.recordExceptionSync(
+            context = context,
+            throwable = IllegalStateException("Gagal memakai sk-testsecret987654wxyz"),
+            threadName = "main",
+            nowMs = nowMs,
+        )
+        val crashes = com.example.util.AppCrashReporter.getRecentCrashes24h(context, nowMs)
+        assertEquals(1, crashes.size)
+        assertEquals(false, crashes[0].message.contains("testsecret987654"))
+        assertEquals(true, crashes[0].message.contains("sk-…wxyz"))
+        com.example.util.AppCrashReporter.clear(context)
     }
 }

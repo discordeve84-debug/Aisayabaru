@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         ChatMessageEntity::class,
         TokenUsageEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -42,6 +42,36 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `token_usage_v3` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `ts_millis` INTEGER NOT NULL,
+                        `model` TEXT NOT NULL,
+                        `prompt_tokens` INTEGER NOT NULL,
+                        `completion_tokens` INTEGER NOT NULL,
+                        `total_tokens` INTEGER NOT NULL,
+                        `estimasi` INTEGER NOT NULL
+                    )
+                    """.trimIndent(),
+                )
+                db.execSQL(
+                    """
+                    INSERT INTO `token_usage_v3` (`id`, `ts_millis`, `model`, `prompt_tokens`, `completion_tokens`, `total_tokens`, `estimasi`)
+                    SELECT `id`, `timestamp`, `model`, `promptTokens`, `completionTokens`, `totalTokens`, `isEstimated`
+                    FROM `token_usage`
+                    """.trimIndent(),
+                )
+                db.execSQL("DROP TABLE `token_usage`")
+                db.execSQL("ALTER TABLE `token_usage_v3` RENAME TO `token_usage`")
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_token_usage_ts_millis` ON `token_usage` (`ts_millis`)",
+                )
+            }
+        }
+
         @Volatile
         private var instance: AppDatabase? = null
 
@@ -52,7 +82,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "ai_saya_local.db",
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

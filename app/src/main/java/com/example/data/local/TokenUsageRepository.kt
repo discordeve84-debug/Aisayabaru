@@ -1,6 +1,8 @@
 package com.example.data.local
 
 import kotlinx.coroutines.flow.Flow
+import java.time.Instant
+import java.time.ZoneId
 
 class TokenUsageRepository(private val dao: TokenUsageDao) {
 
@@ -36,5 +38,24 @@ class TokenUsageRepository(private val dao: TokenUsageDao) {
     fun observeUsageInRange(startMs: Long, endMs: Long): Flow<List<TokenUsageEntity>> =
         dao.observeUsageInRange(startMs, endMs)
 
+    suspend fun getUsageInRange(startMs: Long, endMs: Long): List<TokenUsageEntity> =
+        dao.getUsageInRange(startMs, endMs)
+
     fun observeAllUsage(): Flow<List<TokenUsageEntity>> = dao.observeAllUsage()
+
+    suspend fun pruneOlderThan13Months(
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Int {
+        val cutoffMs = Instant.ofEpochMilli(nowMs)
+            .atZone(zoneId)
+            .minusMonths(RETENTION_MONTHS)
+            .toInstant()
+            .toEpochMilli()
+        return dao.deleteOlderThan(cutoffMs)
+    }
+
+    companion object {
+        const val RETENTION_MONTHS = 13L
+    }
 }

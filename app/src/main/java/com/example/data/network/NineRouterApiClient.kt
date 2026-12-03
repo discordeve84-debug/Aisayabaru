@@ -244,15 +244,9 @@ class NineRouterApiClient {
         fun estimateUsageFromChars(promptChars: Int, completionChars: Int): TokenUsageCount {
             val safePromptChars = promptChars.coerceAtLeast(0)
             val safeCompletionChars = completionChars.coerceAtLeast(0)
-            val promptTokens = safePromptChars / 4
-            val completionTokens = safeCompletionChars / 4
-            val combinedTotal = (promptTokens + completionTokens).let { sum ->
-                if (sum == 0 && (safePromptChars + safeCompletionChars) > 0) {
-                    ((safePromptChars + safeCompletionChars) / 4).coerceAtLeast(1)
-                } else {
-                    sum
-                }
-            }
+            val promptTokens = if (safePromptChars == 0) 0 else (safePromptChars + 3) / 4
+            val completionTokens = if (safeCompletionChars == 0) 0 else (safeCompletionChars + 3) / 4
+            val combinedTotal = promptTokens + completionTokens
             return TokenUsageCount(
                 promptTokens = promptTokens,
                 completionTokens = completionTokens,
@@ -261,10 +255,17 @@ class NineRouterApiClient {
             )
         }
 
-        fun buildChatPayload(model: String, messages: List<OutgoingChatMessage>): String {
+        fun buildChatPayload(
+            model: String,
+            messages: List<OutgoingChatMessage>,
+            stream: Boolean = false,
+        ): String {
             val root = JSONObject()
             root.put("model", model)
-            root.put("stream", false)
+            root.put("stream", stream)
+            if (stream) {
+                root.put("stream_options", JSONObject().put("include_usage", true))
+            }
 
             val msgArray = JSONArray()
             messages.forEach { msg ->

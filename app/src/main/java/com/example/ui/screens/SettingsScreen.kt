@@ -156,6 +156,7 @@ fun SettingsScreen(
     onOpenDashboard: () -> Unit,
     onOpenOpenCodeWeb: () -> Unit,
     onOpenDebugLogs: () -> Unit,
+    onOpenUsageStats: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -168,7 +169,7 @@ fun SettingsScreen(
         BuildConfig.VERSION_NAME.takeIf { it.isNotBlank() } ?: runCatching {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "3.2" }
+        }.getOrNull().orEmpty().ifBlank { "3.7.2" }
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -265,6 +266,7 @@ fun SettingsScreen(
                     selectedTab = selectedStatsTab,
                     summary = statsSummary,
                     onSelectTab = onSelectStatsTab,
+                    onOpenDetail = onOpenUsageStats,
                 )
 
                 // 3. Kolom 9Router & Hermes (tanpa kartu)

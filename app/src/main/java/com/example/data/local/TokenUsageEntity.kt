@@ -1,19 +1,20 @@
 package com.example.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 
 @Entity(
     tableName = "token_usage",
-    indices = [Index(value = ["timestamp"])],
+    indices = [Index(value = ["ts_millis"])],
 )
 data class TokenUsageEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
-    val timestamp: Long,
-    val model: String,
-    val promptTokens: Int,
-    val completionTokens: Int,
-    val totalTokens: Int,
-    val isEstimated: Boolean,
+    @ColumnInfo(name = "ts_millis") val timestamp: Long,
+    @ColumnInfo(name = "model") val model: String,
+    @ColumnInfo(name = "prompt_tokens") val promptTokens: Int,
+    @ColumnInfo(name = "completion_tokens") val completionTokens: Int,
+    @ColumnInfo(name = "total_tokens") val totalTokens: Int,
+    @ColumnInfo(name = "estimasi") val isEstimated: Boolean,
 )

@@ -417,6 +417,7 @@ internal fun SettingsUsageStatsCard(
     selectedTab: StatsPeriodTab,
     summary: TokenStatsSummary,
     onSelectTab: (StatsPeriodTab) -> Unit,
+    onOpenDetail: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val averageLabel = if (selectedTab == StatsPeriodTab.HARIAN) {
@@ -426,7 +427,18 @@ internal fun SettingsUsageStatsCard(
     }
     val rawMax = summary.buckets.maxOfOrNull { it.totalTokens } ?: 0L
 
-    SettingsGlassCard(modifier = modifier.testTag("settings_usage_stats_card")) {
+    SettingsGlassCard(
+        modifier = modifier
+            .clip(RoundedCornerShape(20.dp))
+            .then(
+                if (onOpenDetail != null) {
+                    Modifier.clickable(onClick = onOpenDetail)
+                } else {
+                    Modifier
+                },
+            )
+            .testTag("settings_usage_stats_card"),
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier

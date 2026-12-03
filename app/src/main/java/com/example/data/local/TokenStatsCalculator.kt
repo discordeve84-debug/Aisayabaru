@@ -1,15 +1,30 @@
 package com.example.data.local
 
+import org.json.JSONArray
+import org.json.JSONObject
 import java.text.NumberFormat
-import java.util.Calendar
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.YearMonth
+import java.time.ZoneId
+import java.time.temporal.TemporalAdjusters
 import java.util.Locale
 import java.util.TimeZone
 import kotlin.math.roundToLong
 
-enum class StatsPeriodTab(val label: String) {
-    HARIAN("Harian"),
-    MINGGUAN("Mingguan"),
-    BULANAN("Bulanan"),
+enum class StatsPeriodTab(val label: String, val webKey: String) {
+    HARIAN("Harian", "harian"),
+    MINGGUAN("Mingguan", "mingguan"),
+    BULANAN("Bulanan", "bulanan"),
+    ;
+
+    companion object {
+        fun fromWebKey(key: String?): StatsPeriodTab = when (key?.lowercase(Locale.ROOT)) {
+            "mingguan" -> MINGGUAN
+            "bulanan" -> BULANAN
+            else -> HARIAN
+        }
+    }
 }
 
 data class StatsBucket(
@@ -36,6 +51,44 @@ data class TokenStatsSummary(
     val buckets: List<StatsBucket>,
     val hasAnyUsage: Boolean,
 )
+
+data class WebModelUsage(
+    val name: String,
+    val tokens: Long,
+)
+
+data class WebTokenStatsData(
+    val tabKey: String,
+    val offset: Int,
+    val values: List<Long>,
+    val input: Long,
+    val output: Long,
+    val prevTotal: Long,
+    val models: List<WebModelUsage>,
+    val estimasi: Boolean,
+) {
+    fun toJsonObject(): JSONObject {
+        val valuesArr = JSONArray()
+        values.forEach { valuesArr.put(it) }
+        val modelsArr = JSONArray()
+        models.forEach { m ->
+            modelsArr.put(
+                JSONObject().apply {
+                    put("name", m.name)
+                    put("tokens", m.tokens)
+                },
+            )
+        }
+        return JSONObject().apply {
+            put("values", valuesArr)
+            put("input", input)
+            put("output", output)
+            put("prevTotal", prevTotal)
+            put("models", modelsArr)
+            put("estimasi", estimasi)
+        }
+    }
+}
 
 object TokenStatsCalculator {
 
@@ -125,26 +178,29 @@ object TokenStatsCalculator {
 
     fun todayBoundsMillis(
         nowMs: Long = System.currentTimeMillis(),
-        timeZone: TimeZone = TimeZone.getDefault(),
+        timeZone: TimeZone,
+    ): Pair<Long, Long> = todayBoundsMillis(nowMs = nowMs, zoneId = timeZone.toZoneId())
+
+    fun todayBoundsMillis(
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
     ): Pair<Long, Long> {
-        val cal = Calendar.getInstance(timeZone).apply {
-            timeInMillis = nowMs
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val start = cal.timeInMillis
-        cal.add(Calendar.DAY_OF_MONTH, 1)
-        val end = cal.timeInMillis
+        val today = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
+        val start = today.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        val end = today.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
         return start to end
     }
 
     fun millisUntilNextMidnight(
         nowMs: Long = System.currentTimeMillis(),
-        timeZone: TimeZone = TimeZone.getDefault(),
+        timeZone: TimeZone,
+    ): Long = millisUntilNextMidnight(nowMs = nowMs, zoneId = timeZone.toZoneId())
+
+    fun millisUntilNextMidnight(
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
     ): Long {
-        val (_, endOfToday) = todayBoundsMillis(nowMs, timeZone)
+        val (_, endOfToday) = todayBoundsMillis(nowMs, zoneId)
         return (endOfToday - nowMs).coerceAtLeast(1_000L)
     }
 
@@ -152,82 +208,76 @@ object TokenStatsCalculator {
         tab: StatsPeriodTab,
         offset: Int,
         nowMs: Long = System.currentTimeMillis(),
-        timeZone: TimeZone = TimeZone.getDefault(),
+        timeZone: TimeZone,
+    ): PeriodRange = computePeriodRange(
+        tab = tab,
+        offset = offset,
+        nowMs = nowMs,
+        zoneId = timeZone.toZoneId(),
+    )
+
+    fun computePeriodRange(
+        tab: StatsPeriodTab,
+        offset: Int,
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
     ): PeriodRange {
-        val cal = Calendar.getInstance(timeZone).apply {
-            timeInMillis = nowMs
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
+        val baseDate = Instant.ofEpochMilli(nowMs).atZone(zoneId).toLocalDate()
 
         return when (tab) {
             StatsPeriodTab.HARIAN -> {
-                cal.add(Calendar.DAY_OF_MONTH, offset)
-                val startMs = cal.timeInMillis
-                val dayName = indonesianDays[(cal.get(Calendar.DAY_OF_WEEK) - 1).coerceIn(0, 6)]
-                val dayOfMonth = cal.get(Calendar.DAY_OF_MONTH)
-                val monthName = indonesianMonths[cal.get(Calendar.MONTH).coerceIn(0, 11)]
-                val year = cal.get(Calendar.YEAR)
-                cal.add(Calendar.DAY_OF_MONTH, 1)
-                val endMs = cal.timeInMillis
+                val targetDay = baseDate.plusDays(offset.toLong())
+                val startMs = targetDay.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                val endMs = targetDay.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+                val dayIdx = when (targetDay.dayOfWeek) {
+                    DayOfWeek.SUNDAY -> 0
+                    else -> targetDay.dayOfWeek.value
+                }
+                val dayName = indonesianDays[dayIdx.coerceIn(0, 6)]
+                val monthName = indonesianMonths[(targetDay.monthValue - 1).coerceIn(0, 11)]
                 PeriodRange(
                     startMs = startMs,
                     endMs = endMs,
-                    subtitle = "$dayName, $dayOfMonth $monthName $year",
+                    subtitle = "$dayName, ${targetDay.dayOfMonth} $monthName ${targetDay.year}",
                 )
             }
 
             StatsPeriodTab.MINGGUAN -> {
-                cal.firstDayOfWeek = Calendar.MONDAY
-                val dayOfWeek = cal.get(Calendar.DAY_OF_WEEK)
-                val diffFromMonday = when (dayOfWeek) {
-                    Calendar.SUNDAY -> 6
-                    else -> dayOfWeek - Calendar.MONDAY
-                }
-                cal.add(Calendar.DAY_OF_MONTH, -diffFromMonday + (offset * 7))
-                val startMs = cal.timeInMillis
-                val startDay = cal.get(Calendar.DAY_OF_MONTH)
-                val startMonth = cal.get(Calendar.MONTH)
-                val startYear = cal.get(Calendar.YEAR)
+                val thisMonday = baseDate.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+                val targetMonday = thisMonday.plusWeeks(offset.toLong())
+                val targetSunday = targetMonday.plusDays(6)
+                val nextMonday = targetMonday.plusWeeks(1)
 
-                val endInclusive = (cal.clone() as Calendar).apply {
-                    add(Calendar.DAY_OF_MONTH, 6)
-                }
-                val endDay = endInclusive.get(Calendar.DAY_OF_MONTH)
-                val endMonth = endInclusive.get(Calendar.MONTH)
-                val endYear = endInclusive.get(Calendar.YEAR)
+                val startMs = targetMonday.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                val endMs = nextMonday.atStartOfDay(zoneId).toInstant().toEpochMilli()
 
-                cal.add(Calendar.DAY_OF_MONTH, 7)
-                val endMs = cal.timeInMillis
-
+                val startMonthIdx = (targetMonday.monthValue - 1).coerceIn(0, 11)
+                val endMonthIdx = (targetSunday.monthValue - 1).coerceIn(0, 11)
                 val subtitle = when {
-                    startYear != endYear -> {
-                        "$startDay ${indonesianShortMonths[startMonth]} $startYear – $endDay ${indonesianShortMonths[endMonth]} $endYear"
+                    targetMonday.year != targetSunday.year -> {
+                        "${targetMonday.dayOfMonth} ${indonesianShortMonths[startMonthIdx]} ${targetMonday.year} – ${targetSunday.dayOfMonth} ${indonesianShortMonths[endMonthIdx]} ${targetSunday.year}"
                     }
-                    startMonth != endMonth -> {
-                        "$startDay ${indonesianShortMonths[startMonth]} – $endDay ${indonesianShortMonths[endMonth]} $endYear"
+                    targetMonday.monthValue != targetSunday.monthValue -> {
+                        "${targetMonday.dayOfMonth} ${indonesianShortMonths[startMonthIdx]} – ${targetSunday.dayOfMonth} ${indonesianShortMonths[endMonthIdx]} ${targetSunday.year}"
                     }
                     else -> {
-                        "$startDay – $endDay ${indonesianMonths[endMonth]} $endYear"
+                        "${targetMonday.dayOfMonth} – ${targetSunday.dayOfMonth} ${indonesianMonths[endMonthIdx]} ${targetSunday.year}"
                     }
                 }
                 PeriodRange(startMs = startMs, endMs = endMs, subtitle = subtitle)
             }
 
             StatsPeriodTab.BULANAN -> {
-                cal.set(Calendar.DAY_OF_MONTH, 1)
-                cal.add(Calendar.MONTH, offset)
-                val startMs = cal.timeInMillis
-                val monthName = indonesianMonths[cal.get(Calendar.MONTH).coerceIn(0, 11)]
-                val year = cal.get(Calendar.YEAR)
-                cal.add(Calendar.MONTH, 1)
-                val endMs = cal.timeInMillis
+                val baseMonth = YearMonth.from(baseDate).plusMonths(offset.toLong())
+                val firstDay = baseMonth.atDay(1)
+                val nextMonthFirstDay = baseMonth.plusMonths(1).atDay(1)
+                val startMs = firstDay.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                val endMs = nextMonthFirstDay.atStartOfDay(zoneId).toInstant().toEpochMilli()
+                val monthName = indonesianMonths[(baseMonth.monthValue - 1).coerceIn(0, 11)]
                 PeriodRange(
                     startMs = startMs,
                     endMs = endMs,
-                    subtitle = "$monthName $year",
+                    subtitle = "$monthName ${baseMonth.year}",
                 )
             }
         }
@@ -237,17 +287,27 @@ object TokenStatsCalculator {
         tab: StatsPeriodTab,
         entries: List<TokenUsageEntity>,
         range: PeriodRange,
-        timeZone: TimeZone = TimeZone.getDefault(),
+        timeZone: TimeZone,
+    ): TokenStatsSummary = calculateStats(
+        tab = tab,
+        entries = entries,
+        range = range,
+        zoneId = timeZone.toZoneId(),
+    )
+
+    fun calculateStats(
+        tab: StatsPeriodTab,
+        entries: List<TokenUsageEntity>,
+        range: PeriodRange,
+        zoneId: ZoneId = ZoneId.systemDefault(),
     ): TokenStatsSummary {
-        val cal = Calendar.getInstance(timeZone)
         val filtered = entries.filter { it.timestamp in range.startMs until range.endMs }
 
         return when (tab) {
             StatsPeriodTab.HARIAN -> {
                 val sums = LongArray(8)
                 filtered.forEach { entry ->
-                    cal.timeInMillis = entry.timestamp
-                    val hour = cal.get(Calendar.HOUR_OF_DAY).coerceIn(0, 23)
+                    val hour = Instant.ofEpochMilli(entry.timestamp).atZone(zoneId).hour.coerceIn(0, 23)
                     val bucketIndex = (hour / 3).coerceIn(0, 7)
                     sums[bucketIndex] += entry.totalTokens.toLong().coerceAtLeast(0L)
                 }
@@ -265,16 +325,8 @@ object TokenStatsCalculator {
             StatsPeriodTab.MINGGUAN -> {
                 val sums = LongArray(7)
                 filtered.forEach { entry ->
-                    cal.timeInMillis = entry.timestamp
-                    val bucketIndex = when (cal.get(Calendar.DAY_OF_WEEK)) {
-                        Calendar.MONDAY -> 0
-                        Calendar.TUESDAY -> 1
-                        Calendar.WEDNESDAY -> 2
-                        Calendar.THURSDAY -> 3
-                        Calendar.FRIDAY -> 4
-                        Calendar.SATURDAY -> 5
-                        else -> 6
-                    }
+                    val dow = Instant.ofEpochMilli(entry.timestamp).atZone(zoneId).dayOfWeek
+                    val bucketIndex = (dow.value - 1).coerceIn(0, 6)
                     sums[bucketIndex] += entry.totalTokens.toLong().coerceAtLeast(0L)
                 }
                 buildSummary(
@@ -289,13 +341,13 @@ object TokenStatsCalculator {
             }
 
             StatsPeriodTab.BULANAN -> {
-                cal.timeInMillis = range.startMs
-                val daysInMonth = cal.getActualMaximum(Calendar.DAY_OF_MONTH).coerceIn(28, 31)
+                val startMonth = YearMonth.from(Instant.ofEpochMilli(range.startMs).atZone(zoneId))
+                val daysInMonth = startMonth.lengthOfMonth().coerceIn(28, 31)
                 val labels = (1..daysInMonth).map { it.toString() }
                 val sums = LongArray(daysInMonth)
                 filtered.forEach { entry ->
-                    cal.timeInMillis = entry.timestamp
-                    val dayIdx = (cal.get(Calendar.DAY_OF_MONTH) - 1).coerceIn(0, daysInMonth - 1)
+                    val dayIdx = (Instant.ofEpochMilli(entry.timestamp).atZone(zoneId).dayOfMonth - 1)
+                        .coerceIn(0, daysInMonth - 1)
                     sums[dayIdx] += entry.totalTokens.toLong().coerceAtLeast(0L)
                 }
                 buildSummary(
@@ -309,6 +361,80 @@ object TokenStatsCalculator {
                 )
             }
         }
+    }
+
+    fun calculateWebStatsData(
+        tabKey: String,
+        offset: Int,
+        entries: List<TokenUsageEntity>,
+        nowMs: Long = System.currentTimeMillis(),
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): WebTokenStatsData {
+        val tab = StatsPeriodTab.fromWebKey(tabKey)
+        val range = computePeriodRange(tab = tab, offset = offset, nowMs = nowMs, zoneId = zoneId)
+        val prevRange = computePeriodRange(tab = tab, offset = offset - 1, nowMs = nowMs, zoneId = zoneId)
+
+        val currentEntries = entries.filter { it.timestamp in range.startMs until range.endMs }
+        val prevTotal = entries
+            .asSequence()
+            .filter { it.timestamp in prevRange.startMs until prevRange.endMs }
+            .sumOf { it.totalTokens.toLong().coerceAtLeast(0L) }
+
+        val values = when (tab) {
+            StatsPeriodTab.HARIAN -> {
+                val arr = LongArray(24)
+                currentEntries.forEach { entry ->
+                    val hour = Instant.ofEpochMilli(entry.timestamp).atZone(zoneId).hour.coerceIn(0, 23)
+                    arr[hour] += entry.totalTokens.toLong().coerceAtLeast(0L)
+                }
+                arr.toList()
+            }
+            StatsPeriodTab.MINGGUAN -> {
+                val arr = LongArray(7)
+                currentEntries.forEach { entry ->
+                    val dow = Instant.ofEpochMilli(entry.timestamp).atZone(zoneId).dayOfWeek
+                    val idx = (dow.value - 1).coerceIn(0, 6) // Monday=0..Sunday=6
+                    arr[idx] += entry.totalTokens.toLong().coerceAtLeast(0L)
+                }
+                arr.toList()
+            }
+            StatsPeriodTab.BULANAN -> {
+                val ym = YearMonth.from(Instant.ofEpochMilli(range.startMs).atZone(zoneId))
+                val daysInMonth = ym.lengthOfMonth().coerceIn(28, 31)
+                val arr = LongArray(daysInMonth)
+                currentEntries.forEach { entry ->
+                    val dayIdx = (Instant.ofEpochMilli(entry.timestamp).atZone(zoneId).dayOfMonth - 1)
+                        .coerceIn(0, daysInMonth - 1)
+                    arr[dayIdx] += entry.totalTokens.toLong().coerceAtLeast(0L)
+                }
+                arr.toList()
+            }
+        }
+
+        val totalInput = currentEntries.sumOf { it.promptTokens.toLong().coerceAtLeast(0L) }
+        val totalOutput = currentEntries.sumOf { it.completionTokens.toLong().coerceAtLeast(0L) }
+        val hasEstimated = currentEntries.any { it.isEstimated }
+
+        val models = currentEntries
+            .groupBy { it.model.trim().ifBlank { "Tidak diketahui" } }
+            .map { (modelName, rows) ->
+                WebModelUsage(
+                    name = modelName,
+                    tokens = rows.sumOf { it.totalTokens.toLong().coerceAtLeast(0L) },
+                )
+            }
+            .sortedByDescending { it.tokens }
+
+        return WebTokenStatsData(
+            tabKey = tab.webKey,
+            offset = offset,
+            values = values,
+            input = totalInput,
+            output = totalOutput,
+            prevTotal = prevTotal,
+            models = models,
+            estimasi = hasEstimated,
+        )
     }
 
     private fun buildSummary(

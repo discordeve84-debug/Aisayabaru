@@ -1,302 +1,124 @@
 package com.example.ui.components
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.BlurMaskFilter
-import android.graphics.drawable.BitmapDrawable
+import android.graphics.Color as AndroidColor
 import android.os.Build
-import androidx.compose.animation.animateColorAsState
+import android.os.Handler
+import android.os.Looper
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.JavascriptInterface
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.ripple.RippleAlpha
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalRippleConfiguration
-import androidx.compose.material3.RippleConfiguration
 import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.PaintingStyle
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.toPath
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
-import coil.imageLoader
-import coil.request.CachePolicy
-import coil.request.ImageRequest
-import coil.size.Size
-import com.example.R
+import androidx.compose.ui.viewinterop.AndroidView
+import com.example.BuildConfig
 import com.example.Routes
+import com.example.data.security.MenuWebViewConfig
 import com.example.ui.theme.AppMotion
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import kotlin.math.roundToInt
 
 enum class DrawerDestination(val key: String, val label: String) {
     HOME("home", "Home"),
     CHAT("chat", "Chat"),
     PERSONALITY("persona", "Persona"),
-    STATS("statistik", "Statistik token"),
+    STATS("stat", "Statistik token"),
     SECURITY("security", "Security"),
-    HERMES("file", "File Hermes"),
+    HERMES("hermes", "File Hermes"),
     DASHBOARD("router", "Dashboard 9Router"),
     OPENCODE("opencode", "OpenCode Web"),
-    SETTINGS("pengaturan", "Pengaturan"),
+    SETTINGS("settings", "Pengaturan"),
+    ;
+
+    companion object {
+        fun fromMenuId(rawId: String?): DrawerDestination? {
+            return when (rawId?.trim()?.lowercase()) {
+                "home" -> HOME
+                "chat" -> CHAT
+                "persona" -> PERSONALITY
+                "stat", "statistik" -> STATS
+                "security" -> SECURITY
+                "hermes", "file" -> HERMES
+                "router" -> DASHBOARD
+                "opencode" -> OPENCODE
+                "settings", "pengaturan" -> SETTINGS
+                else -> null
+            }
+        }
+
+        fun activeMenuIdForRoute(route: String?): String = when (route) {
+            Routes.CHAT -> CHAT.key
+            Routes.PERSONALITY -> PERSONALITY.key
+            Routes.STATS -> STATS.key
+            Routes.SECURITY -> SECURITY.key
+            Routes.SETTINGS, Routes.DEBUG -> SETTINGS.key
+            else -> HOME.key
+        }
+    }
 }
 
-data class DrawerHotspotSpec(
-    val id: String,
-    val label: String,
-    val leftFraction: Float,
-    val topFraction: Float,
-    val widthFraction: Float,
-    val heightFraction: Float,
-    val isCircle: Boolean = false,
-    val destination: DrawerDestination? = null,
-)
-
-data class HotspotBoundsPx(
-    val x: Int,
-    val y: Int,
-    val width: Int,
-    val height: Int,
-)
-
 object DrawerLayoutConfig {
-    const val SOURCE_FULL_WIDTH_PX = 1080f
-    const val SOURCE_ART_WIDTH_PX = 900f
-    const val SOURCE_ART_HEIGHT_PX = 2400f
-    const val DRAWER_WIDTH_FRACTION = SOURCE_ART_WIDTH_PX / SOURCE_FULL_WIDTH_PX // 0.8333333f (83.33%)
-    const val DRAWER_IMAGE_ASPECT_RATIO = SOURCE_ART_WIDTH_PX / SOURCE_ART_HEIGHT_PX // 3:8 (0.375f)
+    const val DRAWER_WIDTH_FRACTION = 0.84f
+    const val DRAWER_MAX_WIDTH_DP = 360f
     const val DRAWER_ANIMATION_DURATION_MS = 250
     val DrawerEasing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1.0f)
 
-    val DrawerSheetBgColor = Color(0xFF12060F)
     val DrawerScrimColor = Color.Black.copy(alpha = 0.60f)
-    val HotspotPressHighlight = Color.White.copy(alpha = 0.12f)
     val LoveButtonPink = Color(0xFFFF3FB8)
 
-    val hotspots: List<DrawerHotspotSpec> = listOf(
-        DrawerHotspotSpec(
-            id = "close",
-            label = "Tutup",
-            leftFraction = 0.8712f,
-            topFraction = 0.0382f,
-            widthFraction = 0.1148f,
-            heightFraction = 0.0430f,
-            isCircle = true,
-            destination = null,
-        ),
-        DrawerHotspotSpec(
-            id = "home",
-            label = DrawerDestination.HOME.label,
-            leftFraction = 0.0383f,
-            topFraction = 0.2920f,
-            widthFraction = 0.9273f,
-            heightFraction = 0.0530f,
-            destination = DrawerDestination.HOME,
-        ),
-        DrawerHotspotSpec(
-            id = "chat",
-            label = DrawerDestination.CHAT.label,
-            leftFraction = 0.0383f,
-            topFraction = 0.3491f,
-            widthFraction = 0.9273f,
-            heightFraction = 0.0566f,
-            destination = DrawerDestination.CHAT,
-        ),
-        DrawerHotspotSpec(
-            id = "persona",
-            label = DrawerDestination.PERSONALITY.label,
-            leftFraction = 0.0383f,
-            topFraction = 0.4107f,
-            widthFraction = 0.9273f,
-            heightFraction = 0.0538f,
-            destination = DrawerDestination.PERSONALITY,
-        ),
-        DrawerHotspotSpec(
-            id = "statistik",
-            label = DrawerDestination.STATS.label,
-            leftFraction = 0.0383f,
-            topFraction = 0.4686f,
-            widthFraction = 0.9273f,
-            heightFraction = 0.0533f,
-            destination = DrawerDestination.STATS,
-        ),
-        DrawerHotspotSpec(
-            id = "security",
-            label = DrawerDestination.SECURITY.label,
-            leftFraction = 0.0383f,
-            topFraction = 0.5274f,
-            widthFraction = 0.9273f,
-            heightFraction = 0.0542f,
-            destination = DrawerDestination.SECURITY,
-        ),
-        DrawerHotspotSpec(
-            id = "file",
-            label = DrawerDestination.HERMES.label,
-            leftFraction = 0.0383f,
-            topFraction = 0.6220f,
-            widthFraction = 0.9273f,
-            heightFraction = 0.0562f,
-            destination = DrawerDestination.HERMES,
-        ),
-        DrawerHotspotSpec(
-            id = "router",
-            label = DrawerDestination.DASHBOARD.label,
-            leftFraction = 0.0383f,
-            topFraction = 0.6837f,
-            widthFraction = 0.9273f,
-            heightFraction = 0.0495f,
-            destination = DrawerDestination.DASHBOARD,
-        ),
-        DrawerHotspotSpec(
-            id = "opencode",
-            label = DrawerDestination.OPENCODE.label,
-            leftFraction = 0.0383f,
-            topFraction = 0.7387f,
-            widthFraction = 0.9273f,
-            heightFraction = 0.0495f,
-            destination = DrawerDestination.OPENCODE,
-        ),
-        DrawerHotspotSpec(
-            id = "pengaturan",
-            label = DrawerDestination.SETTINGS.label,
-            leftFraction = 0.0536f,
-            topFraction = 0.8969f,
-            widthFraction = 0.8865f,
-            heightFraction = 0.0529f,
-            destination = DrawerDestination.SETTINGS,
-        ),
-    )
-
     fun computeDrawerWidthDp(screenWidthDp: Float): Float =
-        screenWidthDp.coerceAtLeast(1f) * DRAWER_WIDTH_FRACTION
-
-    fun computeArtworkHeightPx(drawerWidthPx: Int): Int =
-        (drawerWidthPx.coerceAtLeast(1) * (SOURCE_ART_HEIGHT_PX / SOURCE_ART_WIDTH_PX)).roundToInt()
-
-    /**
-     * Artwork aligns to BottomStart inside the full-height sheet:
-     * - On 9:20 (e.g. 1080x2400): offset = 0 (exact fit, zero top or bottom gap)
-     * - On shorter screens (e.g. 9:19.5): offset < 0 (clips slightly at very top, menus remain intact)
-     * - On taller screens (> 9:20): offset > 0 (top gap filled with #12060F)
-     */
-    fun computeArtworkTopOffsetPx(sheetHeightPx: Int, artworkHeightPx: Int): Int =
-        sheetHeightPx - artworkHeightPx
-
-    fun computeTopFillHeightPx(sheetHeightPx: Int, artworkHeightPx: Int): Int =
-        (sheetHeightPx - artworkHeightPx).coerceAtLeast(0)
-
-    /**
-     * Computes pixel bounds for each hotspot inside the artwork box, expanding touch height
-     * symmetrically up to [minTouchPx] (48dp) without overlapping adjacent menu rows.
-     */
-    fun computeHotspotBoundsPx(
-        boxWidthPx: Int,
-        boxHeightPx: Int,
-        minTouchPx: Int,
-    ): List<HotspotBoundsPx> {
-        val wF = boxWidthPx.toFloat()
-        val hF = boxHeightPx.toFloat()
-        val menuSpots = hotspots.filter { it.destination != null }.sortedBy { it.topFraction }
-        return hotspots.map { spot ->
-            val rawW = (wF * spot.widthFraction).roundToInt().coerceAtLeast(1)
-            val rawH = (hF * spot.heightFraction).roundToInt().coerceAtLeast(1)
-            val rawX = (wF * spot.leftFraction).roundToInt()
-            val rawY = (hF * spot.topFraction).roundToInt()
-
-            if (spot.isCircle) {
-                val targetW = maxOf(rawW, minTouchPx).coerceAtMost(boxWidthPx)
-                val targetH = maxOf(rawH, minTouchPx).coerceAtMost(boxHeightPx)
-                val x = (rawX - (targetW - rawW) / 2).coerceIn(0, (boxWidthPx - targetW).coerceAtLeast(0))
-                val y = (rawY - (targetH - rawH) / 2).coerceIn(0, (boxHeightPx - targetH).coerceAtLeast(0))
-                HotspotBoundsPx(x = x, y = y, width = targetW, height = targetH)
-            } else {
-                val menuIndex = menuSpots.indexOf(spot)
-                val minAllowedY = if (menuIndex > 0) {
-                    val prev = menuSpots[menuIndex - 1]
-                    val prevBottom = prev.topFraction + prev.heightFraction
-                    (hF * ((prevBottom + spot.topFraction) * 0.5f)).roundToInt()
-                } else {
-                    0
-                }
-                val maxAllowedBottom = if (menuIndex in 0 until menuSpots.lastIndex) {
-                    val next = menuSpots[menuIndex + 1]
-                    val curBottom = spot.topFraction + spot.heightFraction
-                    (hF * ((curBottom + next.topFraction) * 0.5f)).roundToInt()
-                } else {
-                    boxHeightPx
-                }
-
-                val needed = (minTouchPx - rawH).coerceAtLeast(0)
-                val maxGrowUp = (rawY - minAllowedY).coerceAtLeast(0)
-                val maxGrowDown = (maxAllowedBottom - (rawY + rawH)).coerceAtLeast(0)
-                var growUp = minOf(needed / 2, maxGrowUp)
-                var growDown = minOf(needed - growUp, maxGrowDown)
-                if (growUp + growDown < needed) {
-                    val extraUp = minOf(needed - growUp - growDown, (maxGrowUp - growUp).coerceAtLeast(0))
-                    growUp += extraUp
-                }
-                val finalY = (rawY - growUp).coerceAtLeast(0)
-                val finalH = (rawH + growUp + growDown).coerceAtMost(boxHeightPx - finalY)
-                HotspotBoundsPx(
-                    x = rawX.coerceIn(0, (boxWidthPx - rawW).coerceAtLeast(0)),
-                    y = finalY,
-                    width = rawW,
-                    height = finalH,
-                )
-            }
-        }
-    }
+        (screenWidthDp.coerceAtLeast(1f) * DRAWER_WIDTH_FRACTION).coerceAtMost(DRAWER_MAX_WIDTH_DP)
 
     fun routeForDestination(destination: DrawerDestination): String? = when (destination) {
         DrawerDestination.HOME -> Routes.HOME
@@ -312,38 +134,232 @@ object DrawerLayoutConfig {
     }
 }
 
-object DrawerImagePreloader {
-    private fun computeDefaultArtWidthPx(context: Context): Int {
-        val screenPx = context.resources.displayMetrics.widthPixels.coerceAtLeast(360)
-        return (screenPx * DrawerLayoutConfig.DRAWER_WIDTH_FRACTION).roundToInt().coerceIn(300, 1440)
-    }
+object DrawerWebViewCacheManager {
+    private const val PREFS_NAME = "drawer_webview_cache_prefs"
+    private const val KEY_LAST_VERSION = "last_drawer_version_name"
 
-    fun preload(context: Context, targetDrawerWidthPx: Int = computeDefaultArtWidthPx(context)) {
-        val safeWidth = targetDrawerWidthPx.coerceIn(300, 1440)
-        val artHeight = DrawerLayoutConfig.computeArtworkHeightPx(safeWidth)
-        context.imageLoader.enqueue(
-            ImageRequest.Builder(context)
-                .data(R.drawable.drawer_baru_900x2400)
-                .size(Size(safeWidth, artHeight))
-                .dispatcher(Dispatchers.IO)
-                .memoryCachePolicy(CachePolicy.ENABLED)
-                .build(),
-        )
-    }
-
-    suspend fun decodeArtBitmap(
+    fun clearCacheIfVersionChanged(
         context: Context,
-        targetDrawerWidthPx: Int,
-    ): ImageBitmap? = withContext(Dispatchers.IO) {
-        val safeWidth = targetDrawerWidthPx.coerceIn(300, 1440)
-        val artHeight = DrawerLayoutConfig.computeArtworkHeightPx(safeWidth)
-        val request = ImageRequest.Builder(context)
-            .data(R.drawable.drawer_baru_900x2400)
-            .size(Size(safeWidth, artHeight))
-            .dispatcher(Dispatchers.IO)
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .build()
-        (context.imageLoader.execute(request).drawable as? BitmapDrawable)?.bitmap?.asImageBitmap()
+        webView: WebView,
+        currentVersionName: String = BuildConfig.VERSION_NAME,
+    ): Boolean {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val lastVersion = prefs.getString(KEY_LAST_VERSION, null)
+        return if (lastVersion != currentVersionName) {
+            webView.clearCache(true)
+            prefs.edit().putString(KEY_LAST_VERSION, currentVersionName).apply()
+            true
+        } else {
+            false
+        }
+    }
+
+    fun getLastCachedVersion(context: Context): String? =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .getString(KEY_LAST_VERSION, null)
+}
+
+class DrawerAndroidJsBridge(
+    private val onMenuSelectedCallback: (String, String) -> Unit,
+    private val onCloseDrawerCallback: () -> Unit,
+) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    @JavascriptInterface
+    fun onMenuSelected(id: String?, target: String?) {
+        mainHandler.post {
+            onMenuSelectedCallback(id.orEmpty(), target.orEmpty())
+        }
+    }
+
+    @JavascriptInterface
+    fun closeDrawer() {
+        mainHandler.post {
+            onCloseDrawerCallback()
+        }
+    }
+}
+
+class DrawerWebViewController {
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var webView: WebView? = null
+    private var attachedBridge: DrawerAndroidJsBridge? = null
+    private var loadedUrl: String? = null
+    private var isPageReady: Boolean = false
+    private var onPageReadyCallback: (() -> Unit)? = null
+    private val pendingScripts = mutableListOf<String>()
+
+    var onMenuSelectedAction: (String, String) -> Unit = { _, _ -> }
+    var onCloseDrawerAction: () -> Unit = {}
+
+    fun setOnPageReadyListener(listener: (() -> Unit)?) {
+        onPageReadyCallback = listener
+        if (isPageReady) {
+            listener?.invoke()
+        }
+    }
+
+    fun evaluateJs(script: String) {
+        val runOnMain = Runnable {
+            val wv = webView
+            if (wv == null || !isPageReady) {
+                pendingScripts.add(script)
+                return@Runnable
+            }
+            wv.post {
+                if (!isPageReady) {
+                    pendingScripts.add(script)
+                } else {
+                    wv.evaluateJavascript(script, null)
+                }
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runOnMain.run()
+        } else {
+            mainHandler.post(runOnMain)
+        }
+    }
+
+    fun syncSafeInsets(topDp: Int, bottomDp: Int) {
+        evaluateJs("if(window.setSafeInsets){window.setSafeInsets($topDp,$bottomDp);}")
+    }
+
+    fun syncToken(usedTokens: Long, dailyTokenLimit: Long) {
+        val safeUsed = usedTokens.coerceAtLeast(0L)
+        val safeLimit = dailyTokenLimit.coerceAtLeast(0L)
+        evaluateJs("if(window.Drawer&&Drawer.setToken){Drawer.setToken($safeUsed,$safeLimit);}")
+    }
+
+    fun syncActiveMenu(menuId: String) {
+        evaluateJs("if(window.setActiveMenu){window.setActiveMenu(${JSONObject.quote(menuId)});}")
+    }
+
+    fun preload(
+        context: Context,
+        versionName: String = BuildConfig.VERSION_NAME,
+    ) {
+        if (webView == null) {
+            obtainWebView(context = context, versionName = versionName)
+        }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    fun obtainWebView(
+        context: Context,
+        versionName: String = BuildConfig.VERSION_NAME,
+    ): WebView {
+        val targetUrl = MenuWebViewConfig.drawerUrl(versionName)
+        require(MenuWebViewConfig.isAllowedBridgeUrl(targetUrl)) {
+            "URL WebView drawer tidak diizinkan: $targetUrl"
+        }
+
+        val existing = webView
+        if (existing != null) {
+            (existing.parent as? ViewGroup)?.removeView(existing)
+            if (loadedUrl != targetUrl) {
+                isPageReady = false
+                loadedUrl = targetUrl
+                DrawerWebViewCacheManager.clearCacheIfVersionChanged(context, existing, versionName)
+                existing.loadUrl(targetUrl)
+            }
+            return existing
+        }
+
+        val bridge = DrawerAndroidJsBridge(
+            onMenuSelectedCallback = { id, target -> onMenuSelectedAction(id, target) },
+            onCloseDrawerCallback = { onCloseDrawerAction() },
+        )
+        attachedBridge = bridge
+
+        val wv = WebView(context).apply {
+            setBackgroundColor(AndroidColor.TRANSPARENT)
+            setLayerType(View.LAYER_TYPE_HARDWARE, null)
+            isVerticalScrollBarEnabled = false
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setInitialScale(MenuWebViewConfig.INITIAL_SCALE)
+
+            settings.apply {
+                javaScriptEnabled = MenuWebViewConfig.JAVA_SCRIPT_ENABLED
+                allowFileAccess = MenuWebViewConfig.ALLOW_FILE_ACCESS
+                domStorageEnabled = MenuWebViewConfig.DOM_STORAGE_ENABLED
+                @Suppress("DEPRECATION")
+                allowUniversalAccessFromFileURLs = MenuWebViewConfig.ALLOW_UNIVERSAL_ACCESS_FROM_FILE_URLS
+                @Suppress("DEPRECATION")
+                allowFileAccessFromFileURLs = MenuWebViewConfig.ALLOW_FILE_ACCESS_FROM_FILE_URLS
+                setSupportZoom(MenuWebViewConfig.SUPPORT_ZOOM)
+                builtInZoomControls = MenuWebViewConfig.BUILT_IN_ZOOM_CONTROLS
+                displayZoomControls = false
+                useWideViewPort = MenuWebViewConfig.USE_WIDE_VIEW_PORT
+                loadWithOverviewMode = MenuWebViewConfig.LOAD_WITH_OVERVIEW_MODE
+                textZoom = MenuWebViewConfig.TEXT_ZOOM
+            }
+
+            addJavascriptInterface(bridge, "Android")
+
+            webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                ): Boolean {
+                    val reqUrl = request?.url?.toString()
+                    return !MenuWebViewConfig.isAllowedBridgeUrl(reqUrl)
+                }
+
+                @Deprecated("Deprecated in Java")
+                override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                    return !MenuWebViewConfig.isAllowedBridgeUrl(url)
+                }
+
+                override fun onPageFinished(view: WebView?, url: String?) {
+                    super.onPageFinished(view, url)
+                    if (MenuWebViewConfig.isAllowedBridgeUrl(url)) {
+                        isPageReady = true
+                        flushPendingScripts()
+                        onPageReadyCallback?.invoke()
+                    }
+                }
+            }
+        }
+
+        webView = wv
+        loadedUrl = targetUrl
+        isPageReady = false
+        DrawerWebViewCacheManager.clearCacheIfVersionChanged(context, wv, versionName)
+        wv.loadUrl(targetUrl)
+        return wv
+    }
+
+    private fun flushPendingScripts() {
+        val wv = webView ?: return
+        if (!isPageReady || pendingScripts.isEmpty()) return
+        val toRun = pendingScripts.toList()
+        pendingScripts.clear()
+        wv.post {
+            if (!isPageReady) {
+                pendingScripts.addAll(0, toRun)
+                return@post
+            }
+            toRun.forEach { script ->
+                wv.evaluateJavascript(script, null)
+            }
+        }
+    }
+
+    fun destroy() {
+        mainHandler.removeCallbacksAndMessages(null)
+        pendingScripts.clear()
+        isPageReady = false
+        val wv = webView
+        webView = null
+        attachedBridge = null
+        if (wv != null) {
+            (wv.parent as? ViewGroup)?.removeView(wv)
+            wv.removeJavascriptInterface("Android")
+            wv.stopLoading()
+            wv.destroy()
+        }
     }
 }
 
@@ -430,32 +446,72 @@ fun LoveMenuButton(
 fun EdgeToEdgeDrawerHost(
     isOpen: Boolean,
     allowPreload: Boolean,
+    activeMenuId: String,
+    usedTokens: Long,
+    dailyTokenLimit: Long,
     onCloseDrawer: () -> Unit,
     onSelectDestination: (DrawerDestination) -> Unit,
     modifier: Modifier = Modifier,
+    onDrawerBusyChanged: (Boolean) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val density = LocalDensity.current
+    val drawerController = remember { DrawerWebViewController() }
+    var pageReady by remember { mutableStateOf(false) }
+
+    val currentOnClose by rememberUpdatedState(onCloseDrawer)
+    val currentOnSelect by rememberUpdatedState(onSelectDestination)
+
+    DisposableEffect(drawerController) {
+        drawerController.onCloseDrawerAction = { currentOnClose() }
+        drawerController.onMenuSelectedAction = { id, _ ->
+            DrawerDestination.fromMenuId(id)?.let { destination ->
+                currentOnSelect(destination)
+            }
+        }
+        drawerController.setOnPageReadyListener {
+            pageReady = true
+        }
+        onDispose {
+            drawerController.setOnPageReadyListener(null)
+            drawerController.destroy()
+        }
+    }
+
+    LaunchedEffect(allowPreload) {
+        if (allowPreload) {
+            drawerController.preload(context, BuildConfig.VERSION_NAME)
+        }
+    }
+
+    val systemBarsPadding = WindowInsets.systemBars.asPaddingValues()
+    val safeTopDp = systemBarsPadding.calculateTopPadding().value.roundToInt().coerceAtLeast(0)
+    val safeBottomDp = systemBarsPadding.calculateBottomPadding().value.roundToInt().coerceAtLeast(0)
+
+    LaunchedEffect(pageReady, safeTopDp, safeBottomDp) {
+        if (pageReady) {
+            drawerController.syncSafeInsets(safeTopDp, safeBottomDp)
+        }
+    }
+
+    LaunchedEffect(pageReady, isOpen, activeMenuId) {
+        if (pageReady && isOpen) {
+            drawerController.syncActiveMenu(activeMenuId)
+        }
+    }
+
+    LaunchedEffect(pageReady, isOpen, usedTokens, dailyTokenLimit) {
+        if (pageReady) {
+            drawerController.syncToken(usedTokens, dailyTokenLimit)
+        }
+    }
 
     val drawerWidth = remember(configuration.screenWidthDp) {
         DrawerLayoutConfig.computeDrawerWidthDp(configuration.screenWidthDp.toFloat()).dp
     }
     val drawerWidthPx = with(density) { drawerWidth.toPx() }
-    val drawerWidthPxInt = drawerWidthPx.roundToInt().coerceAtLeast(1)
-
-    var artBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
-
-    LaunchedEffect(allowPreload, drawerWidthPxInt) {
-        if (allowPreload) {
-            val decodedArt = DrawerImagePreloader.decodeArtBitmap(
-                context = context,
-                targetDrawerWidthPx = drawerWidthPxInt,
-            )
-            if (decodedArt != null) artBitmap = decodedArt
-        }
-    }
 
     val durationMs = AppMotion.durationMs(context, DrawerLayoutConfig.DRAWER_ANIMATION_DURATION_MS)
     val drawerProgress by animateFloatAsState(
@@ -467,10 +523,15 @@ fun EdgeToEdgeDrawerHost(
         label = "drawer_progress",
     )
 
+    val isDrawerBusy = isOpen || drawerProgress > 0.001f
+    LaunchedEffect(isDrawerBusy) {
+        onDrawerBusyChanged(isDrawerBusy)
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         content()
 
-        if (isOpen || drawerProgress > 0.001f) {
+        if (isDrawerBusy) {
             // 60% dark scrim behind drawer; tapping anywhere outside closes drawer.
             Box(
                 modifier = Modifier
@@ -479,150 +540,44 @@ fun EdgeToEdgeDrawerHost(
                     .background(DrawerLayoutConfig.DrawerScrimColor)
                     .pointerInput(isOpen) {
                         detectTapGestures {
-                            if (isOpen) onCloseDrawer()
+                            if (isOpen) currentOnClose()
                         }
                     }
                     .testTag("drawer_scrim"),
             )
 
-            // Edge-to-edge drawer container: y = 0..bottom, width = 83.33% screen, artwork aligned BottomStart.
-            Layout(
-                content = {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(DrawerLayoutConfig.DRAWER_IMAGE_ASPECT_RATIO),
-                    ) {
-                        val absorbModifier = Modifier
-                            .fillMaxSize()
-                            .pointerInput(Unit) {
-                                detectTapGestures {
-                                    // Swallow taps on non-button artwork (character/token card)
-                                }
-                            }
-                        if (artBitmap != null) {
-                            Image(
-                                bitmap = artBitmap!!,
-                                contentDescription = null,
-                                contentScale = ContentScale.FillBounds,
-                                modifier = absorbModifier,
-                            )
-                        } else {
-                            Image(
-                                painter = painterResource(id = R.drawable.drawer_baru_900x2400),
-                                contentDescription = null,
-                                contentScale = ContentScale.FillBounds,
-                                modifier = absorbModifier,
-                            )
-                        }
-
-                        DrawerHotspotsOverlay(
-                            enabled = isOpen,
-                            onCloseDrawer = onCloseDrawer,
-                            onSelectDestination = onSelectDestination,
-                        )
-                    }
-                },
+            // Edge-to-edge transparent WebView container (no solid color cover above HTML background).
+            Box(
                 modifier = Modifier
                     .width(drawerWidth)
                     .fillMaxHeight()
                     .graphicsLayer {
                         translationX = -drawerWidthPx * (1f - drawerProgress)
                     }
-                    .background(DrawerLayoutConfig.DrawerSheetBgColor)
                     .clipToBounds()
                     .testTag("neon_drawer_sheet"),
-            ) { measurables, constraints ->
-                val width = constraints.maxWidth
-                val sheetHeight = constraints.maxHeight
-                val artHeight = DrawerLayoutConfig.computeArtworkHeightPx(width)
-                val artPlaceable = measurables[0].measure(
-                    Constraints.fixed(width = width, height = artHeight),
-                )
-                val topOffsetY = DrawerLayoutConfig.computeArtworkTopOffsetPx(
-                    sheetHeightPx = sheetHeight,
-                    artworkHeightPx = artHeight,
-                )
-                layout(width, sheetHeight) {
-                    artPlaceable.placeRelative(0, topOffsetY)
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DrawerHotspotsOverlay(
-    enabled: Boolean,
-    onCloseDrawer: () -> Unit,
-    onSelectDestination: (DrawerDestination) -> Unit,
-) {
-    val hotspots = DrawerLayoutConfig.hotspots
-    val whiteCapsuleRippleConfig = remember {
-        RippleConfiguration(
-            color = Color.White,
-            rippleAlpha = RippleAlpha(
-                draggedAlpha = 0.12f,
-                focusedAlpha = 0.12f,
-                hoveredAlpha = 0.12f,
-                pressedAlpha = 0.12f,
-            ),
-        )
-    }
-
-    CompositionLocalProvider(LocalRippleConfiguration provides whiteCapsuleRippleConfig) {
-        Layout(
-            content = {
-                hotspots.forEach { spot ->
-                    val interactionSource = remember(spot.id) { MutableInteractionSource() }
-                    val isPressed by interactionSource.collectIsPressedAsState()
-                    val pressBg by animateColorAsState(
-                        targetValue = if (isPressed) DrawerLayoutConfig.HotspotPressHighlight else Color.Transparent,
-                        animationSpec = tween(durationMillis = 90),
-                        label = "hotspot_press_${spot.id}",
-                    )
-                    val shape = if (spot.isCircle) CircleShape else RoundedCornerShape(percent = 50)
-                    Box(
-                        modifier = Modifier
-                            .clip(shape)
-                            .background(pressBg)
-                            .clickable(
-                                enabled = enabled,
-                                interactionSource = interactionSource,
-                                indication = ripple(bounded = true, color = Color.White),
-                                onClick = {
-                                    if (spot.destination != null) {
-                                        onSelectDestination(spot.destination)
-                                    } else {
-                                        onCloseDrawer()
-                                    }
-                                },
+            ) {
+                AndroidView(
+                    factory = { ctx ->
+                        drawerController.obtainWebView(
+                            context = ctx,
+                            versionName = BuildConfig.VERSION_NAME,
+                        ).apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
                             )
-                            .semantics {
-                                role = Role.Button
-                                contentDescription = spot.label
-                            }
-                            .testTag(if (spot.isCircle) "drawer_close_button" else "drawer_item_${spot.id}"),
-                    )
-                }
-            },
-            modifier = Modifier.fillMaxSize(),
-        ) { measurables, constraints ->
-            val minTouchPx = 48.dp.roundToPx()
-            val boundsList = DrawerLayoutConfig.computeHotspotBoundsPx(
-                boxWidthPx = constraints.maxWidth,
-                boxHeightPx = constraints.maxHeight,
-                minTouchPx = minTouchPx,
-            )
-            val measured = measurables.mapIndexed { index, measurable ->
-                val bounds = boundsList[index]
-                measurable.measure(Constraints.fixed(bounds.width, bounds.height)) to bounds
-            }
-            layout(constraints.maxWidth, constraints.maxHeight) {
-                measured.forEach { (placeable, bounds) ->
-                    placeable.placeRelative(x = bounds.x, y = bounds.y)
-                }
+                        }
+                    },
+                    update = {
+                        drawerController.syncSafeInsets(safeTopDp, safeBottomDp)
+                        drawerController.syncActiveMenu(activeMenuId)
+                        drawerController.syncToken(usedTokens, dailyTokenLimit)
+                    },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("drawer_webview"),
+                )
             }
         }
     }

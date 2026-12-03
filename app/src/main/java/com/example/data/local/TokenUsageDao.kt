@@ -11,15 +11,21 @@ interface TokenUsageDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertUsage(entry: TokenUsageEntity): Long
 
-    @Query("SELECT COALESCE(SUM(totalTokens), 0) FROM token_usage WHERE timestamp >= :startMs AND timestamp < :endMs")
+    @Query("SELECT COALESCE(SUM(total_tokens), 0) FROM token_usage WHERE ts_millis >= :startMs AND ts_millis < :endMs")
     fun observeTotalTokensInRange(startMs: Long, endMs: Long): Flow<Long>
 
-    @Query("SELECT COALESCE(SUM(totalTokens), 0) FROM token_usage WHERE timestamp >= :startMs AND timestamp < :endMs")
+    @Query("SELECT COALESCE(SUM(total_tokens), 0) FROM token_usage WHERE ts_millis >= :startMs AND ts_millis < :endMs")
     suspend fun getTotalTokensInRange(startMs: Long, endMs: Long): Long
 
-    @Query("SELECT * FROM token_usage WHERE timestamp >= :startMs AND timestamp < :endMs ORDER BY timestamp ASC")
+    @Query("SELECT * FROM token_usage WHERE ts_millis >= :startMs AND ts_millis < :endMs ORDER BY ts_millis ASC")
     fun observeUsageInRange(startMs: Long, endMs: Long): Flow<List<TokenUsageEntity>>
 
-    @Query("SELECT * FROM token_usage ORDER BY timestamp ASC")
+    @Query("SELECT * FROM token_usage WHERE ts_millis >= :startMs AND ts_millis < :endMs ORDER BY ts_millis ASC")
+    suspend fun getUsageInRange(startMs: Long, endMs: Long): List<TokenUsageEntity>
+
+    @Query("SELECT * FROM token_usage ORDER BY ts_millis ASC")
     fun observeAllUsage(): Flow<List<TokenUsageEntity>>
+
+    @Query("DELETE FROM token_usage WHERE ts_millis < :cutoffMs")
+    suspend fun deleteOlderThan(cutoffMs: Long): Int
 }
