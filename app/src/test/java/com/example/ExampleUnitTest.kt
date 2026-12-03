@@ -779,6 +779,12 @@ class ExampleUnitTest {
         assertEquals(100, math.computePercent(1.00f))
         assertEquals(0, math.computePercent(0.00f))
 
+        // Real video position / duration progress stays < 1.0 until STATE_ENDED (isCompleted = true)
+        assertEquals(0.00f, math.computeProgressFromVideoPosition(0L, 10_144L, isCompleted = false), 0.0001f)
+        assertEquals(0.50f, math.computeProgressFromVideoPosition(5_072L, 10_144L, isCompleted = false), 0.0001f)
+        assertEquals(0.998f, math.computeProgressFromVideoPosition(10_144L, 10_144L, isCompleted = false), 0.0001f)
+        assertEquals(1.00f, math.computeProgressFromVideoPosition(10_144L, 10_144L, isCompleted = true), 0.0001f)
+
         // Bar horizontal visible fill coordinates on 1200x300 viewbox (x = 256 + 806 * p)
         assertEquals(256f, math.computeFillBoundaryX(0.0f), 0.0001f)
         assertEquals(256f + 806f * 0.5f, math.computeFillBoundaryX(0.5f), 0.0001f)

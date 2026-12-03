@@ -1,14 +1,10 @@
 package com.example.ui.screens
 
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionScope
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,17 +49,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size as ComposeSize
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -75,26 +73,54 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import coil.compose.AsyncImage
+import coil.imageLoader
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.size.Size
 import com.example.R
 import com.example.data.home.CountdownCalculator
-import com.example.data.home.CountdownRemaining
 import com.example.data.settings.AppSettings
 import com.example.data.settings.CountdownItemConfig
 import com.example.data.settings.LastUsedMenu
 import com.example.ui.RouterStatus
 import com.example.ui.components.CountdownEditSheet
-import com.example.ui.components.CrimsonTextFontFamily
 import com.example.ui.components.DmSansFontFamily
 import com.example.ui.components.HomeIcons
 import com.example.ui.components.SharedRouterStatusPill
+import com.example.ui.theme.AppMotion
 import com.example.ui.theme.MagentaAccentText
 import com.example.ui.theme.MagentaInputBg
 import com.example.ui.theme.MagentaPrimary
 import com.example.ui.theme.PlayfairDisplayFontFamily
 import com.example.ui.theme.StatusError
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.time.LocalDateTime
+
+object HomeImagePreloader {
+    fun preload(context: Context) {
+        val loader = context.imageLoader
+        val targets = listOf(
+            R.drawable.header_1 to Size(960, 540),
+            R.drawable.header_2 to Size(960, 540),
+            R.drawable.gambar_samping_1 to Size(420, 746),
+            R.drawable.gambar_samping_2 to Size(420, 746),
+            R.drawable.latar_pengaturan_tanpa_gelap to Size(540, 959),
+        )
+        targets.forEach { (resId, targetSize) ->
+            loader.enqueue(
+                ImageRequest.Builder(context)
+                    .data(resId)
+                    .size(targetSize)
+                    .dispatcher(Dispatchers.IO)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .build(),
+            )
+        }
+    }
+}
 
 private val HomeBgTop = Color(0xFF17061A)
 private val HomeBgMid = Color(0xFF0A0209)
@@ -119,7 +145,6 @@ private val HomePrevItemText = Color(0xFFE6CFDC)
 private val HomeContinueText = Color(0xFFFFD6EA)
 private val HomeEditIconTint = Color(0xFFD9BFD0)
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun HomeScreen(
     settings: AppSettings,
@@ -143,33 +168,7 @@ fun HomeScreen(
     ) -> Unit,
     modifier: Modifier = Modifier,
     pauseBackgroundUpdates: Boolean = false,
-    sharedTransitionScope: SharedTransitionScope? = null,
-    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
-    val lifecycleOwner = LocalLifecycleOwner.current
-
-    var nowDateTime by remember { mutableStateOf(LocalDateTime.now()) }
-    LaunchedEffect(lifecycleOwner, pauseBackgroundUpdates) {
-        if (pauseBackgroundUpdates) return@LaunchedEffect
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            while (isActive) {
-                nowDateTime = LocalDateTime.now()
-                delay(30_000L)
-            }
-        }
-    }
-
-    val greeting = remember(nowDateTime.hour) {
-        CountdownCalculator.greetingForHour(nowDateTime.hour)
-    }
-
-    val remaining1 = remember(settings.countdown1, nowDateTime) {
-        CountdownCalculator.calculateRemaining(settings.countdown1, nowDateTime)
-    }
-    val remaining2 = remember(settings.countdown2, nowDateTime) {
-        CountdownCalculator.calculateRemaining(settings.countdown2, nowDateTime)
-    }
-
     val recentMenus = remember(settings.recentMenus) {
         (settings.recentMenus + LastUsedMenu.DEFAULT_RECENT_MENUS).distinct().take(3)
     }
@@ -260,8 +259,6 @@ fun HomeScreen(
                         showFullStatusText = false,
                         onClick = onCheckStatus,
                         testTag = "home_status_pill",
-                        sharedTransitionScope = sharedTransitionScope,
-                        animatedVisibilityScope = animatedVisibilityScope,
                     )
                 }
 
@@ -314,7 +311,7 @@ fun HomeScreen(
                 Spacer(modifier = Modifier.height(6.dp))
 
                 // 2. Header geser 16:9 (sudut 18dp, garis 1.5dp #ff5cab)
-                SwipeableHeaderCard(greeting = greeting)
+                SwipeableHeaderCard(pauseBackgroundUpdates = pauseBackgroundUpdates)
 
                 // 3. Label "Hitung mundur" (13sp bold)
                 Text(
@@ -333,19 +330,19 @@ fun HomeScreen(
                 ) {
                     CountdownCard(
                         config = settings.countdown1,
-                        remaining = remaining1,
                         icon = HomeIcons.Ultah,
                         cardTag = "countdown_card_1",
                         editTag = "countdown_edit_1",
+                        pauseBackgroundUpdates = pauseBackgroundUpdates,
                         onEditClick = { editingCardIndex = 0 },
                         modifier = Modifier.weight(1f),
                     )
                     CountdownCard(
                         config = settings.countdown2,
-                        remaining = remaining2,
                         icon = HomeIcons.TahunBaru,
                         cardTag = "countdown_card_2",
                         editTag = "countdown_edit_2",
+                        pauseBackgroundUpdates = pauseBackgroundUpdates,
                         onEditClick = { editingCardIndex = 1 },
                         modifier = Modifier.weight(1f),
                     )
@@ -435,12 +432,29 @@ fun HomeScreen(
 
 @Composable
 private fun SwipeableHeaderCard(
-    greeting: String,
+    pauseBackgroundUpdates: Boolean,
 ) {
+    val context = LocalContext.current
     val pagerState = rememberPagerState(pageCount = { 2 })
     val cardShape = RoundedCornerShape(18.dp)
-    val textShadowBlurPx = with(LocalDensity.current) { 4.dp.toPx() }
-    val textShadowOffsetY = with(LocalDensity.current) { 1.dp.toPx() }
+    val headerRequest0 = remember(context) {
+        ImageRequest.Builder(context)
+            .data(R.drawable.header_1)
+            .size(Size(960, 540))
+            .dispatcher(Dispatchers.IO)
+            .memoryCachePolicy(CachePolicy.ENABLED)
+            .crossfade(false)
+            .build()
+    }
+    val headerRequest1 = remember(context) {
+        ImageRequest.Builder(context)
+            .data(R.drawable.header_2)
+            .size(Size(960, 540))
+            .dispatcher(Dispatchers.IO)
+            .memoryCachePolicy(CachePolicy.ENABLED)
+            .crossfade(false)
+            .build()
+    }
 
     Box(
         modifier = Modifier
@@ -461,9 +475,8 @@ private fun SwipeableHeaderCard(
             beyondViewportPageCount = 1,
             modifier = Modifier.fillMaxSize(),
         ) { page ->
-            val resId = if (page == 0) R.drawable.header_1 else R.drawable.header_2
-            Image(
-                painter = painterResource(id = resId),
+            AsyncImage(
+                model = if (page == 0) headerRequest0 else headerRequest1,
                 contentDescription = "Ilustrasi header ${page + 1}",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -485,54 +498,17 @@ private fun SwipeableHeaderCard(
                 },
         )
 
-        // Sapaan tanpa kotak di pojok kanan atas
-        Column(
-            horizontalAlignment = Alignment.End,
+        // Sapaan terisolasi di komposable kecil agar perubahan jam tidak merekomposisi seluruh Home
+        GreetingBannerText(
+            pauseBackgroundUpdates = pauseBackgroundUpdates,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(top = 9.dp, end = 12.dp),
-        ) {
-            Text(
-                text = greeting,
-                style = TextStyle(
-                    fontFamily = PlayfairDisplayFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.5.sp,
-                    lineHeight = 15.sp,
-                    shadow = Shadow(
-                        color = Color.Black,
-                        offset = Offset(0f, textShadowOffsetY),
-                        blurRadius = textShadowBlurPx,
-                    ),
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                ),
-                color = Color.White,
-                textAlign = TextAlign.End,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = "Mau mengerjakan apa?",
-                style = TextStyle(
-                    fontFamily = PlayfairDisplayFontFamily,
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 8.5.sp,
-                    lineHeight = 11.sp,
-                    shadow = Shadow(
-                        color = Color.Black,
-                        offset = Offset(0f, textShadowOffsetY),
-                        blurRadius = textShadowBlurPx,
-                    ),
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                ),
-                color = Color.White,
-                textAlign = TextAlign.End,
-            )
-        }
+        )
 
         PagerDotIndicator(
             pageCount = 2,
             currentPage = pagerState.currentPage,
-            labelPrefix = "header_dot",
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 7.dp),
@@ -541,12 +517,78 @@ private fun SwipeableHeaderCard(
 }
 
 @Composable
+private fun GreetingBannerText(
+    pauseBackgroundUpdates: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var currentHour by remember { mutableStateOf(LocalDateTime.now().hour) }
+
+    LaunchedEffect(lifecycleOwner, pauseBackgroundUpdates) {
+        if (pauseBackgroundUpdates) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                currentHour = LocalDateTime.now().hour
+                delay(30_000L)
+            }
+        }
+    }
+
+    val greeting = remember(currentHour) {
+        CountdownCalculator.greetingForHour(currentHour)
+    }
+    val textShadowBlurPx = with(LocalDensity.current) { 4.dp.toPx() }
+    val textShadowOffsetY = with(LocalDensity.current) { 1.dp.toPx() }
+
+    Column(
+        horizontalAlignment = Alignment.End,
+        modifier = modifier,
+    ) {
+        Text(
+            text = greeting,
+            style = TextStyle(
+                fontFamily = PlayfairDisplayFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.5.sp,
+                lineHeight = 15.sp,
+                shadow = Shadow(
+                    color = Color.Black,
+                    offset = Offset(0f, textShadowOffsetY),
+                    blurRadius = textShadowBlurPx,
+                ),
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+            ),
+            color = Color.White,
+            textAlign = TextAlign.End,
+        )
+        Spacer(modifier = Modifier.height(2.dp))
+        Text(
+            text = "Mau mengerjakan apa?",
+            style = TextStyle(
+                fontFamily = PlayfairDisplayFontFamily,
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 8.5.sp,
+                lineHeight = 11.sp,
+                shadow = Shadow(
+                    color = Color.Black,
+                    offset = Offset(0f, textShadowOffsetY),
+                    blurRadius = textShadowBlurPx,
+                ),
+                platformStyle = PlatformTextStyle(includeFontPadding = false),
+            ),
+            color = Color.White,
+            textAlign = TextAlign.End,
+        )
+    }
+}
+
+@Composable
 private fun CountdownCard(
     config: CountdownItemConfig,
-    remaining: CountdownRemaining,
     icon: ImageVector,
     cardTag: String,
     editTag: String,
+    pauseBackgroundUpdates: Boolean,
     onEditClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -615,68 +657,97 @@ private fun CountdownCard(
                 )
             }
 
-            when {
-                remaining.isReached && remaining.isPast -> {
-                    Text(
-                        text = "Sudah lewat",
-                        style = TextStyle(
-                            fontFamily = PlayfairDisplayFontFamily,
-                            fontWeight = FontWeight.Normal,
-                            fontSize = 19.sp,
-                            lineHeight = 26.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+            // Hanya teks hitungan mundur ini yang diperbarui tiap detik, bukan seluruh kartu/Home
+            CountdownRemainingText(
+                config = config,
+                pauseBackgroundUpdates = pauseBackgroundUpdates,
+            )
+        }
+    }
+}
 
-                remaining.isReached -> {
-                    Text(
-                        text = "Hari ini",
-                        style = TextStyle(
-                            fontFamily = PlayfairDisplayFontFamily,
-                            fontWeight = FontWeight.Normal,
-                            fontSize = 25.sp,
-                            lineHeight = 29.sp,
-                            platformStyle = PlatformTextStyle(includeFontPadding = false),
-                        ),
-                        color = Color.White,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+@Composable
+private fun CountdownRemainingText(
+    config: CountdownItemConfig,
+    pauseBackgroundUpdates: Boolean,
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var nowDateTime by remember { mutableStateOf(LocalDateTime.now()) }
 
-                else -> {
-                    Row(
-                        verticalAlignment = Alignment.Bottom,
-                    ) {
-                        Text(
-                            text = remaining.days.toString(),
-                            style = TextStyle(
-                                fontFamily = PlayfairDisplayFontFamily,
-                                fontWeight = FontWeight.Normal,
-                                fontSize = 31.sp,
-                                lineHeight = 32.sp,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            ),
-                            color = Color.White,
-                            modifier = Modifier.alignByBaseline(),
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
-                        Text(
-                            text = "hari",
-                            style = TextStyle(
-                                fontFamily = DmSansFontFamily,
-                                fontSize = 11.sp,
-                                platformStyle = PlatformTextStyle(includeFontPadding = false),
-                            ),
-                            color = HomeDayUnitText,
-                            modifier = Modifier.alignByBaseline(),
-                        )
-                    }
-                }
+    LaunchedEffect(lifecycleOwner, pauseBackgroundUpdates) {
+        if (pauseBackgroundUpdates) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                nowDateTime = LocalDateTime.now()
+                delay(1_000L)
+            }
+        }
+    }
+
+    val remaining = remember(config, nowDateTime) {
+        CountdownCalculator.calculateRemaining(config, nowDateTime)
+    }
+
+    when {
+        remaining.isReached && remaining.isPast -> {
+            Text(
+                text = "Sudah lewat",
+                style = TextStyle(
+                    fontFamily = PlayfairDisplayFontFamily,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 19.sp,
+                    lineHeight = 26.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        remaining.isReached -> {
+            Text(
+                text = "Hari ini",
+                style = TextStyle(
+                    fontFamily = PlayfairDisplayFontFamily,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 25.sp,
+                    lineHeight = 29.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+
+        else -> {
+            Row(
+                verticalAlignment = Alignment.Bottom,
+            ) {
+                Text(
+                    text = remaining.days.toString(),
+                    style = TextStyle(
+                        fontFamily = PlayfairDisplayFontFamily,
+                        fontWeight = FontWeight.Normal,
+                        fontSize = 31.sp,
+                        lineHeight = 32.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                    color = Color.White,
+                    modifier = Modifier.alignByBaseline(),
+                )
+                Spacer(modifier = Modifier.width(5.dp))
+                Text(
+                    text = "hari",
+                    style = TextStyle(
+                        fontFamily = DmSansFontFamily,
+                        fontSize = 11.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                    color = HomeDayUnitText,
+                    modifier = Modifier.alignByBaseline(),
+                )
             }
         }
     }
@@ -719,19 +790,24 @@ private fun RecentMenusCard(
         )
 
         // Tombol besar menu paling terakhir dibuka
+        val context = LocalContext.current
         val primaryShape = RoundedCornerShape(14.dp)
         val interactionSource = remember { MutableInteractionSource() }
         val isPressed by interactionSource.collectIsPressedAsState()
+        val pressSpec = remember(context) { AppMotion.tweenSpec<Float>(context, 100) }
         val pressScale by animateFloatAsState(
             targetValue = if (isPressed) 0.97f else 1f,
-            animationSpec = tween(durationMillis = 100),
+            animationSpec = pressSpec,
             label = "recent_primary_scale",
         )
 
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .scale(pressScale)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
                 .shadow(
                     elevation = 14.dp,
                     shape = primaryShape,
@@ -862,8 +938,27 @@ private fun RecentMenusCard(
 private fun RightImageSliderCard(
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val pagerState = rememberPagerState(pageCount = { 2 })
     val cardShape = RoundedCornerShape(16.dp)
+    val sideRequest0 = remember(context) {
+        ImageRequest.Builder(context)
+            .data(R.drawable.gambar_samping_1)
+            .size(Size(420, 746))
+            .dispatcher(Dispatchers.IO)
+            .memoryCachePolicy(CachePolicy.ENABLED)
+            .crossfade(false)
+            .build()
+    }
+    val sideRequest1 = remember(context) {
+        ImageRequest.Builder(context)
+            .data(R.drawable.gambar_samping_2)
+            .size(Size(420, 746))
+            .dispatcher(Dispatchers.IO)
+            .memoryCachePolicy(CachePolicy.ENABLED)
+            .crossfade(false)
+            .build()
+    }
 
     Box(
         modifier = modifier
@@ -882,13 +977,8 @@ private fun RightImageSliderCard(
             beyondViewportPageCount = 1,
             modifier = Modifier.fillMaxSize(),
         ) { page ->
-            val drawableRes = if (page == 0) {
-                R.drawable.gambar_samping_1
-            } else {
-                R.drawable.gambar_samping_2
-            }
-            Image(
-                painter = painterResource(id = drawableRes),
+            AsyncImage(
+                model = if (page == 0) sideRequest0 else sideRequest1,
                 contentDescription = "Slider kanan ${page + 1}",
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
@@ -898,7 +988,6 @@ private fun RightImageSliderCard(
         PagerDotIndicator(
             pageCount = 2,
             currentPage = pagerState.currentPage,
-            labelPrefix = "right_slider_dot",
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 6.dp),
@@ -910,30 +999,46 @@ private fun RightImageSliderCard(
 private fun PagerDotIndicator(
     pageCount: Int,
     currentPage: Int,
-    labelPrefix: String,
     modifier: Modifier = Modifier,
 ) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier,
+    val context = LocalContext.current
+    val animSpec = remember(context) { AppMotion.tweenSpec<Float>(context, 200) }
+    val selectedFraction by animateFloatAsState(
+        targetValue = currentPage.toFloat(),
+        animationSpec = animSpec,
+        label = "pager_dot_fraction",
+    )
+
+    // Gambar indikator di Canvas agar tidak memicu relayout saat HorizontalPager digeser
+    val dotHeight = 6.dp
+    val dotDiameter = 6.dp
+    val pillLength = 18.dp
+    val gap = 5.dp
+    val totalWidth = pillLength + dotDiameter * (pageCount - 1) + gap * (pageCount - 1)
+
+    Canvas(
+        modifier = modifier
+            .width(totalWidth)
+            .height(dotHeight),
     ) {
-        repeat(pageCount) { index ->
-            val isSelected = currentPage == index
-            val pillWidth by animateDpAsState(
-                targetValue = if (isSelected) 18.dp else 6.dp,
-                animationSpec = tween(durationMillis = 200),
-                label = "${labelPrefix}_$index",
+        val diameterPx = dotDiameter.toPx()
+        val pillPx = pillLength.toPx()
+        val gapPx = gap.toPx()
+        val radiusPx = diameterPx / 2f
+        val inactiveColor = Color.White.copy(alpha = 0.50f)
+
+        var x = 0f
+        for (index in 0 until pageCount) {
+            val weight = (1f - kotlin.math.abs(selectedFraction - index)).coerceIn(0f, 1f)
+            val widthPx = diameterPx + (pillPx - diameterPx) * weight
+            val dotColor = if (weight > 0.5f) HomePinkAccent else inactiveColor
+            drawRoundRect(
+                color = dotColor,
+                topLeft = Offset(x, 0f),
+                size = ComposeSize(widthPx, diameterPx),
+                cornerRadius = CornerRadius(radiusPx, radiusPx),
             )
-            Box(
-                modifier = Modifier
-                    .height(6.dp)
-                    .width(pillWidth)
-                    .clip(CircleShape)
-                    .background(
-                        if (isSelected) HomePinkAccent else Color.White.copy(alpha = 0.50f),
-                    ),
-            )
+            x += widthPx + gapPx
         }
     }
 }

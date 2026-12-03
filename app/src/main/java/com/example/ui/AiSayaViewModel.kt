@@ -49,10 +49,12 @@ import com.example.termux.TermuxController
 import com.example.termux.TermuxLogEntry
 import com.example.termux.TermuxLogger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -289,6 +291,8 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     private var stoppedByUser: Boolean = false
     private var lastStartCommandAtMs: Long = 0L
 
+    private var hasTriggeredDeferredStartup: Boolean = false
+
     init {
         viewModelScope.launch {
             TermuxServiceState.stopEvents.collect {
@@ -313,7 +317,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                 refreshDailyWindow()
             }
         }
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
             settingsRepository.migrateCountdownsOnceIfNeeded()
             val initial = settingsRepository.settingsFlow.first()
             _settingsDraft.update {
@@ -331,7 +335,14 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             }
             _activeSessionId.value = sessionId
             settingsRepository.saveActiveSessionId(sessionId)
+        }
+    }
 
+    fun triggerDeferredStartupWork() {
+        if (hasTriggeredDeferredStartup) return
+        hasTriggeredDeferredStartup = true
+        viewModelScope.launch(Dispatchers.IO) {
+            val initial = settingsRepository.settingsFlow.first()
             if (!initial.hermesTreeUri.isNullOrBlank()) {
                 refreshHermesIndex(initial.hermesTreeUri, initial.hermesRootDocumentId)
             }

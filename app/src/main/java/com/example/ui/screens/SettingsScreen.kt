@@ -4,7 +4,7 @@ import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -75,10 +75,17 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.size.Size
+import com.example.ui.theme.AppMotion
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -160,7 +167,7 @@ fun SettingsScreen(
         BuildConfig.VERSION_NAME.takeIf { it.isNotBlank() } ?: runCatching {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "2.9" }
+        }.getOrNull().orEmpty().ifBlank { "3.1" }
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -198,9 +205,17 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(SettingsPalette.BgDark),
     ) {
-        // Fixed background (does not scroll): crop, 58% horizontal focus, top aligned
-        Image(
-            painter = painterResource(id = R.drawable.latar_pengaturan_tanpa_gelap),
+        // Fixed background (does not scroll): crop, decoded at bounded size via Coil cache
+        val bgRequest = remember(context) {
+            ImageRequest.Builder(context)
+                .data(R.drawable.latar_pengaturan_tanpa_gelap)
+                .size(Size(540, 959))
+                .memoryCachePolicy(CachePolicy.ENABLED)
+                .crossfade(false)
+                .build()
+        }
+        AsyncImage(
+            model = bgRequest,
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alignment = BiasAlignment(horizontalBias = 0.16f, verticalBias = -1f),
@@ -772,26 +787,31 @@ private fun SettingsPinkSwitch(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    val animSpec = remember(context) { AppMotion.tweenSpec<Color>(context, 200) }
+    val floatSpec = remember(context) { AppMotion.tweenSpec<Float>(context, 200) }
     val trackColor by animateColorAsState(
         targetValue = if (checked) SettingsPalette.SwitchActiveTrack else SettingsPalette.SwitchInactiveTrack,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = animSpec,
         label = "switch_track",
     )
     val borderColor by animateColorAsState(
         targetValue = if (checked) SettingsPalette.InputFocusBorder else SettingsPalette.CardBorder,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = animSpec,
         label = "switch_border",
     )
     val thumbColor by animateColorAsState(
         targetValue = if (checked) Color.White else SettingsPalette.TextMuted,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = animSpec,
         label = "switch_thumb",
     )
-    val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 27.dp else 5.dp,
-        animationSpec = tween(durationMillis = 200),
+    val thumbOffsetPx by animateFloatAsState(
+        targetValue = with(density) { (if (checked) 27.dp else 5.dp).toPx() },
+        animationSpec = floatSpec,
         label = "switch_offset",
     )
+    val thumbTopPx = with(density) { 7.dp.toPx() }
 
     Box(
         contentAlignment = Alignment.Center,
@@ -813,7 +833,10 @@ private fun SettingsPinkSwitch(
         ) {
             Box(
                 modifier = Modifier
-                    .offset(x = thumbOffset, y = 7.dp)
+                    .graphicsLayer {
+                        translationX = thumbOffsetPx
+                        translationY = thumbTopPx
+                    }
                     .size(18.dp)
                     .clip(CircleShape)
                     .background(thumbColor),

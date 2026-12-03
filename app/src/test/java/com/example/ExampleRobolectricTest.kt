@@ -192,10 +192,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `drawer and v2_1 drawables exist and version matches 2_9`() {
+    fun `drawer and v2_1 drawables exist and version matches 3_1`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(20, BuildConfig.VERSION_CODE)
-        assertEquals("2.9-debug", BuildConfig.VERSION_NAME)
+        assertEquals(22, BuildConfig.VERSION_CODE)
+        assertEquals("3.1-debug", BuildConfig.VERSION_NAME)
 
         val appDrawables = listOf(
             R.drawable.header_1,

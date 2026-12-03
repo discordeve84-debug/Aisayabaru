@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -785,8 +786,9 @@ fun LiveConnectionIndicator(
                     Box(
                         modifier = Modifier
                             .size(if (compact) 12.dp else 14.dp)
+                            .graphicsLayer { alpha = pulseAlpha * 0.38f }
                             .clip(CircleShape)
-                            .background(animatedColor.copy(alpha = pulseAlpha * 0.38f)),
+                            .background(animatedColor),
                     )
                 }
                 Box(

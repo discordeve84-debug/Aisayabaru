@@ -1,9 +1,6 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibilityScope
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionScope
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -33,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -52,7 +50,6 @@ private val PillDisconnectedGray = Color(0xFF8C7784)
 private val PillTextDefault = Color(0xFFE5C8D7)
 private val PillTextActive = Color(0xFFFFF1F7)
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun SharedRouterStatusPill(
     status: RouterStatus,
@@ -60,8 +57,6 @@ fun SharedRouterStatusPill(
     onClick: () -> Unit,
     testTag: String,
     modifier: Modifier = Modifier,
-    sharedTransitionScope: SharedTransitionScope? = null,
-    animatedVisibilityScope: AnimatedVisibilityScope? = null,
 ) {
     val targetDotColor = when (status) {
         is RouterStatus.Connected -> PillActiveGreen
@@ -112,26 +107,11 @@ fun SharedRouterStatusPill(
         "9Router"
     }
 
-    val sharedModifier = if (sharedTransitionScope != null && animatedVisibilityScope != null) {
-        with(sharedTransitionScope) {
-            Modifier.sharedBounds(
-                sharedContentState = rememberSharedContentState(key = ROUTER_STATUS_PILL_SHARED_KEY),
-                animatedVisibilityScope = animatedVisibilityScope,
-                boundsTransform = { _, _ ->
-                    tween(durationMillis = 520, easing = FastOutSlowInEasing)
-                },
-            )
-        }
-    } else {
-        Modifier
-    }
-
     Surface(
         shape = CircleShape,
         color = PillBg,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
-            .then(sharedModifier)
             .minimumInteractiveComponentSize()
             .clip(CircleShape)
             .clickable(onClick = onClick)
@@ -152,8 +132,9 @@ fun SharedRouterStatusPill(
                     Box(
                         modifier = Modifier
                             .size(if (showFullStatusText) 12.dp else 10.dp)
+                            .graphicsLayer { alpha = pulseAlpha * 0.40f }
                             .clip(CircleShape)
-                            .background(dotColor.copy(alpha = pulseAlpha * 0.40f)),
+                            .background(dotColor),
                     )
                 }
                 Box(
@@ -167,7 +148,8 @@ fun SharedRouterStatusPill(
             AnimatedContent(
                 targetState = labelText,
                 transitionSpec = {
-                    fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                    fadeIn(tween(250, easing = FastOutSlowInEasing)) togetherWith
+                        fadeOut(tween(250, easing = FastOutSlowInEasing))
                 },
                 label = "router_pill_label_anim",
             ) { text ->

@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -16,23 +17,22 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.SharedTransitionLayout
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DrawerState
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
@@ -50,9 +50,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -73,6 +75,7 @@ import com.example.ui.components.NeonDrawerSheetContent
 import com.example.ui.components.rememberPreloadedDrawerWebView
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.DebugScreen
+import com.example.ui.screens.HomeImagePreloader
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.PersonalityScreen
 import com.example.ui.screens.SecurityScreen
@@ -80,11 +83,13 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StartupVideoSplashScreen
 import com.example.ui.screens.TokenStatsScreen
 import com.example.ui.theme.AiSayaTheme
+import com.example.ui.theme.AppMotion
 import com.example.ui.theme.MagentaAccentText
 import com.example.ui.theme.MagentaBg
 import com.example.ui.theme.MagentaCard
 import com.example.ui.theme.MagentaText
 import com.example.util.BrowserLauncher
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
@@ -100,6 +105,7 @@ object Routes {
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -113,7 +119,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val context = LocalContext.current
@@ -162,6 +167,10 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val folderBrowserError by viewModel.folderBrowserError.collectAsStateWithLifecycle()
 
     var showIntroSplash by rememberSaveable { mutableStateOf(true) }
+    var keepSplashMounted by remember { mutableStateOf(showIntroSplash) }
+    var allowDeferredStartup by rememberSaveable { mutableStateOf(!showIntroSplash) }
+    var pendingForegroundStart by remember { mutableStateOf(false) }
+
     var showHermesSheet by remember { mutableStateOf(false) }
     var showFolderSelectorSheet by remember { mutableStateOf(false) }
     var navigateToChatAfterAttach by remember { mutableStateOf(false) }
@@ -173,6 +182,27 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+
+    // Hold TextureView on its last frame while Home fades in (250 ms); release ExoPlayer only after transition ends.
+    LaunchedEffect(showIntroSplash) {
+        if (!showIntroSplash) {
+            HomeImagePreloader.preload(context)
+            if (keepSplashMounted) {
+                delay(AppMotion.durationMs(context).toLong() + 40L)
+                keepSplashMounted = false
+            }
+        }
+    }
+
+    // Defer WebView, 9Router/Termux, and Hermes indexing until video finishes and transition settles.
+    LaunchedEffect(showIntroSplash, keepSplashMounted) {
+        if (!showIntroSplash && !keepSplashMounted && !allowDeferredStartup) {
+            Looper.myQueue().addIdleHandler {
+                allowDeferredStartup = true
+                false
+            }
+        }
+    }
 
     BackHandler(enabled = drawerState.isOpen) {
         scope.launch { drawerState.close() }
@@ -216,6 +246,55 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         }
     }
 
+    val runForegroundStartupChecks: () -> Unit = {
+        if (!TermuxController.isTermuxInstalled(context)) {
+            viewModel.onTermuxNotInstalled()
+        } else if (TermuxController.hasRunCommandPermission(context)) {
+            viewModel.onAppForegrounded()
+            if (
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) != PackageManager.PERMISSION_GRANTED &&
+                !hasRequestedPermissions
+            ) {
+                hasRequestedPermissions = true
+                runtimePermissionLauncher.launch(
+                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                )
+            }
+        } else if (!hasRequestedPermissions) {
+            hasRequestedPermissions = true
+            val toRequest = buildList {
+                add(TermuxController.PERMISSION_RUN_COMMAND)
+                if (
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    ContextCompat.checkSelfPermission(
+                        context,
+                        Manifest.permission.POST_NOTIFICATIONS,
+                    ) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    add(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            runtimePermissionLauncher.launch(toRequest.toTypedArray())
+        } else {
+            viewModel.onRunCommandPermissionDenied()
+        }
+    }
+
+    LaunchedEffect(allowDeferredStartup, pendingForegroundStart) {
+        if (allowDeferredStartup) {
+            HomeImagePreloader.preload(context)
+            viewModel.triggerDeferredStartupWork()
+            if (pendingForegroundStart) {
+                pendingForegroundStart = false
+                runForegroundStartupChecks()
+            }
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -225,43 +304,14 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                         skipNextStartForConfigChange = false
                         return@LifecycleEventObserver
                     }
-                    if (!TermuxController.isTermuxInstalled(context)) {
-                        viewModel.onTermuxNotInstalled()
-                    } else if (TermuxController.hasRunCommandPermission(context)) {
-                        viewModel.onAppForegrounded()
-                        if (
-                            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            ContextCompat.checkSelfPermission(
-                                context,
-                                Manifest.permission.POST_NOTIFICATIONS,
-                            ) != PackageManager.PERMISSION_GRANTED &&
-                            !hasRequestedPermissions
-                        ) {
-                            hasRequestedPermissions = true
-                            runtimePermissionLauncher.launch(
-                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                            )
-                        }
-                    } else if (!hasRequestedPermissions) {
-                        hasRequestedPermissions = true
-                        val toRequest = buildList {
-                            add(TermuxController.PERMISSION_RUN_COMMAND)
-                            if (
-                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                                ContextCompat.checkSelfPermission(
-                                    context,
-                                    Manifest.permission.POST_NOTIFICATIONS,
-                                ) != PackageManager.PERMISSION_GRANTED
-                            ) {
-                                add(Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                        }
-                        runtimePermissionLauncher.launch(toRequest.toTypedArray())
+                    if (!allowDeferredStartup) {
+                        pendingForegroundStart = true
                     } else {
-                        viewModel.onRunCommandPermissionDenied()
+                        runForegroundStartupChecks()
                     }
                 }
                 Lifecycle.Event.ON_STOP -> {
+                    pendingForegroundStart = false
                     if ((context as? Activity)?.isChangingConfigurations == true) {
                         skipNextStartForConfigChange = true
                     } else {
@@ -377,43 +427,57 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         }
     }
 
-    val drawerWebViewHolder = rememberPreloadedDrawerWebView(
-        currentRoute = currentRoute,
-        routerStatus = routerStatus,
-        todayUsedTokens = todayUsedTokens,
-        dailyTokenLimit = settings.dailyTokenLimit,
-        onNavigateKey = { key ->
-            when (key) {
-                "home" -> navigateToTab(Routes.HOME)
-                "chat" -> navigateToTab(Routes.CHAT)
-                "persona" -> navigateToTab(Routes.PERSONALITY)
-                "statistik" -> navigateToTab(Routes.STATS)
-                "security" -> navigateToTab(Routes.SECURITY)
-                "file" -> openHermesSheet(true)
-                "router" -> openDashboard()
-                "opencode" -> openOpenCodeWeb()
-                "pengaturan" -> navigateToTab(Routes.SETTINGS)
-            }
-            scope.launch { drawerState.close() }
-        },
-        onCloseDrawer = {
-            scope.launch { drawerState.close() }
-        },
-    )
-
     ModalNavigationDrawer(
         drawerState = drawerState,
-        gesturesEnabled = !showIntroSplash && currentRoute != Routes.DEBUG && !showHermesSheet && !showFolderSelectorSheet,
+        gesturesEnabled = !showIntroSplash && allowDeferredStartup && currentRoute != Routes.DEBUG && !showHermesSheet && !showFolderSelectorSheet,
         scrimColor = ComposeColor.Black.copy(alpha = 0.58f),
         drawerContent = {
-            NeonDrawerSheetContent(
-                drawerHolder = drawerWebViewHolder,
-                drawerState = drawerState,
-                currentRoute = currentRoute,
-                routerStatus = routerStatus,
-                todayUsedTokens = todayUsedTokens,
-                dailyTokenLimit = settings.dailyTokenLimit,
-            )
+            if (allowDeferredStartup) {
+                val drawerWebViewHolder = rememberPreloadedDrawerWebView(
+                    currentRoute = currentRoute,
+                    routerStatus = routerStatus,
+                    todayUsedTokens = todayUsedTokens,
+                    dailyTokenLimit = settings.dailyTokenLimit,
+                    onNavigateKey = { key ->
+                        when (key) {
+                            "home" -> navigateToTab(Routes.HOME)
+                            "chat" -> navigateToTab(Routes.CHAT)
+                            "persona" -> navigateToTab(Routes.PERSONALITY)
+                            "statistik" -> navigateToTab(Routes.STATS)
+                            "security" -> navigateToTab(Routes.SECURITY)
+                            "file" -> openHermesSheet(true)
+                            "router" -> openDashboard()
+                            "opencode" -> openOpenCodeWeb()
+                            "pengaturan" -> navigateToTab(Routes.SETTINGS)
+                        }
+                        scope.launch { drawerState.close() }
+                    },
+                    onCloseDrawer = {
+                        scope.launch { drawerState.close() }
+                    },
+                )
+                NeonDrawerSheetContent(
+                    drawerHolder = drawerWebViewHolder,
+                    drawerState = drawerState,
+                    currentRoute = currentRoute,
+                    routerStatus = routerStatus,
+                    todayUsedTokens = todayUsedTokens,
+                    dailyTokenLimit = settings.dailyTokenLimit,
+                )
+            } else {
+                // Reserve the exact 278.dp drawer sheet width from frame 0 so Closed anchor stays -278.dp without WebView cost.
+                ModalDrawerSheet(
+                    drawerContainerColor = ComposeColor.Transparent,
+                    drawerContentColor = ComposeColor.White,
+                    drawerTonalElevation = 0.dp,
+                    drawerShape = RectangleShape,
+                    windowInsets = WindowInsets(0, 0, 0, 0),
+                    modifier = Modifier
+                        .width(278.dp)
+                        .fillMaxHeight()
+                        .statusBarsPadding(),
+                ) {}
+            }
         },
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -439,57 +503,55 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                     .padding(innerPadding)
                     .consumeWindowInsets(innerPadding),
             ) {
-                SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
-                    AnimatedContent(
-                        targetState = showIntroSplash,
-                        transitionSpec = {
-                            fadeIn(animationSpec = tween(durationMillis = 450)) togetherWith
-                                fadeOut(animationSpec = tween(durationMillis = 420))
-                        },
-                        label = "startup_intro_to_home",
-                    ) { isIntro ->
-                        if (isIntro) {
-                            StartupVideoSplashScreen(
+                if (keepSplashMounted) {
+                    StartupVideoSplashScreen(
+                        routerStatus = routerStatus,
+                        onCheckStatus = { viewModel.checkRouterStatus() },
+                        onFinished = { showIntroSplash = false },
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = !showIntroSplash,
+                    enter = fadeIn(animationSpec = AppMotion.fadeInSpec(context)),
+                    exit = ExitTransition.None,
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    NavHost(
+                        navController = navController,
+                        startDestination = Routes.HOME,
+                        enterTransition = { AppMotion.menuEnterTransition(context) },
+                        exitTransition = { AppMotion.menuExitTransition(context) },
+                        popEnterTransition = { AppMotion.menuPopEnterTransition(context) },
+                        popExitTransition = { AppMotion.menuPopExitTransition(context) },
+                    ) {
+                        composable(Routes.HOME) {
+                            HomeScreen(
+                                settings = settings,
                                 routerStatus = routerStatus,
+                                termuxPermissionDenied = termuxPermissionDenied,
+                                termuxErrorMessage = termuxErrorMessage,
+                                onMenuClick = openDrawer,
+                                onOpenAppInfo = {
+                                    suppressNextBackgroundAutoStop = true
+                                    if (!TermuxController.openAppInfoSettings(context)) {
+                                        suppressNextBackgroundAutoStop = false
+                                        scope.launch {
+                                            snackbarHostState.currentSnackbarData?.dismiss()
+                                            snackbarHostState.showSnackbar("Tidak dapat membuka Info Aplikasi")
+                                        }
+                                    }
+                                },
                                 onCheckStatus = { viewModel.checkRouterStatus() },
-                                onFinished = { showIntroSplash = false },
-                                sharedTransitionScope = this@SharedTransitionLayout,
-                                animatedVisibilityScope = this@AnimatedContent,
+                                onStartChat = { navigateToTab(Routes.CHAT) },
+                                onOpenLastUsedMenu = openLastUsedMenu,
+                                onSaveCountdown = { cardIndex, name, year, month, day, hour, minute, repeatYearly ->
+                                    viewModel.saveCountdown(cardIndex, name, year, month, day, hour, minute, repeatYearly)
+                                },
+                                modifier = Modifier.statusBarsPadding(),
+                                pauseBackgroundUpdates = drawerState.isAnimationRunning || drawerState.currentValue == DrawerValue.Open,
                             )
-                        } else {
-                            NavHost(
-                                navController = navController,
-                                startDestination = Routes.HOME,
-                            ) {
-                                composable(Routes.HOME) {
-                                    HomeScreen(
-                                        settings = settings,
-                                        routerStatus = routerStatus,
-                                        termuxPermissionDenied = termuxPermissionDenied,
-                                        termuxErrorMessage = termuxErrorMessage,
-                                        onMenuClick = openDrawer,
-                                        onOpenAppInfo = {
-                                            suppressNextBackgroundAutoStop = true
-                                            if (!TermuxController.openAppInfoSettings(context)) {
-                                                suppressNextBackgroundAutoStop = false
-                                                scope.launch {
-                                                    snackbarHostState.currentSnackbarData?.dismiss()
-                                                    snackbarHostState.showSnackbar("Tidak dapat membuka Info Aplikasi")
-                                                }
-                                            }
-                                        },
-                                        onCheckStatus = { viewModel.checkRouterStatus() },
-                                        onStartChat = { navigateToTab(Routes.CHAT) },
-                                        onOpenLastUsedMenu = openLastUsedMenu,
-                                        onSaveCountdown = { cardIndex, name, year, month, day, hour, minute, repeatYearly ->
-                                            viewModel.saveCountdown(cardIndex, name, year, month, day, hour, minute, repeatYearly)
-                                        },
-                                        modifier = Modifier.statusBarsPadding(),
-                                        pauseBackgroundUpdates = drawerState.isAnimationRunning || drawerState.currentValue == DrawerValue.Open,
-                                        sharedTransitionScope = this@SharedTransitionLayout,
-                                        animatedVisibilityScope = this@AnimatedContent,
-                                    )
-                                }
+                        }
 
                     composable(Routes.CHAT) {
                         ChatScreen(
@@ -669,8 +731,6 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             onMenuClick = openDrawer,
                             modifier = Modifier.statusBarsPadding(),
                         )
-                            }
-                        }
                     }
                 }
             }

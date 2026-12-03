@@ -4,13 +4,12 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -62,6 +61,17 @@ object LoadingProgressMath {
         return computeProgressFromSeconds(seconds)
     }
 
+    fun computeProgressFromVideoPosition(
+        positionMs: Long,
+        durationMs: Long,
+        isCompleted: Boolean = false,
+    ): Float {
+        if (isCompleted) return 1f
+        val safeDurationMs = if (durationMs > 0L) durationMs else 10_144L
+        return (positionMs.coerceAtLeast(0L).toFloat() / safeDurationMs.toFloat())
+            .coerceIn(0f, 0.998f)
+    }
+
     fun computePercent(progress: Float): Int {
         return (progress.coerceIn(0f, 1f) * 100f).roundToInt().coerceIn(0, 100)
     }
@@ -86,36 +96,7 @@ private val BarGemMid = Color(0xFFFF4FA3)
 private val BarGemDark = Color(0xFFA3125F)
 private val BarGlowColor = Color(0xFFFF2F95)
 
-@Composable
-fun StartupLoadingBar(
-    progress: Float,
-    modifier: Modifier = Modifier,
-) {
-    val clamped = progress.coerceIn(0f, 1f)
-    val percent = LoadingProgressMath.computePercent(clamped)
-
-    Canvas(
-        modifier = modifier
-            .fillMaxWidth()
-            .aspectRatio(4f)
-            .semantics {
-                contentDescription = "Bar progres loading $percent persen"
-            }
-            .testTag("startup_loading_bar"),
-    ) {
-        val scale = size.width / LoadingProgressMath.VIEWBOX_WIDTH
-        withTransform({
-            scale(scaleX = scale, scaleY = scale, pivot = Offset.Zero)
-        }) {
-            drawLoadingBarFrame()
-            if (clamped >= LoadingProgressMath.FILL_VISIBLE_MIN_PROGRESS) {
-                drawLoadingBarFillAndEdge(clamped)
-            }
-        }
-    }
-}
-
-private fun DrawScope.drawLoadingBarFrame() {
+private class LoadingBarDrawCache {
     val frameStrokeBrush = Brush.horizontalGradient(
         0.0f to BarStrokePink,
         0.5f to BarStrokeMid,
@@ -136,34 +117,36 @@ private fun DrawScope.drawLoadingBarFrame() {
         center = Offset(166f + 48f * 0.4f, 114f + 72f * 0.3f),
         radius = 58f,
     )
+    val glowBrush = Brush.radialGradient(
+        0.0f to BarGlowColor.copy(alpha = 0.35f),
+        0.55f to BarGlowColor.copy(alpha = 0.16f),
+        1.0f to Color.Transparent,
+        center = Offset(190f, 150f),
+        radius = 78f,
+    )
+    val fillBrush = Brush.verticalGradient(
+        0.0f to BarPinkLight,
+        0.22f to BarPinkAccent,
+        0.70f to BarPinkMid,
+        1.0f to BarPinkDeep,
+        startY = 118f,
+        endY = 182f,
+    )
 
-    // Soft radial pink aura behind diamond medallion (cx=190, cy=150)
-    withTransform({
-        scale(scaleX = 1.27f, scaleY = 1f, pivot = Offset(190f, 150f))
-    }) {
-        drawCircle(
-            brush = Brush.radialGradient(
-                0.0f to BarGlowColor.copy(alpha = 0.35f),
-                0.55f to BarGlowColor.copy(alpha = 0.16f),
-                1.0f to Color.Transparent,
-                center = Offset(190f, 150f),
-                radius = 78f,
-            ),
-            radius = 78f,
-            center = Offset(190f, 150f),
-        )
+    val wingBody = Path().apply {
+        moveTo(156f, 128f)
+        cubicTo(118f, 78f, 66f, 52f, 16f, 56f)
+        cubicTo(38f, 76f, 44f, 98f, 36f, 120f)
+        cubicTo(56f, 114f, 74f, 122f, 84f, 140f)
+        cubicTo(102f, 124f, 128f, 126f, 156f, 140f)
+        close()
     }
-
-    // Left and mirrored right bat wings
-    drawSuccubusWing(wingBrush)
-    withTransform({
-        translate(left = 380f, top = 0f)
-        scale(scaleX = -1f, scaleY = 1f, pivot = Offset.Zero)
-    }) {
-        drawSuccubusWing(wingBrush)
+    val wingVeins = Path().apply {
+        moveTo(150f, 132f)
+        cubicTo(112f, 100f, 70f, 84f, 40f, 80f)
+        moveTo(150f, 138f)
+        cubicTo(118f, 124f, 92f, 124f, 84f, 140f)
     }
-
-    // Vertical spikes above & below medallion
     val spikesPath = Path().apply {
         moveTo(190f, 48f)
         lineTo(204f, 130f)
@@ -176,14 +159,6 @@ private fun DrawScope.drawLoadingBarFrame() {
         lineTo(176f, 170f)
         close()
     }
-    drawPath(path = spikesPath, color = BarWingBottom)
-    drawPath(
-        path = spikesPath,
-        color = BarStrokePink,
-        style = Stroke(width = 2.5f, join = StrokeJoin.Round),
-    )
-
-    // 5 top & bottom gothic ticks along the bar
     val ticksPath = Path().apply {
         val centers = floatArrayOf(420f, 540f, 660f, 780f, 900f)
         for (cx in centers) {
@@ -197,14 +172,6 @@ private fun DrawScope.drawLoadingBarFrame() {
             close()
         }
     }
-    drawPath(path = ticksPath, color = BarBgDark)
-    drawPath(
-        path = ticksPath,
-        color = BarStrokePink,
-        style = Stroke(width = 2.5f, join = StrokeJoin.Round),
-    )
-
-    // Outer hex track frame
     val outerBarPath = Path().apply {
         moveTo(250f, 150f)
         lineTo(290f, 108f)
@@ -214,14 +181,6 @@ private fun DrawScope.drawLoadingBarFrame() {
         lineTo(290f, 192f)
         close()
     }
-    drawPath(path = outerBarPath, color = BarTrackFill)
-    drawPath(
-        path = outerBarPath,
-        brush = frameStrokeBrush,
-        style = Stroke(width = 5f, join = StrokeJoin.Round),
-    )
-
-    // Inner bevel line
     val innerBevelPath = Path().apply {
         moveTo(262f, 150f)
         lineTo(296f, 118f)
@@ -231,24 +190,11 @@ private fun DrawScope.drawLoadingBarFrame() {
         lineTo(296f, 182f)
         close()
     }
-    drawPath(
-        path = innerBevelPath,
-        color = BarStrokePink.copy(alpha = 0.35f),
-        style = Stroke(width = 2f),
-    )
-
-    // Succubus curved tail & heart-spade tip
     val tailPath = Path().apply {
         moveTo(1070f, 150f)
         cubicTo(1104f, 150f, 1100f, 196f, 1126f, 196f)
         cubicTo(1152f, 196f, 1148f, 166f, 1148f, 146f)
     }
-    drawPath(
-        path = tailPath,
-        color = BarPinkAccent,
-        style = Stroke(width = 10f, cap = StrokeCap.Round),
-    )
-
     val spadeTipPath = Path().apply {
         moveTo(1148f, 96f)
         cubicTo(1176f, 116f, 1190f, 132f, 1172f, 146f)
@@ -257,33 +203,6 @@ private fun DrawScope.drawLoadingBarFrame() {
         cubicTo(1106f, 132f, 1120f, 116f, 1148f, 96f)
         close()
     }
-    drawPath(path = spadeTipPath, color = BarWingBottom)
-    drawPath(
-        path = spadeTipPath,
-        color = BarStrokePink,
-        style = Stroke(width = 3f, join = StrokeJoin.Round),
-    )
-
-    // Medallion circles
-    drawCircle(
-        color = BarBgDark,
-        radius = 44f,
-        center = Offset(190f, 150f),
-    )
-    drawCircle(
-        brush = frameStrokeBrush,
-        radius = 44f,
-        center = Offset(190f, 150f),
-        style = Stroke(width = 5f),
-    )
-    drawCircle(
-        color = BarStrokePink.copy(alpha = 0.4f),
-        radius = 37f,
-        center = Offset(190f, 150f),
-        style = Stroke(width = 2f),
-    )
-
-    // Diamond gem & facet lines
     val diamondPath = Path().apply {
         moveTo(190f, 114f)
         lineTo(214f, 150f)
@@ -291,13 +210,6 @@ private fun DrawScope.drawLoadingBarFrame() {
         lineTo(166f, 150f)
         close()
     }
-    drawPath(path = diamondPath, brush = gemBrush)
-    drawPath(
-        path = diamondPath,
-        color = BarGemHighlight,
-        style = Stroke(width = 2.5f, join = StrokeJoin.Round),
-    )
-
     val facetPath = Path().apply {
         moveTo(190f, 114f)
         lineTo(202f, 150f)
@@ -305,47 +217,6 @@ private fun DrawScope.drawLoadingBarFrame() {
         moveTo(166f, 150f)
         lineTo(214f, 150f)
     }
-    drawPath(
-        path = facetPath,
-        color = Color.White.copy(alpha = 0.4f),
-        style = Stroke(width = 2f),
-    )
-}
-
-private fun DrawScope.drawSuccubusWing(wingBrush: Brush) {
-    val wingBody = Path().apply {
-        moveTo(156f, 128f)
-        cubicTo(118f, 78f, 66f, 52f, 16f, 56f)
-        cubicTo(38f, 76f, 44f, 98f, 36f, 120f)
-        cubicTo(56f, 114f, 74f, 122f, 84f, 140f)
-        cubicTo(102f, 124f, 128f, 126f, 156f, 140f)
-        close()
-    }
-    drawPath(path = wingBody, brush = wingBrush)
-    drawPath(
-        path = wingBody,
-        color = BarStrokePink,
-        style = Stroke(width = 3f, join = StrokeJoin.Round),
-    )
-
-    val veins = Path().apply {
-        moveTo(150f, 132f)
-        cubicTo(112f, 100f, 70f, 84f, 40f, 80f)
-        moveTo(150f, 138f)
-        cubicTo(118f, 124f, 92f, 124f, 84f, 140f)
-    }
-    drawPath(
-        path = veins,
-        color = BarStrokePink.copy(alpha = 0.5f),
-        style = Stroke(width = 2f),
-    )
-}
-
-private fun DrawScope.drawLoadingBarFillAndEdge(progress: Float) {
-    val xe = LoadingProgressMath.computeFillBoundaryX(progress)
-    val xTop = xe + LoadingProgressMath.SLANT_DELTA_X
-    val xBottom = xe - LoadingProgressMath.SLANT_DELTA_X
-
     val innerClipPath = Path().apply {
         moveTo(256f, 150f)
         lineTo(292f, 118f)
@@ -355,8 +226,210 @@ private fun DrawScope.drawLoadingBarFillAndEdge(progress: Float) {
         lineTo(292f, 182f)
         close()
     }
+    val glossPath = Path().apply {
+        moveTo(292f, 118f)
+        lineTo(1028f, 118f)
+        lineTo(1040f, 129f)
+        lineTo(280f, 129f)
+        close()
+    }
+    val wavePath = Path().apply {
+        var currentX = 270f
+        val baseY = 158f
+        moveTo(currentX, baseY)
+        for (segment in 0 until 11) {
+            val ctrlY = if (segment % 2 == 0) baseY - 14f else baseY + 14f
+            quadraticTo(
+                x1 = currentX + 36f,
+                y1 = ctrlY,
+                x2 = currentX + 72f,
+                y2 = baseY,
+            )
+            currentX += 72f
+        }
+    }
+    val heartPath = Path().apply {
+        moveTo(0f, 2f)
+        cubicTo(-6f, -4f, -12f, -1f, -8f, 5f)
+        lineTo(0f, 12f)
+        lineTo(8f, 5f)
+        cubicTo(12f, -1f, 6f, -4f, 0f, 2f)
+        close()
+    }
 
-    val slantClipPath = Path().apply {
+    val slantClipPath = Path()
+    val heartXs = floatArrayOf(420f, 640f, 860f)
+    val frameStroke = Stroke(width = 5f, join = StrokeJoin.Round)
+    val mediumStroke = Stroke(width = 3f, join = StrokeJoin.Round)
+    val spikeStroke = Stroke(width = 2.5f, join = StrokeJoin.Round)
+    val thinStroke = Stroke(width = 2f)
+    val waveStroke = Stroke(width = 2.5f)
+    val tailStroke = Stroke(width = 10f, cap = StrokeCap.Round)
+}
+
+@Composable
+fun StartupLoadingBar(
+    progress: Float,
+    modifier: Modifier = Modifier,
+) {
+    StartupLoadingBar(
+        progressProvider = { progress },
+        modifier = modifier,
+    )
+}
+
+@Composable
+fun StartupLoadingBar(
+    progressProvider: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    val cache = remember { LoadingBarDrawCache() }
+
+    Canvas(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(4f)
+            .semantics {
+                val pct = LoadingProgressMath.computePercent(progressProvider())
+                contentDescription = "Bar progres loading $pct persen"
+            }
+            .testTag("startup_loading_bar"),
+    ) {
+        val clamped = progressProvider().coerceIn(0f, 1f)
+        val scale = size.width / LoadingProgressMath.VIEWBOX_WIDTH
+        withTransform({
+            scale(scaleX = scale, scaleY = scale, pivot = Offset.Zero)
+        }) {
+            drawLoadingBarFrame(cache)
+            if (clamped >= LoadingProgressMath.FILL_VISIBLE_MIN_PROGRESS) {
+                drawLoadingBarFillAndEdge(cache, clamped)
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawLoadingBarFrame(cache: LoadingBarDrawCache) {
+    // Soft radial pink aura behind diamond medallion (cx=190, cy=150)
+    withTransform({
+        scale(scaleX = 1.27f, scaleY = 1f, pivot = Offset(190f, 150f))
+    }) {
+        drawCircle(
+            brush = cache.glowBrush,
+            radius = 78f,
+            center = Offset(190f, 150f),
+        )
+    }
+
+    // Left and mirrored right bat wings
+    drawSuccubusWing(cache)
+    withTransform({
+        translate(left = 380f, top = 0f)
+        scale(scaleX = -1f, scaleY = 1f, pivot = Offset.Zero)
+    }) {
+        drawSuccubusWing(cache)
+    }
+
+    // Vertical spikes above & below medallion
+    drawPath(path = cache.spikesPath, color = BarWingBottom)
+    drawPath(
+        path = cache.spikesPath,
+        color = BarStrokePink,
+        style = cache.spikeStroke,
+    )
+
+    // 5 top & bottom gothic ticks along the bar
+    drawPath(path = cache.ticksPath, color = BarBgDark)
+    drawPath(
+        path = cache.ticksPath,
+        color = BarStrokePink,
+        style = cache.spikeStroke,
+    )
+
+    // Outer hex track frame
+    drawPath(path = cache.outerBarPath, color = BarTrackFill)
+    drawPath(
+        path = cache.outerBarPath,
+        brush = cache.frameStrokeBrush,
+        style = cache.frameStroke,
+    )
+
+    // Inner bevel line
+    drawPath(
+        path = cache.innerBevelPath,
+        color = BarStrokePink.copy(alpha = 0.35f),
+        style = cache.thinStroke,
+    )
+
+    // Succubus curved tail & heart-spade tip
+    drawPath(
+        path = cache.tailPath,
+        color = BarPinkAccent,
+        style = cache.tailStroke,
+    )
+    drawPath(path = cache.spadeTipPath, color = BarWingBottom)
+    drawPath(
+        path = cache.spadeTipPath,
+        color = BarStrokePink,
+        style = cache.mediumStroke,
+    )
+
+    // Medallion circles
+    drawCircle(
+        color = BarBgDark,
+        radius = 44f,
+        center = Offset(190f, 150f),
+    )
+    drawCircle(
+        brush = cache.frameStrokeBrush,
+        radius = 44f,
+        center = Offset(190f, 150f),
+        style = cache.frameStroke,
+    )
+    drawCircle(
+        color = BarStrokePink.copy(alpha = 0.4f),
+        radius = 37f,
+        center = Offset(190f, 150f),
+        style = cache.thinStroke,
+    )
+
+    // Diamond gem & facet lines
+    drawPath(path = cache.diamondPath, brush = cache.gemBrush)
+    drawPath(
+        path = cache.diamondPath,
+        color = BarGemHighlight,
+        style = cache.spikeStroke,
+    )
+    drawPath(
+        path = cache.facetPath,
+        color = Color.White.copy(alpha = 0.4f),
+        style = cache.thinStroke,
+    )
+}
+
+private fun DrawScope.drawSuccubusWing(cache: LoadingBarDrawCache) {
+    drawPath(path = cache.wingBody, brush = cache.wingBrush)
+    drawPath(
+        path = cache.wingBody,
+        color = BarStrokePink,
+        style = cache.mediumStroke,
+    )
+    drawPath(
+        path = cache.wingVeins,
+        color = BarStrokePink.copy(alpha = 0.5f),
+        style = cache.thinStroke,
+    )
+}
+
+private fun DrawScope.drawLoadingBarFillAndEdge(
+    cache: LoadingBarDrawCache,
+    progress: Float,
+) {
+    val xe = LoadingProgressMath.computeFillBoundaryX(progress)
+    val xTop = xe + LoadingProgressMath.SLANT_DELTA_X
+    val xBottom = xe - LoadingProgressMath.SLANT_DELTA_X
+
+    cache.slantClipPath.apply {
+        reset()
         moveTo(0f, 0f)
         lineTo(xTop, 0f)
         lineTo(xBottom, LoadingProgressMath.VIEWBOX_HEIGHT)
@@ -364,79 +437,29 @@ private fun DrawScope.drawLoadingBarFillAndEdge(progress: Float) {
         close()
     }
 
-    val combinedFillClip = Path.combine(
-        operation = PathOperation.Intersect,
-        path1 = innerClipPath,
-        path2 = slantClipPath,
-    )
+    // Nested GPU clipPath avoids costly per-frame Path.combine(Intersect) allocations
+    clipPath(cache.innerClipPath) {
+        clipPath(cache.slantClipPath) {
+            drawPath(path = cache.innerClipPath, brush = cache.fillBrush)
+            drawPath(path = cache.glossPath, color = Color.White.copy(alpha = 0.35f))
+            drawPath(
+                path = cache.wavePath,
+                color = BarGemHighlight.copy(alpha = 0.55f),
+                style = cache.waveStroke,
+            )
 
-    val fillBrush = Brush.verticalGradient(
-        0.0f to BarPinkLight,
-        0.22f to BarPinkAccent,
-        0.70f to BarPinkMid,
-        1.0f to BarPinkDeep,
-        startY = 118f,
-        endY = 182f,
-    )
-
-    clipPath(combinedFillClip) {
-        drawPath(path = innerClipPath, brush = fillBrush)
-
-        // Top gloss band
-        val glossPath = Path().apply {
-            moveTo(292f, 118f)
-            lineTo(1028f, 118f)
-            lineTo(1040f, 129f)
-            lineTo(280f, 129f)
-            close()
-        }
-        drawPath(path = glossPath, color = Color.White.copy(alpha = 0.35f))
-
-        // Wavy ribbon across fill (`M270,158 q36,-14 72,0 t72,0 ...` x 10)
-        val wavePath = Path().apply {
-            var currentX = 270f
-            val baseY = 158f
-            moveTo(currentX, baseY)
-            for (segment in 0 until 11) {
-                val ctrlY = if (segment % 2 == 0) baseY - 14f else baseY + 14f
-                quadraticTo(
-                    x1 = currentX + 36f,
-                    y1 = ctrlY,
-                    x2 = currentX + 72f,
-                    y2 = baseY,
-                )
-                currentX += 72f
-            }
-        }
-        drawPath(
-            path = wavePath,
-            color = BarGemHighlight.copy(alpha = 0.55f),
-            style = Stroke(width = 2.5f),
-        )
-
-        // Three mini hearts along bottom curve
-        val heartXs = floatArrayOf(420f, 640f, 860f)
-        for (hx in heartXs) {
-            withTransform({
-                translate(left = hx, top = 166f)
-                scale(scaleX = 0.9f, scaleY = 0.9f, pivot = Offset.Zero)
-            }) {
-                val heart = Path().apply {
-                    moveTo(0f, 2f)
-                    cubicTo(-6f, -4f, -12f, -1f, -8f, 5f)
-                    lineTo(0f, 12f)
-                    lineTo(8f, 5f)
-                    cubicTo(12f, -1f, 6f, -4f, 0f, 2f)
-                    close()
+            for (hx in cache.heartXs) {
+                withTransform({
+                    translate(left = hx, top = 166f)
+                    scale(scaleX = 0.9f, scaleY = 0.9f, pivot = Offset.Zero)
+                }) {
+                    drawPath(path = cache.heartPath, color = BarGemHighlight.copy(alpha = 0.6f))
                 }
-                drawPath(path = heart, color = BarGemHighlight.copy(alpha = 0.6f))
             }
         }
-    }
 
-    // Slanted bright cut edge line (`0.004 <= p < 0.995`)
-    if (progress < LoadingProgressMath.EDGE_LINE_MAX_PROGRESS) {
-        clipPath(innerClipPath) {
+        // Slanted bright cut edge line (`0.004 <= p < 0.995`)
+        if (progress < LoadingProgressMath.EDGE_LINE_MAX_PROGRESS) {
             drawLine(
                 color = Color.White.copy(alpha = 0.8f),
                 start = Offset(xTop, 112f),
