@@ -105,8 +105,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.BuildConfig
 import com.example.R
-import com.example.data.local.StatsPeriodTab
-import com.example.data.local.TokenStatsSummary
 import com.example.data.location.LocationHelper
 import com.example.data.settings.AppSettings
 import com.example.data.settings.LocationMode
@@ -131,8 +129,6 @@ fun SettingsScreen(
     settings: AppSettings,
     draft: SettingsDraftState,
     todayUsedTokens: Long,
-    selectedStatsTab: StatsPeriodTab,
-    statsSummary: TokenStatsSummary,
     locationUiState: LocationUiState,
     isLocationPermissionGranted: (LocationMode) -> Boolean,
     onLocationSettingsVisible: () -> Unit,
@@ -141,7 +137,6 @@ fun SettingsScreen(
     onLocationPermissionResult: (LocationMode, Map<String, Boolean>, Boolean) -> Unit,
     onRefreshLocationOnce: () -> Unit,
     onOpenAppSettingsForLocation: () -> Unit,
-    onSelectStatsTab: (StatsPeriodTab) -> Unit,
     onMenuClick: () -> Unit,
     onDailyTokenLimitChange: (String) -> Unit,
     onServerUrlChange: (String) -> Unit,
@@ -156,7 +151,8 @@ fun SettingsScreen(
     onOpenDashboard: () -> Unit,
     onOpenOpenCodeWeb: () -> Unit,
     onOpenDebugLogs: () -> Unit,
-    onOpenUsageStats: () -> Unit = {},
+    todayRoleplayUsedTokens: Long = 0L,
+    onRoleplayDailyTokenLimitChange: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -169,7 +165,7 @@ fun SettingsScreen(
         BuildConfig.VERSION_NAME.takeIf { it.isNotBlank() } ?: runCatching {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "3.7.2" }
+        }.getOrNull().orEmpty().ifBlank { "3.7.5" }
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -210,7 +206,7 @@ fun SettingsScreen(
         // Fixed background (does not scroll): crop, decoded at bounded size via Coil cache
         val bgRequest = remember(context) {
             ImageRequest.Builder(context)
-                .data(R.drawable.latar_pengaturan_tanpa_gelap)
+                .data(R.drawable.latar_pengaturan_succubus)
                 .size(Size(540, 959))
                 .memoryCachePolicy(CachePolicy.ENABLED)
                 .crossfade(false)
@@ -220,7 +216,7 @@ fun SettingsScreen(
             model = bgRequest,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alignment = BiasAlignment(horizontalBias = 0.16f, verticalBias = -1f),
+            alignment = BiasAlignment(horizontalBias = 0f, verticalBias = -0.64f),
             modifier = Modifier.fillMaxSize(),
         )
         Box(
@@ -228,9 +224,9 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.00f to SettingsPalette.BgDark.copy(alpha = 0.64f),
-                        0.35f to SettingsPalette.BgDark.copy(alpha = 0.84f),
-                        1.00f to SettingsPalette.BgDark.copy(alpha = 0.92f),
+                        0.00f to SettingsPalette.BgDark.copy(alpha = 0.28f),
+                        0.48f to SettingsPalette.BgDark.copy(alpha = 0.58f),
+                        1.00f to SettingsPalette.BgDark.copy(alpha = 0.76f),
                     ),
                 ),
         )
@@ -260,13 +256,12 @@ fun SettingsScreen(
                     onLimitInputChange = onDailyTokenLimitChange,
                 )
 
-                // 2. Kartu "Statistik pemakaian"
+                // 2. Kartu "Limit token roleplay hari ini"
                 Spacer(modifier = Modifier.height(12.dp))
-                SettingsUsageStatsCard(
-                    selectedTab = selectedStatsTab,
-                    summary = statsSummary,
-                    onSelectTab = onSelectStatsTab,
-                    onOpenDetail = onOpenUsageStats,
+                SettingsRoleplayLimitTokenCard(
+                    usedTokens = todayRoleplayUsedTokens,
+                    limitInput = draft.roleplayDailyLimitInput,
+                    onLimitInputChange = onRoleplayDailyTokenLimitChange,
                 )
 
                 // 3. Kolom 9Router & Hermes (tanpa kartu)

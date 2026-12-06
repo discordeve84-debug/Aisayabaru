@@ -7,19 +7,23 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -45,11 +49,9 @@ import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
@@ -74,18 +76,25 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -102,14 +111,10 @@ import com.example.data.personality.SpeechStyle
 import com.example.ui.PendingAttachmentUi
 import com.example.ui.RouterStatus
 import com.example.ui.components.DarkOutlinedPillButton
-import com.example.ui.components.GothicAtmosphereBackdrop
 import com.example.ui.components.LoveMenuButton
-import com.example.ui.components.LiveConnectionIndicator
 import com.example.ui.components.MagentaPillButton
-import com.example.ui.components.WingOrnamentMode
 import com.example.ui.theme.MagentaAccentText
 import com.example.ui.theme.MagentaBannerBg
-import com.example.ui.theme.MagentaBg
 import com.example.ui.theme.MagentaBorder
 import com.example.ui.theme.MagentaCard
 import com.example.ui.theme.MagentaChipBg
@@ -121,9 +126,47 @@ import com.example.ui.theme.MagentaPrimaryDeep
 import com.example.ui.theme.MagentaText
 import com.example.ui.theme.MagentaTextMuted
 import com.example.ui.theme.StatusError
+import com.example.ui.theme.StatusGreen
+import com.example.ui.theme.StatusWarning
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+
+private val ReplicaChatBg = Color(0xFF120711)
+private val ReplicaHeaderBg = Color(0xE8050207)
+private val ReplicaHeaderTopBorder = Color(0x20FF70CE)
+private val ReplicaHeaderBottomBorder = Color(0x70FF58BD)
+private val ReplicaAvatarBorder = Color(0xFFFF83D3)
+private val ReplicaWelcomeAvatarBorder = Color(0xFFFF6CC5)
+private val ReplicaWelcomeAvatarGlow = Color(0xA8FF49B9)
+private val ReplicaIdentitySub = Color(0xFFD6B8D0)
+private val ReplicaPillBorder = Color(0x5CFF65C6)
+private val ReplicaStatusBg = Color(0xFF170A18)
+private val ReplicaStatusBorder = Color(0x4AFF65C6)
+private val ReplicaStatusText = Color(0xFFD7A2C5)
+private val ReplicaHistoryIconTint = Color(0xFFFF9AD8)
+private val ReplicaNewBtnBg = Color(0xFF1C0B1C)
+private val ReplicaNewBtnText = Color(0xFFFFE8F7)
+private val ReplicaPlusBadge = Color(0xFFFF57BB)
+private val ReplicaWelcomeTitle = Color(0xFFFFF1FB)
+private val ReplicaWelcomeBody = Color(0xFFE3C8DC)
+private val ReplicaAssistantBubbleBg = Color(0xE8210D22)
+private val ReplicaAssistantBubbleBorder = Color(0x5CFF62C4)
+private val ReplicaUserBubbleBg = Color(0xFFED55B0)
+private val ReplicaUserBubbleBorder = Color(0xFFFFB3DF)
+private val ReplicaUserBubbleText = Color(0xFF250B20)
+private val ReplicaToolChipBg = Color(0xC70F0611)
+private val ReplicaToolChipBorder = Color(0x55FF72CC)
+private val ReplicaToolChipText = Color(0xFFF6DDEC)
+private val ReplicaToolChipActiveBg = Color(0xFF572047)
+private val ReplicaToolChipActiveBorder = Color(0xFFFF82D0)
+private val ReplicaFileBtnBg = Color(0xD60F0611)
+private val ReplicaFileBtnBorder = Color(0x66FF73CA)
+private val ReplicaInputShellBg = Color(0xE8110713)
+private val ReplicaInputShellBorder = Color(0x5CFF70C6)
+private val ReplicaPlaceholderText = Color(0xFFC9A9C0)
+private val ReplicaSendDisabledBg = Color(0xFF7F3B70)
+private val ReplicaSendDisabledText = Color(0xFFE8C9E0)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -190,249 +233,267 @@ fun ChatScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MagentaBg)
-            .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
+            .background(ReplicaChatBg),
     ) {
-        GothicAtmosphereBackdrop(
-            wingMode = WingOrnamentMode.SUBTLE_BOTH,
+        // Edge-to-edge wallpaper matching background_gambar_kamu & menu-chat-kafka-replica
+        Image(
+            painter = painterResource(id = R.drawable.latar_halaman),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = BiasAlignment(horizontalBias = 0f, verticalBias = -0.24f),
             modifier = Modifier.fillMaxSize(),
         )
-
-        // Faded portrait watermark matching UI mockup middle panel
-        Box(modifier = Modifier.fillMaxSize()) {
-            Image(
-                painter = painterResource(id = R.drawable.chat_latar),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(top = 64.dp)
-                    .alpha(0.36f),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                MagentaBg.copy(alpha = 0.90f),
-                                MagentaBg.copy(alpha = 0.25f),
-                                MagentaBg.copy(alpha = 0.92f),
-                            ),
-                        ),
-                    ),
-            )
-        }
-
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 720.dp)
-                .align(Alignment.Center),
+                .background(
+                    Brush.verticalGradient(
+                        0.00f to Color(0x610C030D), // rgba(12,3,13,.38)
+                        0.48f to Color(0x730C030D), // rgba(12,3,13,.45)
+                        1.00f to Color(0xAD08020A), // rgba(8,2,10,.68)
+                    ),
+                )
+                .background(Color(0x2108020A)), // rgba(8,2,10,.13)
+        )
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
         ) {
-            // Top Chat Header matching mockup
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            // Unified Replica Top Header: Menu heart, Kafka + active personality, Status pill, History, + Baru
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-            ) {
-                LoveMenuButton(
-                    onClick = onMenuClick,
-                    testTag = "chat_menu_button",
-                )
-
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .clickable(onClick = onOpenPersonality)
-                        .testTag("chat_personality_button"),
-                ) {
-                    Image(
-                        painter = painterResource(id = avatarRes),
-                        contentDescription = "Avatar Kafka, buka Persona (${personalityTrait.displayName})",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .align(Alignment.TopStart)
-                            .clip(CircleShape)
-                            .border(1.5.dp, MagentaPrimaryBright, CircleShape),
-                    )
-                    val traitIcon = personalityTrait.iconRes
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(24.dp)
-                            .align(Alignment.BottomEnd)
-                            .clip(CircleShape)
-                            .background(MagentaCard)
-                            .border(
-                                width = 1.dp,
-                                color = if (traitIcon != null) MagentaPrimaryBright else MagentaBorder,
-                                shape = CircleShape,
-                            ),
-                    ) {
-                        if (traitIcon != null) {
-                            Image(
-                                painter = painterResource(id = traitIcon),
-                                contentDescription = personalityTrait.displayName,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = "Persona Normal",
-                                tint = MagentaTextMuted,
-                                modifier = Modifier.size(13.dp),
-                            )
-                        }
+                    .shadow(elevation = 14.dp, ambientColor = Color(0x88000000), spotColor = Color(0x88000000))
+                    .background(ReplicaHeaderBg)
+                    .drawBehind {
+                        drawLine(
+                            color = ReplicaHeaderTopBorder,
+                            start = Offset(0f, 0f),
+                            end = Offset(size.width, 0f),
+                            strokeWidth = 1.dp.toPx(),
+                        )
+                        drawLine(
+                            color = ReplicaHeaderBottomBorder,
+                            start = Offset(0f, size.height),
+                            end = Offset(size.width, size.height),
+                            strokeWidth = 1.dp.toPx(),
+                        )
                     }
-                }
+                    .statusBarsPadding(),
+            ) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .widthIn(max = 720.dp)
+                        .fillMaxWidth()
+                        .align(Alignment.Center),
+                ) {
+                    val isCompactHeader = maxWidth < 360.dp
+                    val isUltraCompactHeader = maxWidth < 330.dp
 
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (isCompactHeader) 4.dp else 6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(74.dp)
+                            .padding(horizontal = if (isCompactHeader) 6.dp else 10.dp),
                     ) {
-                        Text(
-                            text = "Chat",
-                            style = MaterialTheme.typography.headlineSmall.copy(fontSize = 20.sp),
-                            color = MagentaText,
+                        LoveMenuButton(
+                            onClick = onMenuClick,
+                            testTag = "chat_menu_button",
                         )
-                        LiveConnectionIndicator(
+
+                        // Identity: "Kafka" + selected personality (clickable to open Personality screen)
+                        Column(
+                            verticalArrangement = Arrangement.Center,
+                            modifier = Modifier
+                                .weight(1f)
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(onClick = onOpenPersonality)
+                                .padding(horizontal = 4.dp, vertical = 4.dp)
+                                .testTag("chat_personality_button"),
+                        ) {
+                            Text(
+                                text = KafkaModelSheet.CHARACTER_NAME,
+                                style = TextStyle(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = if (isCompactHeader) 15.sp else 16.sp,
+                                ),
+                                color = Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = personalityTrait.displayName,
+                                style = TextStyle(
+                                    fontWeight = FontWeight.Medium,
+                                    fontSize = if (isCompactHeader) 11.sp else 12.sp,
+                                ),
+                                color = ReplicaIdentitySub,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.testTag("chat_active_personality_label"),
+                            )
+                        }
+
+                        // Status pill ("Terputus" / "Aktif" / etc.)
+                        ReplicaHeaderStatusPill(
                             status = routerStatus,
-                            compact = true,
+                            iconOnly = isUltraCompactHeader,
                             onClick = onCheckStatus,
                             testTag = "chat_status_indicator",
                         )
-                    }
-                    if (personalityTrait == PersonalityTrait.NORMAL) {
-                        Text(
-                            text = "${KafkaModelSheet.CHARACTER_NAME} • $modelName",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MagentaTextMuted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    } else {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth(),
+
+                        // History button
+                        IconButton(
+                            onClick = { showHistorySheet = true },
+                            modifier = Modifier.testTag("chat_history_button"),
                         ) {
-                            Text(
-                                text = "${personalityTrait.displayName} • ${speechStyle.label}",
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = MagentaAccentText,
-                                maxLines = 1,
-                                modifier = Modifier.testTag("chat_active_personality_label"),
-                            )
-                            Text(
-                                text = " • $modelName",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MagentaTextMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = "Riwayat chat",
+                                tint = ReplicaHistoryIconTint,
+                                modifier = Modifier.size(22.dp),
                             )
                         }
-                    }
-                }
 
-                IconButton(
-                    onClick = { showHistorySheet = true },
-                    modifier = Modifier.testTag("chat_history_button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.History,
-                        contentDescription = "Riwayat chat",
-                        tint = MagentaAccentText,
-                    )
-                }
-
-                // + Chat baru pill matching mockup
-                Surface(
-                    shape = CircleShape,
-                    color = MagentaInputBg.copy(alpha = 0.9f),
-                    border = BorderStroke(1.dp, MagentaOutlineButtonBorder),
-                    modifier = Modifier
-                        .height(38.dp)
-                        .clip(CircleShape)
-                        .clickable(onClick = onNewChat)
-                        .testTag("chat_new_button"),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.padding(horizontal = 10.dp),
-                    ) {
+                        // "+ Baru" button
                         Box(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(20.dp)
-                                .clip(CircleShape)
-                                .background(MagentaPrimaryBright),
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(22.dp))
+                                .clickable(onClick = onNewChat)
+                                .testTag("chat_new_button"),
                         ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                tint = MagentaText,
-                                modifier = Modifier.size(14.dp),
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = ReplicaNewBtnBg,
+                                border = BorderStroke(1.dp, ReplicaPillBorder),
+                                modifier = Modifier.height(38.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.padding(horizontal = if (isCompactHeader) 8.dp else 10.dp),
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .shadow(
+                                                elevation = 8.dp,
+                                                shape = CircleShape,
+                                                ambientColor = ReplicaPlusBadge,
+                                                spotColor = ReplicaPlusBadge,
+                                            )
+                                            .clip(CircleShape)
+                                            .background(ReplicaPlusBadge),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = if (isUltraCompactHeader) "Chat baru" else null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(15.dp),
+                                        )
+                                    }
+                                    if (!isUltraCompactHeader) {
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Baru",
+                                            fontSize = if (isCompactHeader) 11.sp else 12.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = ReplicaNewBtnText,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                }
+                            }
                         }
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = "Chat baru",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MagentaText,
-                        )
                     }
                 }
             }
 
-            // Messages List
+            // Messages List or Empty Welcome State
             Box(
                 modifier = Modifier
+                    .widthIn(max = 720.dp)
                     .fillMaxWidth()
-                    .weight(1f),
+                    .weight(1f)
+                    .align(Alignment.CenterHorizontally),
             ) {
                 if (messages.isEmpty() && !isSending) {
+                    val welcomeShadowBlurPx = with(LocalDensity.current) { 8.dp.toPx() }
+                    val welcomeShadowOffsetPx = with(LocalDensity.current) { 2.dp.toPx() }
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Center,
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 28.dp),
+                            .offset(y = (-12).dp)
+                            .padding(horizontal = 24.dp),
                     ) {
-                        Image(
-                            painter = painterResource(id = avatarRes),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
+                        Box(
+                            contentAlignment = Alignment.Center,
                             modifier = Modifier
-                                .size(76.dp)
-                                .clip(CircleShape)
-                                .border(2.dp, MagentaPrimaryBright, CircleShape),
-                        )
-                        Spacer(modifier = Modifier.height(14.dp))
+                                .size(86.dp)
+                                .drawBehind {
+                                    drawCircle(
+                                        brush = Brush.radialGradient(
+                                            colors = listOf(ReplicaWelcomeAvatarGlow, Color.Transparent),
+                                        ),
+                                        radius = size.minDimension * 0.65f,
+                                    )
+                                },
+                        ) {
+                            Image(
+                                painter = painterResource(id = avatarRes),
+                                contentDescription = null,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(76.dp)
+                                    .clip(CircleShape)
+                                    .border(3.dp, ReplicaWelcomeAvatarBorder, CircleShape),
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(18.dp))
                         Text(
                             text = "Mulai percakapan baru",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MagentaText,
+                            style = TextStyle(
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Medium,
+                                shadow = Shadow(
+                                    color = Color(0xFF160313),
+                                    offset = Offset(0f, welcomeShadowOffsetPx),
+                                    blurRadius = welcomeShadowBlurPx,
+                                ),
+                            ),
+                            color = ReplicaWelcomeTitle,
+                            textAlign = TextAlign.Center,
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "Ketik pesan di bawah atau lampirkan file dari Folder Hermes untuk dianalisis.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MagentaTextMuted,
+                            style = TextStyle(
+                                fontSize = 13.sp,
+                                lineHeight = 20.sp,
+                                shadow = Shadow(
+                                    color = Color(0xFF160313),
+                                    offset = Offset(0f, welcomeShadowOffsetPx),
+                                    blurRadius = welcomeShadowBlurPx,
+                                ),
+                            ),
+                            color = ReplicaWelcomeBody,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.widthIn(max = 310.dp),
                         )
                     }
                 } else {
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         items(messages, key = { it.id }) { msg ->
@@ -471,186 +532,208 @@ fun ChatScreen(
                 }
             }
 
-            // Pending Attachments + Web Search Toggle Chip Row + Unified Mockup Input Bar
-            Column(
+            // Bottom Composer with Replica fade scrim extending cleanly into navigation bar
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                    .background(
+                        Brush.verticalGradient(
+                            0.00f to Color.Transparent,
+                            0.22f to Color(0x9E08020A), // rgba(8,2,10,.62)
+                            1.00f to Color(0xD108020A), // rgba(8,2,10,.82)
+                        ),
+                    )
+                    .windowInsetsPadding(WindowInsets.ime.union(WindowInsets.navigationBars)),
             ) {
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
                     modifier = Modifier
+                        .widthIn(max = 720.dp)
                         .fillMaxWidth()
-                        .padding(bottom = 8.dp),
+                        .align(Alignment.Center)
+                        .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 12.dp),
                 ) {
-                    item(key = "web_search_chip") {
-                        WebSearchToggleChip(
-                            enabled = isWebSearchEnabled,
-                            onClick = onToggleWebSearch,
-                        )
-                    }
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 4.dp, bottom = 10.dp),
+                    ) {
+                        item(key = "web_search_chip") {
+                            WebSearchToggleChip(
+                                enabled = isWebSearchEnabled,
+                                onClick = onToggleWebSearch,
+                            )
+                        }
 
-                    item(key = "agent_chip") {
-                        AgentSelectorChip(
-                            activeAgentName = activeAgentName,
-                            onClick = {
-                                onOpenAgentPicker()
-                                showAgentSheet = true
-                            },
-                        )
-                    }
+                        item(key = "agent_chip") {
+                            AgentSelectorChip(
+                                activeAgentName = activeAgentName,
+                                onClick = {
+                                    onOpenAgentPicker()
+                                    showAgentSheet = true
+                                },
+                            )
+                        }
 
-                    if (isPreparingFile) {
-                        item(key = "preparing_file_chip") {
-                            Surface(
-                                shape = CircleShape,
-                                color = MagentaCard,
-                                border = BorderStroke(1.dp, MagentaBorder),
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        if (isPreparingFile) {
+                            item(key = "preparing_file_chip") {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = ReplicaToolChipBg,
+                                    border = BorderStroke(1.dp, ReplicaToolChipBorder),
                                 ) {
-                                    CircularProgressIndicator(
-                                        color = MagentaAccentText,
-                                        strokeWidth = 2.dp,
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Memproses file…",
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                    ) {
+                                        CircularProgressIndicator(
+                                            color = MagentaAccentText,
+                                            strokeWidth = 2.dp,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Memproses file…",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = ReplicaToolChipText,
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
 
-                    items(pendingAttachments, key = { it.file.documentId }) { att ->
-                        PendingAttachmentChip(
-                            item = att,
-                            onRemove = { onRemoveAttachment(att.file.documentId) },
-                        )
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    // + File pill matching mockup
-                    Surface(
-                        shape = CircleShape,
-                        color = MagentaInputBg.copy(alpha = 0.94f),
-                        border = BorderStroke(1.dp, MagentaOutlineButtonBorder),
-                        modifier = Modifier
-                            .height(50.dp)
-                            .clip(CircleShape)
-                            .clickable(onClick = onOpenFilePicker)
-                            .testTag("chat_add_file_button"),
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(horizontal = 12.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Add,
-                                contentDescription = null,
-                                tint = MagentaText,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = "File",
-                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                                color = MagentaText,
+                        items(pendingAttachments, key = { it.file.documentId }) { att ->
+                            PendingAttachmentChip(
+                                item = att,
+                                onRemove = { onRemoveAttachment(att.file.documentId) },
                             )
                         }
                     }
 
-                    // Unified Input Pill containing text field + Kirim pill matching mockup
-                    val canSend = (inputText.isNotBlank() || pendingAttachments.isNotEmpty()) && !isSending
-                    val sendGradient = if (canSend) {
-                        Brush.verticalGradient(listOf(Color(0xFFF35B9D), MagentaPrimary, MagentaPrimaryDeep))
-                    } else {
-                        Brush.horizontalGradient(listOf(MagentaBorder, MagentaBorder))
-                    }
-
-                    Surface(
-                        shape = RoundedCornerShape(26.dp),
-                        color = MagentaCard.copy(alpha = 0.94f),
-                        border = BorderStroke(1.dp, MagentaBorder),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 50.dp),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                        // + File button matching replica (.file-btn)
+                        Surface(
+                            shape = RoundedCornerShape(26.dp),
+                            color = ReplicaFileBtnBg,
+                            border = BorderStroke(1.dp, ReplicaFileBtnBorder),
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(start = 16.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
+                                .height(50.dp)
+                                .clip(RoundedCornerShape(26.dp))
+                                .clickable(onClick = onOpenFilePicker)
+                                .testTag("chat_add_file_button"),
                         ) {
-                            Box(
-                                contentAlignment = Alignment.CenterStart,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(vertical = 8.dp),
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(horizontal = 14.dp),
                             ) {
-                                if (inputText.isEmpty()) {
-                                    Text(
-                                        text = "Tulis pesan…",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MagentaTextMuted,
-                                    )
-                                }
-                                BasicTextField(
-                                    value = inputText,
-                                    onValueChange = onInputChange,
-                                    maxLines = 4,
-                                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = MagentaText),
-                                    cursorBrush = SolidColor(MagentaPrimaryBright),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("chat_message_input"),
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = null,
+                                    tint = ReplicaWelcomeTitle,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(5.dp))
+                                Text(
+                                    text = "File",
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = ReplicaWelcomeTitle,
                                 )
                             }
+                        }
 
-                            Spacer(modifier = Modifier.width(8.dp))
+                        // Input shell (.input-shell + #prompt + .send)
+                        val canSend = (inputText.isNotBlank() || pendingAttachments.isNotEmpty()) && !isSending
+                        val sendBrush = if (canSend) {
+                            Brush.verticalGradient(
+                                listOf(Color(0xFFFF6CC5), Color(0xFFED55B0), Color(0xFFB8127A)),
+                            )
+                        } else {
+                            Brush.horizontalGradient(listOf(ReplicaSendDisabledBg, ReplicaSendDisabledBg))
+                        }
 
-                            Surface(
-                                shape = CircleShape,
-                                color = Color.Transparent,
+                        Surface(
+                            shape = RoundedCornerShape(29.dp),
+                            color = ReplicaInputShellBg,
+                            border = BorderStroke(1.dp, ReplicaInputShellBorder),
+                            shadowElevation = 6.dp,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 54.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier
-                                    .height(40.dp)
-                                    .clip(CircleShape)
-                                    .background(sendGradient)
-                                    .clickable(enabled = canSend) {
-                                        if (isDailyLimitExhausted) {
-                                            showLimitConfirmDialog = true
-                                        } else {
-                                            onSend()
-                                        }
-                                    }
-                                    .testTag("chat_send_button"),
+                                    .fillMaxWidth()
+                                    .padding(start = 16.dp, end = 5.dp, top = 4.dp, bottom = 4.dp),
                             ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                Box(
+                                    contentAlignment = Alignment.CenterStart,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(vertical = 8.dp),
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.Send,
-                                        contentDescription = "Kirim pesan",
-                                        tint = if (canSend) MagentaText else MagentaTextMuted,
-                                        modifier = Modifier.size(16.dp),
+                                    if (inputText.isEmpty()) {
+                                        Text(
+                                            text = "Tulis pesan...",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = ReplicaPlaceholderText,
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = inputText,
+                                        onValueChange = onInputChange,
+                                        maxLines = 4,
+                                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = ReplicaWelcomeTitle),
+                                        cursorBrush = SolidColor(MagentaPrimaryBright),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("chat_message_input"),
                                     )
-                                    Spacer(modifier = Modifier.width(5.dp))
-                                    Text(
-                                        text = "Kirim",
-                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
-                                        color = if (canSend) MagentaText else MagentaTextMuted,
-                                    )
+                                }
+
+                                Spacer(modifier = Modifier.width(8.dp))
+
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 76.dp)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(23.dp))
+                                        .background(sendBrush)
+                                        .clickable(enabled = canSend) {
+                                            if (isDailyLimitExhausted) {
+                                                showLimitConfirmDialog = true
+                                            } else {
+                                                onSend()
+                                            }
+                                        }
+                                        .testTag("chat_send_button"),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.Center,
+                                        modifier = Modifier.padding(horizontal = 13.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                                            contentDescription = "Kirim pesan",
+                                            tint = if (canSend) Color.White else ReplicaSendDisabledText,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Kirim",
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            color = if (canSend) Color.White else ReplicaSendDisabledText,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -810,6 +893,77 @@ fun ChatScreen(
 }
 
 @Composable
+private fun ReplicaHeaderStatusPill(
+    status: RouterStatus,
+    iconOnly: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+) {
+    val dotColor = when (status) {
+        is RouterStatus.Connected -> StatusGreen
+        is RouterStatus.Starting -> StatusWarning
+        RouterStatus.Checking -> Color(0xFFFF4C9F)
+        is RouterStatus.Disconnected -> Color(0xFFFF4C9F)
+    }
+    val label = when (status) {
+        is RouterStatus.Connected -> "Aktif"
+        is RouterStatus.Starting -> "Menyalakan"
+        RouterStatus.Checking -> "Cek…"
+        is RouterStatus.Disconnected -> "Terputus"
+    }
+    val borderColor = when (status) {
+        is RouterStatus.Connected -> StatusGreen.copy(alpha = 0.50f)
+        is RouterStatus.Starting -> StatusWarning.copy(alpha = 0.50f)
+        else -> ReplicaStatusBorder
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(18.dp),
+            color = ReplicaStatusBg,
+            border = BorderStroke(1.dp, borderColor),
+            modifier = Modifier.height(32.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier.padding(horizontal = if (iconOnly) 8.dp else 9.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .shadow(
+                            elevation = 6.dp,
+                            shape = CircleShape,
+                            ambientColor = dotColor,
+                            spotColor = dotColor,
+                        )
+                        .clip(CircleShape)
+                        .background(dotColor),
+                )
+                if (!iconOnly) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = label,
+                        fontSize = 11.sp,
+                        color = if (status is RouterStatus.Connected) dotColor else ReplicaStatusText,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun UserChatBubble(message: ChatMessageEntity) {
     val badges = remember(message.attachmentsJson) {
         ChatRepository.decodeAttachments(message.attachmentsJson)
@@ -825,23 +979,21 @@ private fun UserChatBubble(message: ChatMessageEntity) {
             modifier = Modifier.weight(1f, fill = false),
         ) {
             Surface(
-                shape = RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp),
-                color = Color.Transparent,
-                modifier = Modifier
-                    .widthIn(max = 270.dp)
-                    .clip(RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp))
-                    .background(
-                        Brush.horizontalGradient(
-                            colors = listOf(Color(0xFF9C1E57), MagentaPrimary),
-                        ),
-                    ),
+                shape = RoundedCornerShape(16.dp),
+                color = ReplicaUserBubbleBg,
+                border = BorderStroke(1.dp, ReplicaUserBubbleBorder),
+                shadowElevation = 4.dp,
+                modifier = Modifier.widthIn(max = 290.dp),
             ) {
                 SelectionContainer {
                     Text(
                         text = message.content,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MagentaText,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                        ),
+                        color = ReplicaUserBubbleText,
+                        modifier = Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
                     )
                 }
             }
@@ -851,22 +1003,6 @@ private fun UserChatBubble(message: ChatMessageEntity) {
                     AttachmentBadgePill(badge = badge)
                 }
             }
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(MagentaCard)
-                .border(1.dp, MagentaBorder, CircleShape),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.Person,
-                contentDescription = null,
-                tint = MagentaAccentText,
-                modifier = Modifier.size(16.dp),
-            )
         }
     }
 }
@@ -893,23 +1029,27 @@ private fun AssistantChatBubble(
             contentDescription = null,
             contentScale = ContentScale.Crop,
             modifier = Modifier
-                .size(34.dp)
+                .size(32.dp)
                 .clip(CircleShape)
-                .border(1.dp, MagentaPrimaryBright, CircleShape),
+                .border(1.dp, ReplicaAvatarBorder, CircleShape),
         )
         Spacer(modifier = Modifier.width(8.dp))
         Surface(
-            shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp),
-            color = MagentaCard.copy(alpha = 0.88f),
-            border = BorderStroke(1.dp, MagentaBorder),
-            modifier = Modifier.widthIn(max = 288.dp),
+            shape = RoundedCornerShape(16.dp),
+            color = ReplicaAssistantBubbleBg,
+            border = BorderStroke(1.dp, ReplicaAssistantBubbleBorder),
+            shadowElevation = 4.dp,
+            modifier = Modifier.widthIn(max = 296.dp),
         ) {
-            Column(modifier = Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp, bottom = 6.dp)) {
+            Column(modifier = Modifier.padding(start = 13.dp, end = 13.dp, top = 10.dp, bottom = 6.dp)) {
                 SelectionContainer {
                     Text(
                         text = message.content,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MagentaText,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp,
+                        ),
+                        color = ReplicaWelcomeTitle,
                     )
                 }
                 if (webSources.isNotEmpty()) {
@@ -1133,45 +1273,49 @@ private fun WebSearchToggleChip(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    Surface(
-        shape = CircleShape,
-        color = if (enabled) MagentaBannerBg.copy(alpha = 0.88f) else MagentaInputBg.copy(alpha = 0.92f),
-        border = BorderStroke(
-            width = if (enabled) 1.3.dp else 1.dp,
-            color = if (enabled) MagentaPrimaryBright else MagentaBorder,
-        ),
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .testTag("chat_web_toggle_chip"),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = if (enabled) ReplicaToolChipActiveBg else ReplicaToolChipBg,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (enabled) ReplicaToolChipActiveBorder else ReplicaToolChipBorder,
+            ),
+            modifier = Modifier.height(34.dp),
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Language,
-                contentDescription = if (enabled) "Pencarian Web aktif" else "Pencarian Web nonaktif",
-                tint = if (enabled) MagentaPrimaryBright else MagentaTextMuted,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "Web",
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (enabled) FontWeight.Bold else FontWeight.Medium,
-                ),
-                color = if (enabled) MagentaText else MagentaTextMuted,
-            )
-            if (enabled) {
-                Spacer(modifier = Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(MagentaPrimaryBright),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Language,
+                    contentDescription = if (enabled) "Pencarian Web aktif" else "Pencarian Web nonaktif",
+                    tint = if (enabled) Color.White else ReplicaToolChipText,
+                    modifier = Modifier.size(16.dp),
                 )
+                Spacer(modifier = Modifier.width(7.dp))
+                Text(
+                    text = "Web",
+                    fontSize = 12.sp,
+                    fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (enabled) Color.White else ReplicaToolChipText,
+                )
+                if (enabled) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(ReplicaWelcomeAvatarBorder),
+                    )
+                }
             }
         }
     }
@@ -1183,48 +1327,52 @@ private fun AgentSelectorChip(
     onClick: () -> Unit,
 ) {
     val hasActiveAgent = !activeAgentName.isNullOrBlank()
-    Surface(
-        shape = CircleShape,
-        color = if (hasActiveAgent) MagentaBannerBg.copy(alpha = 0.88f) else MagentaInputBg.copy(alpha = 0.92f),
-        border = BorderStroke(
-            width = if (hasActiveAgent) 1.3.dp else 1.dp,
-            color = if (hasActiveAgent) MagentaPrimaryBright else MagentaBorder,
-        ),
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = Modifier
             .minimumInteractiveComponentSize()
-            .clip(CircleShape)
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
             .testTag("chat_agent_chip"),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = if (hasActiveAgent) ReplicaToolChipActiveBg else ReplicaToolChipBg,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (hasActiveAgent) ReplicaToolChipActiveBorder else ReplicaToolChipBorder,
+            ),
+            modifier = Modifier.height(34.dp),
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Psychology,
-                contentDescription = if (hasActiveAgent) "Agent aktif: $activeAgentName" else "Pilih Agent",
-                tint = if (hasActiveAgent) MagentaPrimaryBright else MagentaTextMuted,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = if (hasActiveAgent) activeAgentName.orEmpty() else "Agent",
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = if (hasActiveAgent) FontWeight.Bold else FontWeight.Medium,
-                ),
-                color = if (hasActiveAgent) MagentaText else MagentaTextMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.widthIn(max = 148.dp),
-            )
-            if (hasActiveAgent) {
-                Spacer(modifier = Modifier.width(6.dp))
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(MagentaPrimaryBright),
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Psychology,
+                    contentDescription = if (hasActiveAgent) "Agent aktif: $activeAgentName" else "Pilih Agent",
+                    tint = if (hasActiveAgent) Color.White else ReplicaToolChipText,
+                    modifier = Modifier.size(16.dp),
                 )
+                Spacer(modifier = Modifier.width(7.dp))
+                Text(
+                    text = if (hasActiveAgent) activeAgentName.orEmpty() else "Agent",
+                    fontSize = 12.sp,
+                    fontWeight = if (hasActiveAgent) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (hasActiveAgent) Color.White else ReplicaToolChipText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 148.dp),
+                )
+                if (hasActiveAgent) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(ReplicaWelcomeAvatarBorder),
+                    )
+                }
             }
         }
     }

@@ -73,7 +73,9 @@ enum class DrawerDestination(val key: String, val label: String) {
     HOME("home", "Home"),
     CHAT("chat", "Chat"),
     PERSONALITY("persona", "Persona"),
+    ROLEPLAY("roleplay", "Roleplay"),
     STATS("stat", "Statistik token"),
+    ROLEPLAY_STATS("statrp", "Statistik token roleplay"),
     SECURITY("security", "Security"),
     HERMES("hermes", "File Hermes"),
     DASHBOARD("router", "Dashboard 9Router"),
@@ -87,7 +89,9 @@ enum class DrawerDestination(val key: String, val label: String) {
                 "home" -> HOME
                 "chat" -> CHAT
                 "persona" -> PERSONALITY
+                "roleplay" -> ROLEPLAY
                 "stat", "statistik" -> STATS
+                "statrp", "statistik_roleplay", "statistik token roleplay" -> ROLEPLAY_STATS
                 "security" -> SECURITY
                 "hermes", "file" -> HERMES
                 "router" -> DASHBOARD
@@ -100,7 +104,9 @@ enum class DrawerDestination(val key: String, val label: String) {
         fun activeMenuIdForRoute(route: String?): String = when (route) {
             Routes.CHAT -> CHAT.key
             Routes.PERSONALITY -> PERSONALITY.key
+            Routes.ROLEPLAY -> ROLEPLAY.key
             Routes.STATS -> STATS.key
+            Routes.ROLEPLAY_STATS -> ROLEPLAY_STATS.key
             Routes.SECURITY -> SECURITY.key
             Routes.SETTINGS, Routes.DEBUG -> SETTINGS.key
             else -> HOME.key
@@ -124,7 +130,9 @@ object DrawerLayoutConfig {
         DrawerDestination.HOME -> Routes.HOME
         DrawerDestination.CHAT -> Routes.CHAT
         DrawerDestination.PERSONALITY -> Routes.PERSONALITY
+        DrawerDestination.ROLEPLAY -> Routes.ROLEPLAY
         DrawerDestination.STATS -> Routes.STATS
+        DrawerDestination.ROLEPLAY_STATS -> Routes.ROLEPLAY_STATS
         DrawerDestination.SECURITY -> Routes.SECURITY
         DrawerDestination.SETTINGS -> Routes.SETTINGS
         DrawerDestination.HERMES,
@@ -229,6 +237,12 @@ class DrawerWebViewController {
         val safeUsed = usedTokens.coerceAtLeast(0L)
         val safeLimit = dailyTokenLimit.coerceAtLeast(0L)
         evaluateJs("if(window.Drawer&&Drawer.setToken){Drawer.setToken($safeUsed,$safeLimit);}")
+    }
+
+    fun syncRoleplayToken(usedTokens: Long, dailyTokenLimit: Long) {
+        val safeUsed = usedTokens.coerceAtLeast(0L)
+        val safeLimit = dailyTokenLimit.coerceAtLeast(0L)
+        evaluateJs("if(window.Drawer&&Drawer.setRoleplayToken){Drawer.setRoleplayToken($safeUsed,$safeLimit);}")
     }
 
     fun syncActiveMenu(menuId: String) {
@@ -375,6 +389,7 @@ fun LoveMenuButton(
     onClick: () -> Unit,
     testTag: String,
     modifier: Modifier = Modifier,
+    contentDescription: String = "Buka menu",
 ) {
     val heartColor = DrawerLayoutConfig.LoveButtonPink
     val basePath = remember {
@@ -384,7 +399,7 @@ fun LoveMenuButton(
         onClick = onClick,
         modifier = modifier
             .minimumInteractiveComponentSize()
-            .semantics { contentDescription = "Buka menu" }
+            .semantics { this.contentDescription = contentDescription }
             .testTag(testTag),
     ) {
         Box(
@@ -452,6 +467,8 @@ fun EdgeToEdgeDrawerHost(
     onCloseDrawer: () -> Unit,
     onSelectDestination: (DrawerDestination) -> Unit,
     modifier: Modifier = Modifier,
+    roleplayUsedTokens: Long = 0L,
+    roleplayDailyTokenLimit: Long = dailyTokenLimit,
     onDrawerBusyChanged: (Boolean) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
@@ -497,14 +514,15 @@ fun EdgeToEdgeDrawerHost(
     }
 
     LaunchedEffect(pageReady, isOpen, activeMenuId) {
-        if (pageReady && isOpen) {
+        if (pageReady) {
             drawerController.syncActiveMenu(activeMenuId)
         }
     }
 
-    LaunchedEffect(pageReady, isOpen, usedTokens, dailyTokenLimit) {
+    LaunchedEffect(pageReady, isOpen, usedTokens, roleplayUsedTokens, dailyTokenLimit, roleplayDailyTokenLimit) {
         if (pageReady) {
             drawerController.syncToken(usedTokens, dailyTokenLimit)
+            drawerController.syncRoleplayToken(roleplayUsedTokens, roleplayDailyTokenLimit)
         }
     }
 
@@ -573,6 +591,7 @@ fun EdgeToEdgeDrawerHost(
                         drawerController.syncSafeInsets(safeTopDp, safeBottomDp)
                         drawerController.syncActiveMenu(activeMenuId)
                         drawerController.syncToken(usedTokens, dailyTokenLimit)
+                        drawerController.syncRoleplayToken(roleplayUsedTokens, roleplayDailyTokenLimit)
                     },
                     modifier = Modifier
                         .fillMaxSize()

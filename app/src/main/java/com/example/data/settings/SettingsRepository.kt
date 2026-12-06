@@ -56,7 +56,9 @@ enum class LastUsedMenu(
 ) {
     CHAT("chat", "Chat", R.drawable.tombol_chat),
     PERSONALITY("personality", "Persona", R.drawable.tombol_personality),
+    ROLEPLAY("roleplay", "Roleplay", R.drawable.tombol_personality),
     STATS("stats", "Statistik token", R.drawable.tombol_statistik),
+    ROLEPLAY_STATS("roleplay_stats", "Statistik token roleplay", R.drawable.tombol_statistik),
     SECURITY("security", "Security", R.drawable.tombol_security),
     HERMES("hermes", "File Hermes", R.drawable.tombol_folder),
     DASHBOARD("dashboard", "Dashboard 9Router", R.drawable.tombol_dashboard),
@@ -129,6 +131,7 @@ data class AppSettings(
     val kafkaExpressionId: String = "calm",
     val activeSessionId: Long = -1L,
     val dailyTokenLimit: Long = DEFAULT_DAILY_TOKEN_LIMIT,
+    val roleplayDailyTokenLimit: Long = DEFAULT_DAILY_TOKEN_LIMIT,
     val autoStopOnClose: Boolean = false,
     val personalityTrait: PersonalityTrait = PersonalityTrait.NORMAL,
     val personalitySpeechStyle: SpeechStyle = SpeechStyle.MANUSIA,
@@ -187,6 +190,7 @@ class SettingsRepository(
         val KAFKA_EXPRESSION_ID = stringPreferencesKey("kafka_expression_id")
         val ACTIVE_SESSION_ID = longPreferencesKey("active_session_id")
         val DAILY_TOKEN_LIMIT = longPreferencesKey("daily_token_limit")
+        val ROLEPLAY_DAILY_TOKEN_LIMIT = longPreferencesKey("roleplay_daily_token_limit")
         val AUTO_STOP_ON_CLOSE = booleanPreferencesKey("auto_stop_on_close")
         val PERSONALITY_TRAIT = stringPreferencesKey("personality_trait")
         val PERSONALITY_SPEECH_STYLE = stringPreferencesKey("personality_speech_style")
@@ -222,6 +226,9 @@ class SettingsRepository(
         val modeStr = prefs[Keys.HOME_IMAGE_MODE].orEmpty()
         val mode = HomeImageMode.entries.firstOrNull { it.name == modeStr } ?: HomeImageMode.DEFAULT
         val storedLimit = prefs[Keys.DAILY_TOKEN_LIMIT]
+            ?.takeIf { it > 0L }
+            ?: AppSettings.DEFAULT_DAILY_TOKEN_LIMIT
+        val storedRoleplayLimit = prefs[Keys.ROLEPLAY_DAILY_TOKEN_LIMIT]
             ?.takeIf { it > 0L }
             ?: AppSettings.DEFAULT_DAILY_TOKEN_LIMIT
 
@@ -281,6 +288,7 @@ class SettingsRepository(
             kafkaExpressionId = prefs[Keys.KAFKA_EXPRESSION_ID]?.takeIf { it.isNotBlank() } ?: "calm",
             activeSessionId = prefs[Keys.ACTIVE_SESSION_ID] ?: -1L,
             dailyTokenLimit = storedLimit,
+            roleplayDailyTokenLimit = storedRoleplayLimit,
             autoStopOnClose = prefs[Keys.AUTO_STOP_ON_CLOSE] ?: false,
             personalityTrait = PersonalityTrait.fromId(prefs[Keys.PERSONALITY_TRAIT]),
             personalitySpeechStyle = SpeechStyle.fromId(prefs[Keys.PERSONALITY_SPEECH_STYLE]),
@@ -319,6 +327,13 @@ class SettingsRepository(
         val cleanLimit = limit.coerceAtLeast(1L)
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.DAILY_TOKEN_LIMIT] = cleanLimit
+        }
+    }
+
+    suspend fun saveRoleplayDailyTokenLimit(limit: Long) {
+        val cleanLimit = limit.coerceAtLeast(1L)
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.ROLEPLAY_DAILY_TOKEN_LIMIT] = cleanLimit
         }
     }
 

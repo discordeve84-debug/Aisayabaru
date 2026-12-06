@@ -835,13 +835,13 @@ class ExampleUnitTest {
     fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 3.7.2 (debug)
-        assertEquals(25, BuildConfig.VERSION_CODE)
-        assertEquals("3.7.2-debug", BuildConfig.VERSION_NAME)
+        // Version 3.7.5 (debug)
+        assertEquals(28, BuildConfig.VERSION_CODE)
+        assertEquals("3.7.5-debug", BuildConfig.VERSION_NAME)
 
         // Drawer URL includes version query param and passes bridge whitelist
         val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
-        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=3.7.2-debug", drawerUrl)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=3.7.5-debug", drawerUrl)
         assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
         // Width follows min(84vw, 360dp)
@@ -856,6 +856,7 @@ class ExampleUnitTest {
         assertEquals(com.example.ui.components.DrawerDestination.PERSONALITY, com.example.ui.components.DrawerDestination.fromMenuId("persona"))
         assertEquals(com.example.ui.components.DrawerDestination.STATS, com.example.ui.components.DrawerDestination.fromMenuId("stat"))
         assertEquals(com.example.ui.components.DrawerDestination.STATS, com.example.ui.components.DrawerDestination.fromMenuId("statistik"))
+        assertEquals(com.example.ui.components.DrawerDestination.ROLEPLAY_STATS, com.example.ui.components.DrawerDestination.fromMenuId("statrp"))
         assertEquals(com.example.ui.components.DrawerDestination.SECURITY, com.example.ui.components.DrawerDestination.fromMenuId("security"))
         assertEquals(com.example.ui.components.DrawerDestination.HERMES, com.example.ui.components.DrawerDestination.fromMenuId("hermes"))
         assertEquals(com.example.ui.components.DrawerDestination.HERMES, com.example.ui.components.DrawerDestination.fromMenuId("file"))
@@ -870,6 +871,7 @@ class ExampleUnitTest {
         assertEquals("chat", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.CHAT))
         assertEquals("persona", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.PERSONALITY))
         assertEquals("stat", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.STATS))
+        assertEquals("statrp", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.ROLEPLAY_STATS))
         assertEquals("security", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.SECURITY))
         assertEquals("settings", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.SETTINGS))
         assertEquals("settings", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.DEBUG))
@@ -879,6 +881,7 @@ class ExampleUnitTest {
         assertEquals(Routes.CHAT, cfg.routeForDestination(com.example.ui.components.DrawerDestination.CHAT))
         assertEquals(Routes.PERSONALITY, cfg.routeForDestination(com.example.ui.components.DrawerDestination.PERSONALITY))
         assertEquals(Routes.STATS, cfg.routeForDestination(com.example.ui.components.DrawerDestination.STATS))
+        assertEquals(Routes.ROLEPLAY_STATS, cfg.routeForDestination(com.example.ui.components.DrawerDestination.ROLEPLAY_STATS))
         assertEquals(Routes.SECURITY, cfg.routeForDestination(com.example.ui.components.DrawerDestination.SECURITY))
         assertEquals(Routes.SETTINGS, cfg.routeForDestination(com.example.ui.components.DrawerDestination.SETTINGS))
         assertEquals(null, cfg.routeForDestination(com.example.ui.components.DrawerDestination.HERMES))
@@ -920,9 +923,12 @@ class ExampleUnitTest {
         assertEquals(true, webCfg.SECURITY_URL.contains("transparan=1"))
         assertEquals(true, webCfg.STATS_URL.contains("embed=1"))
         assertEquals(true, webCfg.STATS_URL.contains("transparan=1"))
+        assertEquals(true, webCfg.ROLEPLAY_STATS_URL.contains("embed=1"))
+        assertEquals(true, webCfg.ROLEPLAY_STATS_URL.contains("transparan=1"))
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.SECURITY_URL))
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.STATS_URL))
-        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("3.7.2-debug")))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.ROLEPLAY_STATS_URL))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("3.7.5-debug")))
         assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))
@@ -1013,5 +1019,40 @@ class ExampleUnitTest {
             zoneId = zone,
         )
         assertEquals(29, bulananFeb2028.values.size)
+
+        // Roleplay modes aggregation
+        val roleplayEntries = listOf(
+            com.example.data.local.TokenUsageEntity(
+                id = 10L,
+                timestamp = dec3Morning,
+                model = "gpt-5",
+                promptTokens = 100,
+                completionTokens = 150,
+                totalTokens = 250,
+                isEstimated = false,
+                source = com.example.data.local.TokenUsageEntity.SOURCE_ROLEPLAY,
+                roleplayMode = "Akademi",
+            ),
+            com.example.data.local.TokenUsageEntity(
+                id = 11L,
+                timestamp = dec3Morning,
+                model = "gpt-5",
+                promptTokens = 200,
+                completionTokens = 300,
+                totalTokens = 500,
+                isEstimated = false,
+                source = com.example.data.local.TokenUsageEntity.SOURCE_ROLEPLAY,
+                roleplayMode = "Succubus",
+            ),
+        )
+        val rpStats = com.example.data.local.TokenStatsCalculator.calculateWebStatsData(
+            tabKey = "harian",
+            offset = 0,
+            entries = roleplayEntries,
+            nowMs = nowDec3,
+            zoneId = zone,
+        )
+        assertEquals(listOf("Succubus", "Akademi"), rpStats.modes.map { it.name })
+        assertEquals(listOf(500L, 250L), rpStats.modes.map { it.tokens })
     }
 }

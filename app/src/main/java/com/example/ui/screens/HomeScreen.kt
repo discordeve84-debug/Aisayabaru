@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
@@ -46,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -62,6 +65,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -109,6 +113,7 @@ object HomeImagePreloader {
             R.drawable.gambar_samping_1 to Size(420, 746),
             R.drawable.gambar_samping_2 to Size(420, 746),
             R.drawable.latar_pengaturan_tanpa_gelap to Size(540, 959),
+            R.drawable.latar_pengaturan_succubus to Size(540, 959),
             R.drawable.latar_halaman to Size(540, 1200),
         )
         targets.forEach { (resId, targetSize) ->
@@ -124,9 +129,12 @@ object HomeImagePreloader {
     }
 }
 
-private val HomeBgTop = Color(0xFF17061A)
-private val HomeBgMid = Color(0xFF0A0209)
-private val HomeBgBottom = Color(0xFF000000)
+private val HomeBgFallback = Color(0xFF100713)
+private val HomeBgLinearTop = Color(0x7A0A020E)
+private val HomeBgLinearMid = Color(0x8F0C0311)
+private val HomeBgLinearBottom = Color(0xE00A020E)
+private val HomeBgRadialMid = Color(0x1F0C020F)
+private val HomeBgRadialEdge = Color(0x9407010A)
 
 private val HomePinkAccent = Color(0xFFFF5CAB)
 private val HomePinkTitle = Color(0xFFFF8CC6)
@@ -136,7 +144,7 @@ private val HomePinkIcon = Color(0xFFFF6FB5)
 private val HomePinkGlow = Color(0x66FF2F92)
 private val HomeCardBorder = Color(0x8CB43C8C)
 private val HomePrevBorder = Color(0xFF6E2352)
-private val HomePrevBg = Color(0xFF240D1E)
+private val HomePrevBg = Color(0xCC240D1E)
 
 private val HomeMainText = Color(0xFFFBEAF3)
 private val HomeCountdownNameText = Color(0xFFB89AAD)
@@ -181,24 +189,47 @@ fun HomeScreen(
         contentAlignment = Alignment.TopCenter,
         modifier = Modifier
             .fillMaxSize()
-            .drawBehind {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0.0f to HomeBgTop,
-                        0.38f to HomeBgMid,
-                        0.70f to HomeBgBottom,
-                        1.0f to HomeBgBottom,
-                    ),
-                )
-            }
-            .then(modifier)
-            .navigationBarsPadding(),
+            .background(HomeBgFallback)
+            .then(modifier),
     ) {
+        // Latar menu utama edge-to-edge (posisi center 28% + gradient & radial vignette)
+        Image(
+            painter = painterResource(id = R.drawable.latar_halaman),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = BiasAlignment(horizontalBias = 0f, verticalBias = -0.44f),
+            modifier = Modifier.fillMaxSize(),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.00f to HomeBgLinearTop,
+                            0.42f to HomeBgLinearMid,
+                            1.00f to HomeBgLinearBottom,
+                        ),
+                    )
+                    drawRect(
+                        brush = Brush.radialGradient(
+                            0.00f to Color.Transparent,
+                            0.48f to HomeBgRadialMid,
+                            1.00f to HomeBgRadialEdge,
+                            center = Offset(size.width * 0.50f, size.height * 0.24f),
+                            radius = maxOf(size.width, size.height) * 0.78f,
+                        ),
+                    )
+                },
+        )
+
         BoxWithConstraints(
             modifier = Modifier
                 .widthIn(max = 400.dp)
                 .fillMaxWidth()
-                .fillMaxHeight(),
+                .fillMaxHeight()
+                .statusBarsPadding()
+                .navigationBarsPadding(),
         ) {
             val containerMinHeight = maxHeight
 
@@ -761,7 +792,7 @@ private fun RecentMenusCard(
             .clip(cardShape)
             .background(
                 Brush.linearGradient(
-                    colors = listOf(Color(0xFF2F0D26), Color(0xFF1A0915)),
+                    colors = listOf(Color(0xD92F0D26), Color(0xEB1A0915)),
                 ),
             )
             .border(1.dp, HomeCardBorder, cardShape)

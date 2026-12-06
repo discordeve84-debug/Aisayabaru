@@ -19,6 +19,7 @@ class MenuAndroidJsBridge(
     private val onScanDone: (String) -> Unit = {},
     private val onCopyText: (String) -> Unit = {},
     private val onRequestStats: (String, Int) -> Unit = { _, _ -> },
+    private val onRequestRoleplayStats: (String, Int) -> Unit = { _, _ -> },
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -46,6 +47,11 @@ class MenuAndroidJsBridge(
     fun requestStats(tab: String, offset: Int) {
         mainHandler.post { onRequestStats(tab, offset) }
     }
+
+    @JavascriptInterface
+    fun requestRoleplayStats(tab: String, offset: Int) {
+        mainHandler.post { onRequestRoleplayStats(tab, offset) }
+    }
 }
 
 class MenuWebViewController {
@@ -63,6 +69,7 @@ class MenuWebViewController {
     var onScanDoneAction: (String) -> Unit = {}
     var onCopyTextAction: (String) -> Unit = {}
     var onRequestStatsAction: (String, Int) -> Unit = { _, _ -> }
+    var onRequestRoleplayStatsAction: (String, Int) -> Unit = { _, _ -> }
 
     fun setOnPageReadyListener(listener: (() -> Unit)?) {
         onPageReadyCallback = listener
@@ -130,6 +137,7 @@ class MenuWebViewController {
             onScanDone = { status -> onScanDoneAction(status) },
             onCopyText = { text -> onCopyTextAction(text) },
             onRequestStats = { tab, offset -> onRequestStatsAction(tab, offset) },
+            onRequestRoleplayStats = { tab, offset -> onRequestRoleplayStatsAction(tab, offset) },
         )
         attachedBridge = bridge
 

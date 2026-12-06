@@ -13,6 +13,8 @@ class TokenUsageRepository(private val dao: TokenUsageDao) {
         totalTokens: Int,
         isEstimated: Boolean,
         timestampMs: Long = System.currentTimeMillis(),
+        source: String = TokenUsageEntity.SOURCE_CHAT,
+        roleplayMode: String = "",
     ) {
         val safePrompt = promptTokens.coerceAtLeast(0)
         val safeCompletion = completionTokens.coerceAtLeast(0)
@@ -25,12 +27,17 @@ class TokenUsageRepository(private val dao: TokenUsageDao) {
                 completionTokens = safeCompletion,
                 totalTokens = safeTotal,
                 isEstimated = isEstimated,
+                source = source,
+                roleplayMode = roleplayMode,
             ),
         )
     }
 
     fun observeTotalTokensInRange(startMs: Long, endMs: Long): Flow<Long> =
         dao.observeTotalTokensInRange(startMs, endMs)
+
+    fun observeTotalRoleplayTokensInRange(startMs: Long, endMs: Long): Flow<Long> =
+        dao.observeTotalTokensBySourceInRange(startMs, endMs, TokenUsageEntity.SOURCE_ROLEPLAY)
 
     suspend fun getTotalTokensInRange(startMs: Long, endMs: Long): Long =
         dao.getTotalTokensInRange(startMs, endMs)
@@ -40,6 +47,9 @@ class TokenUsageRepository(private val dao: TokenUsageDao) {
 
     suspend fun getUsageInRange(startMs: Long, endMs: Long): List<TokenUsageEntity> =
         dao.getUsageInRange(startMs, endMs)
+
+    suspend fun getRoleplayUsageInRange(startMs: Long, endMs: Long): List<TokenUsageEntity> =
+        dao.getUsageBySourceInRange(startMs, endMs, TokenUsageEntity.SOURCE_ROLEPLAY)
 
     fun observeAllUsage(): Flow<List<TokenUsageEntity>> = dao.observeAllUsage()
 

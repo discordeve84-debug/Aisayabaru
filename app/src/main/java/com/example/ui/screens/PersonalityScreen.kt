@@ -43,13 +43,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import com.example.ui.theme.PlayfairDisplayFontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
@@ -88,12 +91,29 @@ fun PersonalityScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MagentaBg),
+            .background(Color(0xFF0D040B)),
     ) {
-        GothicAtmosphereBackdrop(
-            wingMode = WingOrnamentMode.TOP_RIGHT_ONLY,
-            modifier = Modifier.fillMaxSize(),
-        )
+        // Unified high-res background with dark gradient overlay matching Layout 3
+        Box(modifier = Modifier.fillMaxSize()) {
+            Image(
+                painter = painterResource(id = R.drawable.latar_halaman),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(
+                                Color(0x570C020C), // rgba(12,2,12,.34)
+                                Color(0x9E080109), // rgba(8,1,9,.62)
+                            ),
+                        ),
+                    ),
+            )
+        }
 
         Column(
             modifier = Modifier
@@ -102,12 +122,17 @@ fun PersonalityScreen(
                 .align(Alignment.Center)
                 .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(bottom = 24.dp),
         ) {
-            // Header: tombol hamburger, avatar Kafka, judul "Persona", subjudul "Kafka • AI Saya"
+            // Header: 64dp, LoveMenuButton, Avatar, Title "Persona"
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(64.dp)
+                    .background(Color(0xE612060F))
+                    .border(BorderStroke(1.dp, Color(0xFF5A2D52)))
+                    .padding(horizontal = 14.dp),
             ) {
                 LoveMenuButton(
                     onClick = onMenuClick,
@@ -119,215 +144,243 @@ fun PersonalityScreen(
                     contentDescription = "Avatar Kafka",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
-                        .size(42.dp)
+                        .size(38.dp)
                         .clip(CircleShape)
-                        .border(1.5.dp, MagentaPrimaryBright, CircleShape),
+                        .border(1.5.dp, Color(0xFFFFB7E0), CircleShape),
                 )
 
                 Spacer(modifier = Modifier.width(10.dp))
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Persona",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MagentaText,
-                    )
-                    Text(
-                        text = "${KafkaModelSheet.CHARACTER_NAME} • AI Saya",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MagentaTextMuted,
-                    )
-                }
+                Text(
+                    text = "Persona",
+                    style = TextStyle(
+                        fontFamily = PlayfairDisplayFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 25.sp,
+                    ),
+                    color = Color(0xFFFF8CC6),
+                    modifier = Modifier.weight(1f),
+                )
 
                 if (activeTrait != PersonalityTrait.NORMAL) {
                     Surface(
                         shape = CircleShape,
-                        color = MagentaBannerBg.copy(alpha = 0.72f),
-                        border = BorderStroke(1.dp, MagentaPrimaryBright.copy(alpha = 0.65f)),
+                        color = Color(0xD6220914),
+                        border = BorderStroke(1.dp, Color(0xFF6E2352)),
                     ) {
                         Text(
                             text = "Aktif: ${activeTrait.displayName}",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = MagentaAccentText,
+                            style = TextStyle(
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color(0xFFFFCFE6),
+                            ),
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         )
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Grid 2 kolom berisi 8 kartu sifat
-            val rows = remember(traits) { traits.chunked(2) }
             Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
             ) {
-                rows.forEach { pair ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Max),
-                    ) {
-                        pair.forEach { trait ->
-                            PersonalityGridCard(
-                                trait = trait,
-                                selected = draftTrait == trait,
-                                onClick = {
-                                    draftTrait = trait
-                                    draftStyle = trait.defaultSpeechStyle
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxHeight(),
-                            )
-                        }
-                        if (pair.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
+                // Section: Pilih sifat
+                Text(
+                    text = "Pilih sifat",
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        color = Color(0xFFE6CFDC),
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    modifier = Modifier.padding(top = 6.dp, bottom = 10.dp),
+                )
+
+                // Grid 2 kolom berisi 8 kartu sifat
+                val rows = remember(traits) { traits.chunked(2) }
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    rows.forEach { pair ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
+                        ) {
+                            pair.forEach { trait ->
+                                PersonalityGridCard(
+                                    trait = trait,
+                                    selected = draftTrait == trait,
+                                    onClick = {
+                                        draftTrait = trait
+                                        draftStyle = trait.defaultSpeechStyle
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                )
+                            }
+                            if (pair.size == 1) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
-            Image(
-                painter = painterResource(id = R.drawable.pembatas),
-                contentDescription = null,
-                contentScale = ContentScale.FillWidth,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-            )
+                // Section: Bahasa bicara
+                Text(
+                    text = "Bahasa bicara",
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        color = Color(0xFFE6CFDC),
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    modifier = Modifier.padding(bottom = 10.dp),
+                )
 
-            Spacer(modifier = Modifier.height(14.dp))
+                Surface(
+                    shape = RoundedCornerShape(15.dp),
+                    color = Color(0xD61F0E1C),
+                    border = BorderStroke(1.dp, Color(0xFF6E2352)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                    ) {
+                        SpeechStyle.entries.forEach { style ->
+                            SpeechStyleSegmentButton(
+                                style = style,
+                                selected = draftStyle == style,
+                                onClick = { draftStyle = style },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
 
-            // Pilihan "Bahasa omongan": Manusia, Robot, Imut
-            Text(
-                text = "Bahasa omongan",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MagentaText,
-            )
+                Spacer(modifier = Modifier.height(18.dp))
 
-            Spacer(modifier = Modifier.height(10.dp))
+                // Section: Contoh ucapan
+                Text(
+                    text = "Contoh ucapan",
+                    style = TextStyle(
+                        fontSize = 14.sp,
+                        color = Color(0xFFE6CFDC),
+                        fontWeight = FontWeight.SemiBold,
+                    ),
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
 
-            Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MagentaCard.copy(alpha = 0.94f),
-                border = BorderStroke(1.dp, MagentaSecurityBorder),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Color(0xD61F0E1C),
+                    border = BorderStroke(1.dp, Color(0xFF5A2D52)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(5.dp),
+                        .testTag("personality_preview_box"),
                 ) {
-                    SpeechStyle.entries.forEach { style ->
-                        SpeechStyleSegmentButton(
-                            style = style,
-                            selected = draftStyle == style,
-                            onClick = { draftStyle = style },
-                            modifier = Modifier.weight(1f),
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                    ) {
+                        Text(
+                            text = "Pratinjau gaya bicara",
+                            style = TextStyle(
+                                fontSize = 11.sp,
+                                color = Color(0xFFA8869B),
+                            ),
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = "\"${draftTrait.previewExample(draftStyle)}\"",
+                            style = TextStyle(
+                                fontSize = 15.sp,
+                                lineHeight = 22.sp,
+                                color = Color(0xFFFFD9EF),
+                                fontFamily = if (draftStyle == SpeechStyle.ROBOT) {
+                                    FontFamily.Monospace
+                                } else {
+                                    FontFamily.Default
+                                },
+                            ),
                         )
                     }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(20.dp))
 
-            // Kotak "Contoh ucapan [nama sifat]" dengan avatar
-            val previewTitle = if (draftTrait == PersonalityTrait.NORMAL) {
-                "Contoh ucapan Netral"
-            } else {
-                "Contoh ucapan ${draftTrait.displayName}"
-            }
-            Text(
-                text = previewTitle,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = MagentaText,
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MagentaCard.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, MagentaSecurityBorder),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("personality_preview_box"),
-            ) {
-                Row(
-                    verticalAlignment = Alignment.Top,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                // Tombol "Pakai persona ini"
+                Surface(
+                    shape = RoundedCornerShape(25.dp),
+                    color = Color.Transparent,
+                    border = BorderStroke(2.dp, Color(0xFFFFB7E0)),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                        .height(50.dp)
+                        .clip(RoundedCornerShape(25.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                listOf(Color(0xFFFF5CAB), Color(0xFFB8127A)),
+                            ),
+                        )
+                        .clickable(enabled = draftTrait != PersonalityTrait.NORMAL) {
+                            onApplyPersonality(draftTrait, draftStyle)
+                        }
+                        .testTag("personality_apply_button"),
                 ) {
-                    Image(
-                        painter = painterResource(id = avatarRes),
-                        contentDescription = "Avatar Kafka",
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .border(1.2.dp, MagentaPrimaryBright, CircleShape),
-                    )
-                    Text(
-                        text = draftTrait.previewExample(draftStyle),
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontFamily = if (draftStyle == SpeechStyle.ROBOT) {
-                                FontFamily.Monospace
-                            } else {
-                                FontFamily.Default
-                            },
-                            lineHeight = 20.sp,
-                        ),
-                        color = MagentaText,
-                        modifier = Modifier.weight(1f),
-                    )
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Rounded.Check,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Pakai persona ini",
+                                style = TextStyle(fontWeight = FontWeight.Bold, fontSize = 15.sp),
+                                color = Color.White,
+                            )
+                        }
+                    }
                 }
-            }
 
-            Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(6.dp))
 
-            // Tombol "Pakai sifat ini"
-            MagentaPillButton(
-                text = "Pakai sifat ini",
-                onClick = { onApplyPersonality(draftTrait, draftStyle) },
-                enabled = draftTrait != PersonalityTrait.NORMAL,
-                icon = Icons.Rounded.Check,
-                testTag = "personality_apply_button",
-                modifier = Modifier.fillMaxWidth(),
-            )
-
-            Spacer(modifier = Modifier.height(6.dp))
-
-            // Tombol teks "Kembali ke netral"
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                TextButton(
-                    onClick = {
-                        draftTrait = PersonalityTrait.NORMAL
-                        draftStyle = SpeechStyle.MANUSIA
-                        onResetToNeutral()
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MagentaAccentText,
-                    ),
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .testTag("personality_reset_neutral_button"),
+                // Tombol teks "Kembali ke netral"
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = "Kembali ke netral",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
+                    TextButton(
+                        onClick = {
+                            draftTrait = PersonalityTrait.NORMAL
+                            draftStyle = SpeechStyle.MANUSIA
+                            onResetToNeutral()
+                        },
+                        colors = ButtonDefaults.textButtonColors(
+                            contentColor = MagentaAccentText,
+                        ),
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("personality_reset_neutral_button"),
+                    ) {
+                        Text(
+                            text = "Kembali ke netral",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
                 }
             }
 
@@ -343,76 +396,91 @@ private fun PersonalityGridCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cardShape = RoundedCornerShape(16.dp)
-    val bgDrawable = if (selected) R.drawable.kartu_terpilih else R.drawable.kartu_normal
+    val cardShape = RoundedCornerShape(20.dp)
 
     Box(
         modifier = modifier
-            .defaultMinSize(minHeight = 82.dp)
+            .defaultMinSize(minHeight = 150.dp)
             .minimumInteractiveComponentSize()
+            .clip(cardShape)
             .then(
                 if (selected) {
-                    Modifier.shadow(
-                        elevation = 10.dp,
-                        shape = cardShape,
-                        ambientColor = MagentaPrimaryBright,
-                        spotColor = MagentaPrimaryBright,
-                    )
+                    Modifier
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    Color(0x99781256), // rgba(120,18,86,.6)
+                                    Color(0xE6280820), // rgba(40,8,32,.9)
+                                ),
+                            ),
+                        )
+                        .border(1.5.dp, Color(0xFFFF8FDC), cardShape)
                 } else {
                     Modifier
+                        .background(Color(0xD61F0E1C)) // rgba(31,14,28,.84)
+                        .border(1.dp, Color(0xFF5A2D52), cardShape)
                 },
             )
-            .clip(cardShape)
-            .border(
-                width = if (selected) 1.8.dp else 1.dp,
-                color = if (selected) MagentaPrimaryBright else MagentaSecurityBorder,
-                shape = cardShape,
-            )
             .clickable(onClick = onClick)
+            .padding(12.dp)
             .testTag("personality_card_${trait.id}"),
     ) {
-        Image(
-            painter = painterResource(id = bgDrawable),
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            modifier = Modifier.matchParentSize(),
-        )
-
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (trait.iconRes != null) {
-                Image(
-                    painter = painterResource(id = trait.iconRes),
-                    contentDescription = trait.displayName,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(38.dp),
-                )
+            // 54x54 icon box
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color(0x12FFFFFF)),
+            ) {
+                if (trait.iconRes != null) {
+                    Image(
+                        painter = painterResource(id = trait.iconRes),
+                        contentDescription = trait.displayName,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(36.dp),
+                    )
+                }
             }
 
-            Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                modifier = Modifier.weight(1f),
+            Text(
+                text = trait.displayName,
+                style = TextStyle(
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp,
+                ),
+                color = Color.White,
+            )
+
+            Text(
+                text = trait.description,
+                style = TextStyle(
+                    fontSize = 11.5.sp,
+                    lineHeight = 15.sp,
+                ),
+                color = Color(0xFFB895AA),
+            )
+        }
+
+        // Active checkmark badge at top-right
+        if (selected) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(22.dp)
+                    .align(Alignment.TopEnd)
+                    .clip(CircleShape)
+                    .background(Color(0xFFFF5CAB)),
             ) {
-                Text(
-                    text = trait.displayName,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 14.sp,
-                    ),
-                    color = MagentaText,
-                )
-                Text(
-                    text = trait.description,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = 11.5.sp,
-                        lineHeight = 15.sp,
-                    ),
-                    color = MagentaTextMuted,
+                Icon(
+                    imageVector = Icons.Rounded.Check,
+                    contentDescription = "Terpilih",
+                    tint = Color.White,
+                    modifier = Modifier.size(14.dp),
                 )
             }
         }
@@ -429,49 +497,43 @@ private fun SpeechStyleSegmentButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .defaultMinSize(minHeight = 46.dp)
+            .defaultMinSize(minHeight = 40.dp)
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(11.dp))
             .then(
                 if (selected) {
                     Modifier
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFFF0519B), Color(0xFFB8127A)),
+                            ),
+                        )
                 } else {
-                    Modifier.background(MagentaInputBg.copy(alpha = 0.55f))
+                    Modifier.background(Color.Transparent)
                 },
             )
             .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp)
             .testTag("personality_style_${style.id}"),
     ) {
-        if (selected) {
-            Image(
-                painter = painterResource(id = R.drawable.tombol_pill),
-                contentDescription = null,
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier.matchParentSize(),
-            )
-        }
-
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 8.dp),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
         ) {
             Image(
                 painter = painterResource(id = style.iconRes),
                 contentDescription = style.label,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.size(26.dp),
+                modifier = Modifier.size(20.dp),
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = style.label,
-                style = MaterialTheme.typography.labelMedium.copy(
+                style = TextStyle(
                     fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                    fontSize = 12.sp,
+                    fontSize = 13.5.sp,
                 ),
-                color = if (selected) Color.White else MagentaText,
+                color = if (selected) Color.White else Color(0xFFC3A6B8),
                 textAlign = TextAlign.Center,
             )
         }

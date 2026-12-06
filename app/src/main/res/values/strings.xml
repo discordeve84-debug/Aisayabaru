@@ -37,4 +37,6 @@
     <string name="startup_loading_progress">Memuat Kafka... %1$d%%</string>
     <string name="startup_loading_ready">Siap masuk…</string>
     <string name="startup_video_cd">Video pembuka Kafka</string>
+    <string name="roleplay_title">Roleplay</string>
+    <string name="roleplay_reset">Reset</string>
 </resources>

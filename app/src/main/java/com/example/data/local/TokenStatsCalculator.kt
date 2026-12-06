@@ -66,6 +66,7 @@ data class WebTokenStatsData(
     val prevTotal: Long,
     val models: List<WebModelUsage>,
     val estimasi: Boolean,
+    val modes: List<WebModelUsage> = emptyList(),
 ) {
     fun toJsonObject(): JSONObject {
         val valuesArr = JSONArray()
@@ -79,12 +80,22 @@ data class WebTokenStatsData(
                 },
             )
         }
+        val modesArr = JSONArray()
+        modes.forEach { mode ->
+            modesArr.put(
+                JSONObject().apply {
+                    put("name", mode.name)
+                    put("tokens", mode.tokens)
+                },
+            )
+        }
         return JSONObject().apply {
             put("values", valuesArr)
             put("input", input)
             put("output", output)
             put("prevTotal", prevTotal)
             put("models", modelsArr)
+            put("modes", modesArr)
             put("estimasi", estimasi)
         }
     }
@@ -425,6 +436,17 @@ object TokenStatsCalculator {
             }
             .sortedByDescending { it.tokens }
 
+        val modes = currentEntries
+            .filter { it.source == TokenUsageEntity.SOURCE_ROLEPLAY || it.roleplayMode.isNotBlank() }
+            .groupBy { it.roleplayMode.trim().ifBlank { "Lainnya" } }
+            .map { (modeName, rows) ->
+                WebModelUsage(
+                    name = modeName,
+                    tokens = rows.sumOf { it.totalTokens.toLong().coerceAtLeast(0L) },
+                )
+            }
+            .sortedByDescending { it.tokens }
+
         return WebTokenStatsData(
             tabKey = tab.webKey,
             offset = offset,
@@ -434,6 +456,7 @@ object TokenStatsCalculator {
             prevTotal = prevTotal,
             models = models,
             estimasi = hasEstimated,
+            modes = modes,
         )
     }
 

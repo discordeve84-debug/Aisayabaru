@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +37,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -47,7 +48,6 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -55,13 +55,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.data.local.StatsPeriodTab
-import com.example.data.local.TokenStatsSummary
 import com.example.ui.components.CrimsonTextFontFamily
 import com.example.ui.components.DmSansFontFamily
 import kotlin.math.roundToInt
@@ -70,7 +67,6 @@ internal object SettingsPalette {
     val BgDark = Color(0xFF12060F)
     val CardBg = Color(0xD11F0E1C) // rgba(31, 14, 28, 0.82)
     val CardBorder = Color(0xFF5A2D52)
-    val SegBorder = Color(0xFF6E2352)
     val InputBg = Color(0xE0160914) // rgba(22, 9, 20, 0.88)
     val InputFocusBorder = Color(0xFFFF5CAB)
     val PillBg = Color(0xB8140812) // rgba(20, 8, 18, 0.72)
@@ -78,8 +74,6 @@ internal object SettingsPalette {
     val PrimaryPink = Color(0xFFFF4FA8)
     val PrimaryPinkDeep = Color(0xFFC2185B)
     val PrimaryBorder = Color(0xFFFF6FB5)
-    val SegGradStart = Color(0xFFF0519B)
-    val SegGradEnd = Color(0xFFB8127A)
     val SwitchActiveTrack = Color(0xFFB8127A)
     val SwitchInactiveTrack = Color(0xFF1B0B19)
     val TitlePink = Color(0xFFFF8CC6)
@@ -92,10 +86,17 @@ internal object SettingsPalette {
     val TextSubtitle = Color(0xFFC4A5B8)
     val TextMuted = Color(0xFFB895AA)
     val TextAxis = Color(0xFFA8869B)
-    val SegInactive = Color(0xFFC3A6B8)
-    val BarNormal = Color(0xFFD6246F)
-    val BarPeak = Color(0xFFFF8CC6)
     val LocationActive = Color(0xFF4EE6A8)
+
+    // Kartu limit token roleplay (#crp)
+    val RoleplayCardBg = Color(0xDB0E1826)
+    val RoleplayCardBorder = Color(0xFF27507A)
+    val RoleplayIconBlue = Color(0xFF5FB4FF)
+    val RoleplayBadgeBg = Color(0xFF16406E)
+    val RoleplayBadgeText = Color(0xFFD5ECFF)
+    val RoleplayInputBg = Color(0xE6090F18)
+    val RoleplayInputFocusBorder = Color(0xFF5FB4FF)
+    val RoleplaySubBlue = Color(0xFFA9C4DC)
 }
 
 object SettingsTokenBarMath {
@@ -185,12 +186,14 @@ class IndonesianThousandsVisualTransformation : VisualTransformation {
 @Composable
 internal fun SettingsGlassCard(
     modifier: Modifier = Modifier,
+    containerColor: Color = SettingsPalette.CardBg,
+    borderColor: Color = SettingsPalette.CardBorder,
     content: @Composable () -> Unit,
 ) {
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = SettingsPalette.CardBg,
-        border = BorderStroke(1.dp, SettingsPalette.CardBorder),
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
@@ -203,11 +206,112 @@ internal fun SettingsGlassCard(
     }
 }
 
+private val RoleplayBarColorFilter by lazy {
+    // Matches CSS filter: hue-rotate(-118deg) saturate(1.15)
+    ColorFilter.colorMatrix(
+        ColorMatrix(
+            floatArrayOf(
+                0.004411f, 1.826932f, -0.831343f, 0f, 0f,
+                0.182824f, 0.418881f, 0.398294f, 0f, 0f,
+                1.127137f, 0.374925f, -0.502061f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f,
+            ),
+        ),
+    )
+}
+
 @Composable
 internal fun SettingsLimitTokenCard(
     usedTokens: Long,
     limitInput: String,
     onLimitInputChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SettingsTokenLimitCardContent(
+        title = "Limit token hari ini",
+        inputLabel = "Limit token per hari",
+        usedTokens = usedTokens,
+        limitInput = limitInput,
+        onLimitInputChange = onLimitInputChange,
+        cardBg = SettingsPalette.CardBg,
+        cardBorder = SettingsPalette.CardBorder,
+        iconTint = SettingsPalette.IconPink,
+        badgeBg = SettingsPalette.BadgeBg,
+        badgeText = SettingsPalette.BadgeText,
+        subTextColor = SettingsPalette.TextSub,
+        inputBg = SettingsPalette.InputBg,
+        inputFocusBorder = SettingsPalette.InputFocusBorder,
+        unitTextColor = SettingsPalette.TextMuted,
+        barColorFilter = null,
+        filledContentDescription = "Sisa token harian",
+        emptyContentDescription = "Sisa token harian habis",
+        cardTestTag = "settings_limit_card",
+        badgeTestTag = "settings_token_percent_badge",
+        barTestTag = "settings_token_limit_bar",
+        remainingTestTag = "settings_token_remaining_text",
+        inputTestTag = "settings_daily_limit_input",
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun SettingsRoleplayLimitTokenCard(
+    usedTokens: Long,
+    limitInput: String,
+    onLimitInputChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    SettingsTokenLimitCardContent(
+        title = "Limit token roleplay hari ini",
+        inputLabel = "Limit token roleplay per hari",
+        usedTokens = usedTokens,
+        limitInput = limitInput,
+        onLimitInputChange = onLimitInputChange,
+        cardBg = SettingsPalette.RoleplayCardBg,
+        cardBorder = SettingsPalette.RoleplayCardBorder,
+        iconTint = SettingsPalette.RoleplayIconBlue,
+        badgeBg = SettingsPalette.RoleplayBadgeBg,
+        badgeText = SettingsPalette.RoleplayBadgeText,
+        subTextColor = SettingsPalette.RoleplaySubBlue,
+        inputBg = SettingsPalette.RoleplayInputBg,
+        inputFocusBorder = SettingsPalette.RoleplayInputFocusBorder,
+        unitTextColor = SettingsPalette.RoleplaySubBlue,
+        barColorFilter = RoleplayBarColorFilter,
+        filledContentDescription = "Sisa token roleplay harian",
+        emptyContentDescription = "Sisa token roleplay harian habis",
+        cardTestTag = "settings_roleplay_limit_card",
+        badgeTestTag = "settings_roleplay_token_percent_badge",
+        barTestTag = "settings_roleplay_token_limit_bar",
+        remainingTestTag = "settings_roleplay_token_remaining_text",
+        inputTestTag = "settings_roleplay_daily_limit_input",
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun SettingsTokenLimitCardContent(
+    title: String,
+    inputLabel: String,
+    usedTokens: Long,
+    limitInput: String,
+    onLimitInputChange: (String) -> Unit,
+    cardBg: Color,
+    cardBorder: Color,
+    iconTint: Color,
+    badgeBg: Color,
+    badgeText: Color,
+    subTextColor: Color,
+    inputBg: Color,
+    inputFocusBorder: Color,
+    unitTextColor: Color,
+    barColorFilter: ColorFilter?,
+    filledContentDescription: String,
+    emptyContentDescription: String,
+    cardTestTag: String,
+    badgeTestTag: String,
+    barTestTag: String,
+    remainingTestTag: String,
+    inputTestTag: String,
     modifier: Modifier = Modifier,
 ) {
     val liveLimit = limitInput.toLongOrNull() ?: 0L
@@ -221,7 +325,11 @@ internal fun SettingsLimitTokenCard(
     val isFocused by interactionSource.collectIsFocusedAsState()
     val thousandsTransformation = remember { IndonesianThousandsVisualTransformation() }
 
-    SettingsGlassCard(modifier = modifier.testTag("settings_limit_card")) {
+    SettingsGlassCard(
+        containerColor = cardBg,
+        borderColor = cardBorder,
+        modifier = modifier.testTag(cardTestTag),
+    ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -229,12 +337,12 @@ internal fun SettingsLimitTokenCard(
                 .padding(bottom = 10.dp),
         ) {
             DashboardBarsIcon(
-                tint = SettingsPalette.IconPink,
+                tint = iconTint,
                 modifier = Modifier.size(20.dp),
             )
             Spacer(modifier = Modifier.width(9.dp))
             Text(
-                text = "Limit token hari ini",
+                text = title,
                 fontFamily = DmSansFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 14.5.sp,
@@ -248,16 +356,16 @@ internal fun SettingsLimitTokenCard(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(SettingsPalette.BadgeBg)
+                    .background(badgeBg)
                     .padding(horizontal = 9.dp, vertical = 3.dp)
-                    .testTag("settings_token_percent_badge"),
+                    .testTag(badgeTestTag),
             ) {
                 Text(
                     text = "$remainingPercent%",
                     fontFamily = DmSansFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
-                    color = SettingsPalette.BadgeText,
+                    color = badgeText,
                 )
             }
         }
@@ -268,19 +376,21 @@ internal fun SettingsLimitTokenCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(4f)
-                .testTag("settings_token_limit_bar"),
+                .testTag(barTestTag),
         ) {
             if (!isEmpty) {
                 Image(
                     painter = painterResource(id = R.drawable.bar_loading_latar),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
+                    colorFilter = barColorFilter,
                     modifier = Modifier.fillMaxSize(),
                 )
                 Image(
                     painter = painterResource(id = R.drawable.bar_loading_isi_penuh),
-                    contentDescription = "Sisa token harian $remainingPercent persen",
+                    contentDescription = "$filledContentDescription $remainingPercent persen",
                     contentScale = ContentScale.Fit,
+                    colorFilter = barColorFilter,
                     modifier = Modifier
                         .fillMaxSize()
                         .drawWithContent {
@@ -299,13 +409,15 @@ internal fun SettingsLimitTokenCard(
                     painter = painterResource(id = R.drawable.bar_loading_bingkai),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
+                    colorFilter = barColorFilter,
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
                 Image(
                     painter = painterResource(id = R.drawable.bar_loading_kosong),
-                    contentDescription = "Sisa token harian habis",
+                    contentDescription = emptyContentDescription,
                     contentScale = ContentScale.Fit,
+                    colorFilter = barColorFilter,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -327,14 +439,14 @@ internal fun SettingsLimitTokenCard(
                 color = SettingsPalette.TextPrimary,
                 modifier = Modifier
                     .alignByBaseline()
-                    .testTag("settings_token_remaining_text"),
+                    .testTag(remainingTestTag),
             )
             Text(
                 text = "sisa dari ${SettingsTokenBarMath.formatWithDotThousands(liveLimit)} token",
                 fontFamily = DmSansFontFamily,
                 fontWeight = FontWeight.Normal,
                 fontSize = 12.sp,
-                color = SettingsPalette.TextSub,
+                color = subTextColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.alignByBaseline(),
@@ -344,7 +456,7 @@ internal fun SettingsLimitTokenCard(
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = "Limit token per hari",
+            text = inputLabel,
             fontFamily = DmSansFontFamily,
             fontWeight = FontWeight.Normal,
             fontSize = 13.sp,
@@ -358,10 +470,10 @@ internal fun SettingsLimitTokenCard(
                 .fillMaxWidth()
                 .height(48.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(SettingsPalette.InputBg)
+                .background(inputBg)
                 .border(
                     width = 1.dp,
-                    color = if (isFocused) SettingsPalette.InputFocusBorder else SettingsPalette.CardBorder,
+                    color = if (isFocused) inputFocusBorder else cardBorder,
                     shape = RoundedCornerShape(16.dp),
                 )
                 .padding(horizontal = 14.dp),
@@ -377,7 +489,7 @@ internal fun SettingsLimitTokenCard(
                     fontSize = 15.sp,
                     color = Color.White,
                 ),
-                cursorBrush = SolidColor(SettingsPalette.InputFocusBorder),
+                cursorBrush = SolidColor(inputFocusBorder),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 visualTransformation = thousandsTransformation,
                 interactionSource = interactionSource,
@@ -399,254 +511,16 @@ internal fun SettingsLimitTokenCard(
                 },
                 modifier = Modifier
                     .weight(1f)
-                    .testTag("settings_daily_limit_input"),
+                    .testTag(inputTestTag),
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
                 text = "token",
                 fontFamily = DmSansFontFamily,
                 fontSize = 12.sp,
-                color = SettingsPalette.TextMuted,
+                color = unitTextColor,
             )
         }
-    }
-}
-
-@Composable
-internal fun SettingsUsageStatsCard(
-    selectedTab: StatsPeriodTab,
-    summary: TokenStatsSummary,
-    onSelectTab: (StatsPeriodTab) -> Unit,
-    onOpenDetail: (() -> Unit)? = null,
-    modifier: Modifier = Modifier,
-) {
-    val averageLabel = if (selectedTab == StatsPeriodTab.HARIAN) {
-        "Rata-rata / 3 jam"
-    } else {
-        "Rata-rata / hari"
-    }
-    val rawMax = summary.buckets.maxOfOrNull { it.totalTokens } ?: 0L
-
-    SettingsGlassCard(
-        modifier = modifier
-            .clip(RoundedCornerShape(20.dp))
-            .then(
-                if (onOpenDetail != null) {
-                    Modifier.clickable(onClick = onOpenDetail)
-                } else {
-                    Modifier
-                },
-            )
-            .testTag("settings_usage_stats_card"),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 10.dp),
-        ) {
-            StatsBarsIcon(
-                tint = SettingsPalette.IconPink,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(modifier = Modifier.width(9.dp))
-            Text(
-                text = "Statistik pemakaian",
-                fontFamily = DmSansFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 14.5.sp,
-                color = SettingsPalette.TextPrimary,
-            )
-        }
-
-        // Segmented selector: Harian | Mingguan | Bulanan
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(13.dp))
-                .border(1.dp, SettingsPalette.SegBorder, RoundedCornerShape(13.dp))
-                .padding(3.dp),
-        ) {
-            StatsPeriodTab.entries.forEach { tab ->
-                val isSelected = tab == selectedTab
-                val segModifier = if (isSelected) {
-                    Modifier.background(
-                        brush = Brush.horizontalGradient(
-                            listOf(SettingsPalette.SegGradStart, SettingsPalette.SegGradEnd),
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                    )
-                } else {
-                    Modifier
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(32.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .then(segModifier)
-                        .clickable(
-                            role = Role.Tab,
-                            onClick = { onSelectTab(tab) },
-                        )
-                        .testTag("settings_stats_tab_${tab.name.lowercase()}"),
-                ) {
-                    Text(
-                        text = tab.label,
-                        fontFamily = DmSansFontFamily,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        fontSize = 12.5.sp,
-                        color = if (isSelected) Color.White else SettingsPalette.SegInactive,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(11.dp))
-
-        // 3 KPI numbers: Total, Rata-rata, Tertinggi
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            StatsKpiColumn(
-                label = "Total",
-                value = SettingsTokenBarMath.formatWithDotThousands(summary.totalTokens),
-                testTag = "settings_stats_total_text",
-                modifier = Modifier.weight(1f),
-            )
-            StatsKpiColumn(
-                label = averageLabel,
-                value = SettingsTokenBarMath.formatWithDotThousands(summary.averageTokens),
-                testTag = "settings_stats_avg_text",
-                modifier = Modifier.weight(1f),
-            )
-            StatsKpiColumn(
-                label = "Tertinggi",
-                value = SettingsTokenBarMath.formatWithDotThousands(summary.highestTokens),
-                testTag = "settings_stats_peak_text",
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Bar chart (height 104.dp + bottom hairline)
-        val buckets = summary.buckets
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(104.dp),
-            ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val count = buckets.size
-                    if (count > 0) {
-                        val gapPx = 3.dp.toPx()
-                        val totalGaps = gapPx * (count - 1).coerceAtLeast(0)
-                        val barWidth = ((size.width - totalGaps) / count.toFloat()).coerceAtLeast(1f)
-                        val minBarPx = 2.dp.toPx()
-                        val radiusPx = 4.dp.toPx().coerceAtMost(barWidth / 2f)
-
-                        clipRect(left = 0f, top = 0f, right = size.width, bottom = size.height) {
-                            buckets.forEachIndexed { index, bucket ->
-                                val x = index * (barWidth + gapPx)
-                                val fraction = if (rawMax > 0L) {
-                                    (bucket.totalTokens.toFloat() / rawMax.toFloat()).coerceIn(0f, 1f)
-                                } else {
-                                    0f
-                                }
-                                val barHeight = (size.height * fraction).coerceAtLeast(minBarPx)
-                                val y = size.height - barHeight
-                                val color = if (bucket.isHighest && rawMax > 0L) {
-                                    SettingsPalette.BarPeak
-                                } else {
-                                    SettingsPalette.BarNormal
-                                }
-
-                                drawRoundRect(
-                                    color = color,
-                                    topLeft = Offset(x, y),
-                                    size = Size(barWidth, barHeight + radiusPx),
-                                    cornerRadius = CornerRadius(radiusPx, radiusPx),
-                                )
-                            }
-                        }
-                    }
-                    // Bottom hairline
-                    drawLine(
-                        color = SettingsPalette.CardBorder,
-                        start = Offset(0f, size.height - 0.5.dp.toPx()),
-                        end = Offset(size.width, size.height - 0.5.dp.toPx()),
-                        strokeWidth = 1.dp.toPx(),
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(4.dp))
-
-            // Axis labels
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                val lastIndex = buckets.lastIndex
-                buckets.forEachIndexed { index, bucket ->
-                    val axisLabel = when (selectedTab) {
-                        StatsPeriodTab.HARIAN -> bucket.label.take(2)
-                        StatsPeriodTab.MINGGUAN -> bucket.label
-                        StatsPeriodTab.BULANAN -> {
-                            val show = index == lastIndex ||
-                                (index % 5 == 0 && (lastIndex - index) >= 2)
-                            if (show) bucket.label else ""
-                        }
-                    }
-                    Text(
-                        text = axisLabel,
-                        fontFamily = DmSansFontFamily,
-                        fontSize = 9.5.sp,
-                        color = SettingsPalette.TextAxis,
-                        textAlign = TextAlign.Center,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Visible,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatsKpiColumn(
-    label: String,
-    value: String,
-    testTag: String,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier) {
-        Text(
-            text = label,
-            fontFamily = DmSansFontFamily,
-            fontSize = 10.5.sp,
-            color = SettingsPalette.TextAxis,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = value,
-            fontFamily = DmSansFontFamily,
-            fontWeight = FontWeight.Bold,
-            fontSize = 15.sp,
-            color = SettingsPalette.TextPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.testTag(testTag),
-        )
     }
 }
 
@@ -662,21 +536,6 @@ internal fun DashboardBarsIcon(
         drawLine(tint, Offset(5f * sx, 20f * sy), Offset(5f * sx, 12f * sy), strokeWidth, StrokeCap.Round)
         drawLine(tint, Offset(12f * sx, 20f * sy), Offset(12f * sx, 4f * sy), strokeWidth, StrokeCap.Round)
         drawLine(tint, Offset(19f * sx, 20f * sy), Offset(19f * sx, 9f * sy), strokeWidth, StrokeCap.Round)
-    }
-}
-
-@Composable
-internal fun StatsBarsIcon(
-    tint: Color,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier) {
-        val sx = size.width / 24f
-        val sy = size.height / 24f
-        val stroke = Stroke(width = 1.9f * sx, cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawRect(tint, topLeft = Offset(4f * sx, 12f * sy), size = Size(3.5f * sx, 9f * sy), style = stroke)
-        drawRect(tint, topLeft = Offset(10.3f * sx, 4f * sy), size = Size(3.4f * sx, 17f * sy), style = stroke)
-        drawRect(tint, topLeft = Offset(16.5f * sx, 9f * sy), size = Size(3.5f * sx, 12f * sy), style = stroke)
     }
 }
 

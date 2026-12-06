@@ -71,6 +71,8 @@ import com.example.ui.screens.DebugScreen
 import com.example.ui.screens.HomeImagePreloader
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.PersonalityScreen
+import com.example.ui.screens.RoleplayScreen
+import com.example.ui.screens.RoleplayTokenStatsScreen
 import com.example.ui.screens.SecurityScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StartupVideoSplashScreen
@@ -92,7 +94,9 @@ object Routes {
     const val SETTINGS = "settings"
     const val DEBUG = "debug"
     const val STATS = "stats"
+    const val ROLEPLAY_STATS = "roleplay_stats"
     const val PERSONALITY = "personality"
+    const val ROLEPLAY = "roleplay"
 }
 
 class MainActivity : ComponentActivity() {
@@ -151,14 +155,16 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val folderStack by viewModel.folderStack.collectAsStateWithLifecycle()
     val settingsDraft by viewModel.settingsDraft.collectAsStateWithLifecycle()
     val todayUsedTokens by viewModel.todayUsedTokens.collectAsStateWithLifecycle()
-    val statsTab by viewModel.statsTab.collectAsStateWithLifecycle()
-    val statsPeriodOffset by viewModel.statsPeriodOffset.collectAsStateWithLifecycle()
-    val statsSummary by viewModel.statsSummary.collectAsStateWithLifecycle()
+    val todayRoleplayUsedTokens by viewModel.todayRoleplayUsedTokens.collectAsStateWithLifecycle()
     val termuxPermissionDenied by viewModel.termuxPermissionDenied.collectAsStateWithLifecycle()
     val termuxErrorMessage by viewModel.termuxErrorMessage.collectAsStateWithLifecycle()
     val termuxLogs by viewModel.termuxLogs.collectAsStateWithLifecycle()
     val isServiceRunning by viewModel.isServiceRunning.collectAsStateWithLifecycle()
     val isWatchdogActive by viewModel.isWatchdogActive.collectAsStateWithLifecycle()
+    val selectedRoleplayMode by viewModel.selectedRoleplayMode.collectAsStateWithLifecycle()
+    val roleplayMessages by viewModel.roleplayMessages.collectAsStateWithLifecycle()
+    val roleplayInput by viewModel.roleplayInput.collectAsStateWithLifecycle()
+    val isRoleplaySending by viewModel.isRoleplaySending.collectAsStateWithLifecycle()
 
     val folderBrowserStack by viewModel.folderBrowserStack.collectAsStateWithLifecycle()
     val folderBrowserDirs by viewModel.folderBrowserDirs.collectAsStateWithLifecycle()
@@ -180,6 +186,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     var isDrawerOpen by rememberSaveable { mutableStateOf(false) }
     val securityWebController = remember { MenuWebViewController() }
     val statsWebController = remember { MenuWebViewController() }
+    val roleplayStatsWebController = remember { MenuWebViewController() }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -188,6 +195,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         onDispose {
             securityWebController.destroy()
             statsWebController.destroy()
+            roleplayStatsWebController.destroy()
         }
     }
 
@@ -353,9 +361,14 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         when (route) {
             Routes.CHAT -> viewModel.recordLastUsedMenu(LastUsedMenu.CHAT)
             Routes.PERSONALITY -> viewModel.recordLastUsedMenu(LastUsedMenu.PERSONALITY)
+            Routes.ROLEPLAY -> viewModel.recordLastUsedMenu(LastUsedMenu.ROLEPLAY)
             Routes.STATS -> {
                 viewModel.refreshDailyWindow()
                 viewModel.recordLastUsedMenu(LastUsedMenu.STATS)
+            }
+            Routes.ROLEPLAY_STATS -> {
+                viewModel.refreshDailyWindow()
+                viewModel.recordLastUsedMenu(LastUsedMenu.ROLEPLAY_STATS)
             }
             Routes.SECURITY -> viewModel.recordLastUsedMenu(LastUsedMenu.SECURITY)
             Routes.SETTINGS -> {
@@ -427,7 +440,9 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         when (menu) {
             LastUsedMenu.CHAT -> navigateToTab(Routes.CHAT)
             LastUsedMenu.PERSONALITY -> navigateToTab(Routes.PERSONALITY)
+            LastUsedMenu.ROLEPLAY -> navigateToTab(Routes.ROLEPLAY)
             LastUsedMenu.STATS -> navigateToTab(Routes.STATS)
+            LastUsedMenu.ROLEPLAY_STATS -> navigateToTab(Routes.ROLEPLAY_STATS)
             LastUsedMenu.SECURITY -> navigateToTab(Routes.SECURITY)
             LastUsedMenu.HERMES -> openHermesSheet(true)
             LastUsedMenu.DASHBOARD -> openDashboard()
@@ -447,7 +462,9 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         allowPreload = allowDeferredStartup,
         activeMenuId = activeDrawerMenuId,
         usedTokens = todayUsedTokens,
+        roleplayUsedTokens = todayRoleplayUsedTokens,
         dailyTokenLimit = settings.dailyTokenLimit,
+        roleplayDailyTokenLimit = settings.roleplayDailyTokenLimit,
         onCloseDrawer = { isDrawerOpen = false },
         onSelectDestination = { destination ->
             isDrawerOpen = false
@@ -455,7 +472,9 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                 DrawerDestination.HOME -> navigateToTab(Routes.HOME)
                 DrawerDestination.CHAT -> navigateToTab(Routes.CHAT)
                 DrawerDestination.PERSONALITY -> navigateToTab(Routes.PERSONALITY)
+                DrawerDestination.ROLEPLAY -> navigateToTab(Routes.ROLEPLAY)
                 DrawerDestination.STATS -> navigateToTab(Routes.STATS)
+                DrawerDestination.ROLEPLAY_STATS -> navigateToTab(Routes.ROLEPLAY_STATS)
                 DrawerDestination.SECURITY -> navigateToTab(Routes.SECURITY)
                 DrawerDestination.HERMES -> openHermesSheet(true)
                 DrawerDestination.DASHBOARD -> openDashboard()
@@ -466,6 +485,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         onDrawerBusyChanged = { busy ->
             securityWebController.setDrawerBusy(busy)
             statsWebController.setDrawerBusy(busy)
+            roleplayStatsWebController.setDrawerBusy(busy)
         },
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -536,7 +556,6 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                 onSaveCountdown = { cardIndex, name, year, month, day, hour, minute, repeatYearly ->
                                     viewModel.saveCountdown(cardIndex, name, year, month, day, hour, minute, repeatYearly)
                                 },
-                                modifier = Modifier.statusBarsPadding(),
                                 pauseBackgroundUpdates = isDrawerOpen,
                             )
                         }
@@ -595,7 +614,6 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                     snackbarHostState.showSnackbar(msg)
                                 }
                             },
-                            modifier = Modifier.statusBarsPadding(),
                         )
                     }
 
@@ -627,8 +645,6 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             settings = settings,
                             draft = settingsDraft,
                             todayUsedTokens = todayUsedTokens,
-                            selectedStatsTab = statsTab,
-                            statsSummary = statsSummary,
                             locationUiState = locationUiState,
                             isLocationPermissionGranted = { mode ->
                                 viewModel.isLocationPermissionGrantedFor(mode)
@@ -652,7 +668,6 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                     }
                                 }
                             },
-                            onSelectStatsTab = { viewModel.selectStatsTab(it) },
                             onMenuClick = openDrawer,
                             onDailyTokenLimitChange = { viewModel.updateDraftDailyTokenLimit(it) },
                             onServerUrlChange = { viewModel.updateDraftServerUrl(it) },
@@ -667,7 +682,8 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             onOpenDashboard = openDashboard,
                             onOpenOpenCodeWeb = openOpenCodeWeb,
                             onOpenDebugLogs = { navController.navigate(Routes.DEBUG) },
-                            onOpenUsageStats = { navigateToTab(Routes.STATS) },
+                            todayRoleplayUsedTokens = todayRoleplayUsedTokens,
+                            onRoleplayDailyTokenLimitChange = { viewModel.updateDraftRoleplayDailyTokenLimit(it) },
                         )
                     }
 
@@ -678,6 +694,18 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             usageUpdatedEvents = viewModel.usageUpdatedEvents,
                             onFetchWebStats = { tab, offset ->
                                 viewModel.buildWebStatsPayload(tab, offset)
+                            },
+                            onMenuClick = openDrawer,
+                        )
+                    }
+
+                    composable(Routes.ROLEPLAY_STATS) {
+                        RoleplayTokenStatsScreen(
+                            controller = roleplayStatsWebController,
+                            dailyTokenLimit = settings.roleplayDailyTokenLimit,
+                            usageUpdatedEvents = viewModel.usageUpdatedEvents,
+                            onFetchRoleplayWebStats = { tab, offset ->
+                                viewModel.buildRoleplayWebStatsPayload(tab, offset)
                             },
                             onMenuClick = openDrawer,
                         )
@@ -723,6 +751,30 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             onResetToNeutral = { viewModel.resetPersonalityToNeutral() },
                             onMenuClick = openDrawer,
                             modifier = Modifier.statusBarsPadding(),
+                        )
+                    }
+
+                    composable(Routes.ROLEPLAY) {
+                        RoleplayScreen(
+                            selectedMode = selectedRoleplayMode,
+                            messages = roleplayMessages,
+                            inputText = roleplayInput,
+                            isSending = isRoleplaySending,
+                            routerStatus = routerStatus,
+                            onMenuClick = openDrawer,
+                            onOpenSettings = { navigateToTab(Routes.SETTINGS) },
+                            onSelectMode = { mode -> viewModel.selectRoleplayMode(mode) },
+                            onBackToModes = { viewModel.exitRoleplayMode() },
+                            onResetChat = { viewModel.resetRoleplayChat() },
+                            onInputChange = { viewModel.updateRoleplayInput(it) },
+                            onSendMessage = { viewModel.sendRoleplayMessage() },
+                            onCancelSend = { viewModel.cancelRoleplaySend() },
+                            onShowMessage = { msg ->
+                                scope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    snackbarHostState.showSnackbar(msg)
+                                }
+                            },
                         )
                     }
                 }

@@ -72,6 +72,8 @@ object MenuWebViewConfig {
     const val DRAWER_BASE_URL = "file:///android_asset/menu/navigation_drawer.html"
     const val SECURITY_URL = "file:///android_asset/menu/security.html?embed=1&transparan=1"
     const val STATS_URL = "file:///android_asset/menu/statistik_token.html?embed=1&transparan=1"
+    const val ROLEPLAY_STATS_URL =
+        "file:///android_asset/menu/statistik_token_roleplay.html?embed=1&transparan=1"
     const val JAVA_SCRIPT_ENABLED = true
 
     fun drawerUrl(versionName: String): String = "$DRAWER_BASE_URL?v=$versionName"

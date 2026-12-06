@@ -72,6 +72,16 @@ object HomeIcons {
         )
     }
 
+    val Roleplay: ImageVector by lazy {
+        strokeIcon(
+            "HomeRoleplay",
+            listOf(
+                "M4 5.5h16v6a8 8 0 0 1-16 0Z",
+                "M8.5 10h.1M15.4 10h.1M9 13.8c1.8 1.6 4.2 1.6 6 0",
+            ),
+        )
+    }
+
     val Statistik: ImageVector by lazy {
         strokeIcon(
             "HomeStatistik",
@@ -161,7 +171,9 @@ object HomeIcons {
     fun forMenu(menu: LastUsedMenu): ImageVector = when (menu) {
         LastUsedMenu.CHAT -> Chat
         LastUsedMenu.PERSONALITY -> Personality
+        LastUsedMenu.ROLEPLAY -> Roleplay
         LastUsedMenu.STATS -> Statistik
+        LastUsedMenu.ROLEPLAY_STATS -> Statistik
         LastUsedMenu.SECURITY -> Security
         LastUsedMenu.HERMES -> Folder
         LastUsedMenu.DASHBOARD -> Dashboard

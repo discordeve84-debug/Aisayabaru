@@ -17,4 +17,11 @@ data class TokenUsageEntity(
     @ColumnInfo(name = "completion_tokens") val completionTokens: Int,
     @ColumnInfo(name = "total_tokens") val totalTokens: Int,
     @ColumnInfo(name = "estimasi") val isEstimated: Boolean,
-)
+    @ColumnInfo(name = "source") val source: String = SOURCE_CHAT,
+    @ColumnInfo(name = "roleplay_mode") val roleplayMode: String = "",
+) {
+    companion object {
+        const val SOURCE_CHAT = "chat"
+        const val SOURCE_ROLEPLAY = "roleplay"
+    }
+}

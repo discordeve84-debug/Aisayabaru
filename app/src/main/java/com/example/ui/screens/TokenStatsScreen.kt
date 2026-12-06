@@ -26,6 +26,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -189,6 +192,172 @@ fun TokenStatsScreen(
                     .weight(1f)
                     .navigationBarsPadding()
                     .testTag("stats_webview"),
+            )
+        }
+    }
+}
+
+private val RoleplayStatsBgDark = Color(0xFF060C12)
+private val RoleplayStatsBgTop = Color(0xA8060C12)
+private val RoleplayStatsBgMid = Color(0xDB060C12)
+private val RoleplayStatsBgBottom = Color(0xF0060C12)
+private val RoleplayStatsBorder = Color(0xFF2D435A)
+private val RoleplayStatsTitleBlue = Color(0xFF8CC4FF)
+
+@Composable
+fun RoleplayTokenStatsScreen(
+    controller: MenuWebViewController,
+    dailyTokenLimit: Long,
+    usageUpdatedEvents: SharedFlow<Unit>,
+    onFetchRoleplayWebStats: suspend (String, Int) -> Pair<JSONObject, Long>,
+    onMenuClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pageReady by remember { mutableStateOf(false) }
+
+    val dispatchRoleplayStatsRequest: (String, Int) -> Unit =
+        remember(controller, onFetchRoleplayWebStats, scope) {
+            { tabKey, offset ->
+                scope.launch {
+                    val (dataJson, limit) = onFetchRoleplayWebStats(tabKey, offset)
+                    controller.evaluateJs(
+                        "if(window.Stats){" +
+                            "if(Stats.setLimit)Stats.setLimit($limit);" +
+                            "if(Stats.setData)Stats.setData(${JSONObject.quote(tabKey)},$offset,${dataJson});" +
+                            "}",
+                    )
+                }
+            }
+        }
+
+    DisposableEffect(controller, dispatchRoleplayStatsRequest) {
+        controller.onOpenDrawerAction = onMenuClick
+        controller.onRequestRoleplayStatsAction = dispatchRoleplayStatsRequest
+        controller.setOnPageReadyListener {
+            pageReady = true
+        }
+        onDispose {
+            controller.setOnPageReadyListener(null)
+        }
+    }
+
+    LaunchedEffect(pageReady, dailyTokenLimit) {
+        if (pageReady) {
+            controller.evaluateJs(
+                "if(window.Stats){" +
+                    "if(Stats.setLimit)Stats.setLimit($dailyTokenLimit);" +
+                    "if(Stats.refresh)Stats.refresh();" +
+                    "}",
+            )
+        }
+    }
+
+    LaunchedEffect(pageReady, usageUpdatedEvents) {
+        if (pageReady) {
+            usageUpdatedEvents.collect {
+                controller.evaluateJs("if(window.Stats&&Stats.refresh){Stats.refresh();}")
+            }
+        }
+    }
+
+    val bgRequest = remember(context) {
+        ImageRequest.Builder(context)
+            .data(R.drawable.latar_halaman)
+            .size(Size(540, 1200))
+            .memoryCachePolicy(CachePolicy.ENABLED)
+            .crossfade(false)
+            .build()
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(RoleplayStatsBgDark),
+    ) {
+        AsyncImage(
+            model = bgRequest,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alignment = BiasAlignment(horizontalBias = 0.16f, verticalBias = -1f),
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("roleplay_stats_background_image"),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawBehind {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.00f to RoleplayStatsBgTop,
+                            0.35f to RoleplayStatsBgMid,
+                            1.00f to RoleplayStatsBgBottom,
+                        ),
+                    )
+                },
+        )
+
+        Column(
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(RoleplayStatsBgDark)
+                    .statusBarsPadding(),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(64.dp)
+                        .padding(horizontal = 8.dp),
+                ) {
+                    LoveMenuButton(
+                        onClick = onMenuClick,
+                        testTag = "roleplay_stats_menu_button",
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Text(
+                        text = "Statistik roleplay",
+                        fontFamily = CrimsonTextFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 23.sp,
+                        color = RoleplayStatsTitleBlue,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                HorizontalDivider(
+                    thickness = 1.dp,
+                    color = RoleplayStatsBorder,
+                )
+            }
+
+            AndroidView(
+                factory = { ctx ->
+                    controller.obtainWebView(
+                        context = ctx,
+                        targetUrl = MenuWebViewConfig.ROLEPLAY_STATS_URL,
+                    ).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                    }
+                },
+                update = { wv ->
+                    if (wv.url != MenuWebViewConfig.ROLEPLAY_STATS_URL) {
+                        wv.loadUrl(MenuWebViewConfig.ROLEPLAY_STATS_URL)
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .navigationBarsPadding()
+                    .testTag("roleplay_stats_webview"),
             )
         }
     }

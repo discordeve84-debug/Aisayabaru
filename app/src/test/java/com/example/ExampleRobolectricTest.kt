@@ -192,10 +192,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `drawer asset exists and version matches 3_7_2`() {
+    fun `drawer asset exists and version matches 3_7_5`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(25, BuildConfig.VERSION_CODE)
-        assertEquals("3.7.2-debug", BuildConfig.VERSION_NAME)
+        assertEquals(28, BuildConfig.VERSION_CODE)
+        assertEquals("3.7.5-debug", BuildConfig.VERSION_NAME)
 
         val appDrawables = listOf(
             R.drawable.header_1,
@@ -211,10 +211,16 @@ class ExampleRobolectricTest {
         val menuAssets = context.assets.list("menu")?.toSet().orEmpty()
         assertEquals(true, menuAssets.contains("navigation_drawer.html"))
         val drawerHtml = context.assets.open("menu/navigation_drawer.html").bufferedReader().use { it.readText() }
+        assertEquals(true, drawerHtml.contains("AI Saya 3.7.3 - Navigation Drawer"))
+        assertEquals(true, drawerHtml.contains("touch-action:none"))
+        assertEquals(true, drawerHtml.contains(".scroll{flex:1 1 0;min-height:0;overflow:hidden"))
+        assertEquals(true, drawerHtml.contains("top:-7vh"))
         assertEquals(true, drawerHtml.contains("data:image/webp;base64"))
         assertEquals(true, drawerHtml.contains("Android.onMenuSelected"))
+        assertEquals(true, drawerHtml.contains("Android.closeDrawer"))
         assertEquals(true, drawerHtml.contains("Drawer.setToken") || drawerHtml.contains("setToken:function"))
         assertEquals(true, drawerHtml.contains("setActiveMenu"))
+        assertEquals(true, drawerHtml.contains("setSafeInsets"))
     }
 
     @Test
@@ -287,7 +293,7 @@ class ExampleRobolectricTest {
             currentVersionName = BuildConfig.VERSION_NAME,
         )
         assertEquals(true, upgradeClear)
-        assertEquals("3.7.2-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
+        assertEquals("3.7.5-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
 
         val postUpgradeClear = com.example.ui.components.DrawerWebViewCacheManager.clearCacheIfVersionChanged(
             context = context,
@@ -340,5 +346,100 @@ class ExampleRobolectricTest {
         assertEquals(false, crashes[0].message.contains("testsecret987654"))
         assertEquals(true, crashes[0].message.contains("sk-…wxyz"))
         com.example.util.AppCrashReporter.clear(context)
+    }
+
+    @Test
+    fun `roleplay modes, prompts, drawer wiring, and repository persistence work cleanly`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // Three modes match spec and drawables exist
+        assertEquals(3, com.example.data.roleplay.RoleplayMode.entries.size)
+        com.example.data.roleplay.RoleplayMode.entries.forEach { mode ->
+            assertEquals(3, mode.tags.size)
+            assertEquals(true, mode.description.isNotBlank())
+            assertEquals(true, mode.openingMessage.isNotBlank())
+            assertEquals(true, context.resources.getDrawable(mode.artworkRes, null) != null)
+            mode.chatAvatarRes?.let { resId ->
+                assertEquals(true, context.resources.getDrawable(resId, null) != null)
+            }
+            mode.chatBackgroundRes?.let { resId ->
+                assertEquals(true, context.resources.getDrawable(resId, null) != null)
+            }
+        }
+        assertEquals(true, com.example.data.roleplay.RoleplayMode.AKADEMI.chatAvatarRes != null)
+        assertEquals(true, com.example.data.roleplay.RoleplayMode.AKADEMI.chatBackgroundRes != null)
+        assertEquals(true, com.example.data.roleplay.RoleplayMode.SUCCUBUS.chatAvatarRes != null)
+        assertEquals(true, com.example.data.roleplay.RoleplayMode.SUCCUBUS.chatBackgroundRes != null)
+        assertEquals(true, com.example.data.roleplay.RoleplayMode.PUTRI_KERAJAAN.chatAvatarRes != null)
+        assertEquals(true, com.example.data.roleplay.RoleplayMode.PUTRI_KERAJAAN.chatBackgroundRes != null)
+        assertEquals("Akademi", com.example.data.roleplay.RoleplayMode.AKADEMI.title)
+        assertEquals("Succubus", com.example.data.roleplay.RoleplayMode.SUCCUBUS.title)
+        assertEquals("Putri Kerajaan", com.example.data.roleplay.RoleplayMode.PUTRI_KERAJAAN.title)
+
+        // System prompt placed at index 0 with mode context
+        val convo = listOf(
+            com.example.data.network.OutgoingChatMessage(role = "user", text = "Halo Putri"),
+        )
+        val built = com.example.data.roleplay.RoleplayPromptBuilder.applyToMessages(
+            mode = com.example.data.roleplay.RoleplayMode.PUTRI_KERAJAAN,
+            history = convo,
+        )
+        assertEquals(2, built.size)
+        assertEquals("system", built[0].role)
+        assertEquals(true, built[0].text.contains("Putri Kerajaan"))
+        assertEquals(true, built[0].text.contains("Kafka"))
+        assertEquals("user", built[1].role)
+
+        // Drawer & navigation wiring
+        assertEquals(
+            com.example.ui.components.DrawerDestination.ROLEPLAY,
+            com.example.ui.components.DrawerDestination.fromMenuId("roleplay"),
+        )
+        assertEquals(
+            "roleplay",
+            com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.ROLEPLAY),
+        )
+        assertEquals(
+            Routes.ROLEPLAY,
+            com.example.ui.components.DrawerLayoutConfig.routeForDestination(
+                com.example.ui.components.DrawerDestination.ROLEPLAY,
+            ),
+        )
+        assertEquals(
+            com.example.data.settings.LastUsedMenu.ROLEPLAY,
+            com.example.data.settings.LastUsedMenu.fromId("roleplay"),
+        )
+        val drawerHtml = context.assets.open("menu/navigation_drawer.html").bufferedReader().use { it.readText() }
+        assertEquals(true, drawerHtml.contains("id:'roleplay'"))
+        assertEquals(true, drawerHtml.contains("label:'Roleplay'"))
+
+        // Room persistence + reset per mode
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(
+            context,
+            com.example.data.local.AppDatabase::class.java,
+        ).allowMainThreadQueries().build()
+        try {
+            val repo = com.example.data.local.RoleplayRepository(db.roleplayDao())
+            kotlinx.coroutines.runBlocking {
+                repo.ensureInitialized(com.example.data.roleplay.RoleplayMode.AKADEMI)
+                val initial = repo.getMessages(com.example.data.roleplay.RoleplayMode.AKADEMI)
+                assertEquals(1, initial.size)
+                assertEquals("assistant", initial[0].role)
+
+                repo.addMessage(com.example.data.roleplay.RoleplayMode.AKADEMI, "user", "Aku di sini.")
+                val afterAdd = repo.getMessages(com.example.data.roleplay.RoleplayMode.AKADEMI)
+                assertEquals(2, afterAdd.size)
+
+                repo.resetMode(com.example.data.roleplay.RoleplayMode.AKADEMI)
+                val afterReset = repo.getMessages(com.example.data.roleplay.RoleplayMode.AKADEMI)
+                assertEquals(1, afterReset.size)
+                assertEquals(
+                    com.example.data.roleplay.RoleplayMode.AKADEMI.openingMessage,
+                    afterReset[0].content,
+                )
+            }
+        } finally {
+            db.close()
+        }
     }
 }

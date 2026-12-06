@@ -19,6 +19,8 @@ import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatRepository
 import com.example.data.local.ChatSessionEntity
 import com.example.data.local.MessageAttachmentBadge
+import com.example.data.local.RoleplayMessageEntity
+import com.example.data.local.RoleplayRepository
 import com.example.data.local.StatsPeriodTab
 import com.example.data.local.TokenStatsCalculator
 import com.example.data.local.TokenStatsSummary
@@ -31,6 +33,8 @@ import com.example.data.network.OutgoingChatMessage
 import com.example.data.personality.PersonalityPromptBuilder
 import com.example.data.personality.PersonalityTrait
 import com.example.data.personality.SpeechStyle
+import com.example.data.roleplay.RoleplayMode
+import com.example.data.roleplay.RoleplayPromptBuilder
 import com.example.data.security.LastSecurityScanMeta
 import com.example.data.security.ScanCardStatus
 import com.example.data.security.SecurityCheckId
@@ -95,6 +99,7 @@ data class SettingsDraftState(
     val apiKey: String = "",
     val modelName: String = AppSettings.DEFAULT_MODEL_NAME,
     val dailyLimitInput: String = AppSettings.DEFAULT_DAILY_TOKEN_LIMIT.toString(),
+    val roleplayDailyLimitInput: String = AppSettings.DEFAULT_DAILY_TOKEN_LIMIT.toString(),
     val isTestingConnection: Boolean = false,
     val isFetchingModels: Boolean = false,
     val fetchedModels: List<String> = emptyList(),
@@ -117,6 +122,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     private val locationHelper = LocationHelper(application)
     private val database = AppDatabase.getInstance(application)
     private val chatRepository = ChatRepository(database.chatDao())
+    private val roleplayRepository = RoleplayRepository(database.roleplayDao())
     private val tokenUsageRepository = TokenUsageRepository(database.tokenUsageDao())
     private val hermesRepository = HermesFileRepository(application)
     private val agentRepository = AgentRepository(application, hermesRepository)
@@ -135,6 +141,12 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     val todayUsedTokens: StateFlow<Long> = _todayBounds
         .flatMapLatest { (startMs, endMs) ->
             tokenUsageRepository.observeTotalTokensInRange(startMs, endMs)
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
+
+    val todayRoleplayUsedTokens: StateFlow<Long> = _todayBounds
+        .flatMapLatest { (startMs, endMs) ->
+            tokenUsageRepository.observeTotalRoleplayTokensInRange(startMs, endMs)
         }
         .stateIn(viewModelScope, SharingStarted.Eagerly, 0L)
 
@@ -198,6 +210,22 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _isPreparingFile = MutableStateFlow(false)
     val isPreparingFile: StateFlow<Boolean> = _isPreparingFile.asStateFlow()
+
+    // Roleplay state
+    private val _selectedRoleplayMode = MutableStateFlow<RoleplayMode?>(null)
+    val selectedRoleplayMode: StateFlow<RoleplayMode?> = _selectedRoleplayMode.asStateFlow()
+
+    val roleplayMessages: StateFlow<List<RoleplayMessageEntity>> = _selectedRoleplayMode
+        .flatMapLatest { mode ->
+            if (mode != null) roleplayRepository.observeMessages(mode) else flowOf(emptyList())
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    private val _roleplayInput = MutableStateFlow("")
+    val roleplayInput: StateFlow<String> = _roleplayInput.asStateFlow()
+
+    private val _isRoleplaySending = MutableStateFlow(false)
+    val isRoleplaySending: StateFlow<Boolean> = _isRoleplaySending.asStateFlow()
 
     // Hermes picker state
     private val _hermesFiles = MutableStateFlow<List<HermesFileItem>>(emptyList())
@@ -291,6 +319,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     private val dismissedAutoFileIds = mutableSetOf<String>()
     private val warnedUnsupportedAutoNames = mutableSetOf<String>()
     private var activeSendJob: Job? = null
+    private var activeRoleplaySendJob: Job? = null
     private var activeSecurityScanJob: Job? = null
     private var activeWebSecurityScanJob: Job? = null
     private var locationFetchJob: Job? = null
@@ -339,6 +368,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                     apiKey = initial.apiKey,
                     modelName = initial.modelName,
                     dailyLimitInput = initial.dailyTokenLimit.toString(),
+                    roleplayDailyLimitInput = initial.roleplayDailyTokenLimit.toString(),
                 )
             }
             val sessionId = if (initial.activeSessionId > 0L) {
@@ -387,6 +417,26 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             )
             val limit = runCatching { settingsRepository.settingsFlow.first().dailyTokenLimit }
                 .getOrDefault(settings.value.dailyTokenLimit)
+            webData.toJsonObject() to limit
+        }
+
+    suspend fun buildRoleplayWebStatsPayload(tabKey: String, offset: Int): Pair<JSONObject, Long> =
+        withContext(Dispatchers.IO) {
+            val nowMs = System.currentTimeMillis()
+            val tab = StatsPeriodTab.fromWebKey(tabKey)
+            val curRange = TokenStatsCalculator.computePeriodRange(tab = tab, offset = offset, nowMs = nowMs)
+            val prevRange = TokenStatsCalculator.computePeriodRange(tab = tab, offset = offset - 1, nowMs = nowMs)
+            val queryStart = minOf(prevRange.startMs, curRange.startMs)
+            val queryEnd = maxOf(prevRange.endMs, curRange.endMs)
+            val entries = tokenUsageRepository.getRoleplayUsageInRange(queryStart, queryEnd)
+            val webData = TokenStatsCalculator.calculateWebStatsData(
+                tabKey = tab.webKey,
+                offset = offset,
+                entries = entries,
+                nowMs = nowMs,
+            )
+            val limit = runCatching { settingsRepository.settingsFlow.first().roleplayDailyTokenLimit }
+                .getOrDefault(settings.value.roleplayDailyTokenLimit)
             webData.toJsonObject() to limit
         }
 
@@ -1241,6 +1291,123 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    // Roleplay actions
+    fun selectRoleplayMode(mode: RoleplayMode) {
+        if (_isRoleplaySending.value) {
+            cancelRoleplaySend()
+        }
+        _selectedRoleplayMode.value = mode
+        _roleplayInput.value = ""
+        viewModelScope.launch {
+            roleplayRepository.ensureInitialized(mode)
+        }
+    }
+
+    fun exitRoleplayMode() {
+        if (_isRoleplaySending.value) {
+            cancelRoleplaySend()
+        }
+        _selectedRoleplayMode.value = null
+    }
+
+    fun updateRoleplayInput(text: String) {
+        _roleplayInput.value = text
+    }
+
+    fun resetRoleplayChat() {
+        val mode = _selectedRoleplayMode.value ?: return
+        if (_isRoleplaySending.value) {
+            cancelRoleplaySend()
+        }
+        viewModelScope.launch {
+            roleplayRepository.resetMode(mode)
+            _roleplayInput.value = ""
+            _snackbarEvents.tryEmit("Roleplay ${mode.title} direset")
+        }
+    }
+
+    fun cancelRoleplaySend() {
+        apiClient.cancelActiveChat()
+        activeRoleplaySendJob?.cancel()
+        activeRoleplaySendJob = null
+        _isRoleplaySending.value = false
+    }
+
+    fun sendRoleplayMessage() {
+        val mode = _selectedRoleplayMode.value ?: return
+        val rawText = _roleplayInput.value.trim()
+        if (rawText.isBlank() || _isRoleplaySending.value) return
+
+        activeRoleplaySendJob = viewModelScope.launch {
+            _isRoleplaySending.value = true
+            try {
+                val currentSettings = settings.value
+                roleplayRepository.ensureInitialized(mode)
+                val existing = roleplayRepository.getMessages(mode)
+
+                _roleplayInput.value = ""
+                roleplayRepository.addMessage(
+                    mode = mode,
+                    role = "user",
+                    content = rawText,
+                )
+
+                val historyOutgoing = existing
+                    .filter { it.role == "user" || it.role == "assistant" }
+                    .map { entity -> OutgoingChatMessage(role = entity.role, text = entity.content) } +
+                    OutgoingChatMessage(role = "user", text = rawText)
+
+                val outgoingMessages = RoleplayPromptBuilder.applyToMessages(
+                    mode = mode,
+                    history = historyOutgoing,
+                )
+
+                val result = apiClient.sendChatCompletion(
+                    baseUrl = currentSettings.serverUrl,
+                    apiKey = currentSettings.apiKey,
+                    model = currentSettings.modelName,
+                    messages = outgoingMessages,
+                )
+
+                result.fold(
+                    onSuccess = { completion ->
+                        roleplayRepository.addMessage(
+                            mode = mode,
+                            role = "assistant",
+                            content = completion.text.trim(),
+                        )
+                        refreshDailyWindow()
+                        tokenUsageRepository.recordUsage(
+                            model = currentSettings.modelName,
+                            promptTokens = completion.usage.promptTokens,
+                            completionTokens = completion.usage.completionTokens,
+                            totalTokens = completion.usage.totalTokens,
+                            isEstimated = completion.usage.isEstimated,
+                            source = com.example.data.local.TokenUsageEntity.SOURCE_ROLEPLAY,
+                            roleplayMode = mode.title,
+                        )
+                        runCatching { tokenUsageRepository.pruneOlderThan13Months() }
+                        _usageUpdatedEvents.tryEmit(Unit)
+                    },
+                    onFailure = { error ->
+                        if (error is NineRouterApiClient.CancellationSignalException) {
+                            _snackbarEvents.tryEmit("Pengiriman dibatalkan")
+                        } else {
+                            roleplayRepository.addMessage(
+                                mode = mode,
+                                role = "error",
+                                content = error.message ?: "Gagal mendapat balasan dari 9Router",
+                            )
+                        }
+                    },
+                )
+            } finally {
+                _isRoleplaySending.value = false
+                activeRoleplaySendJob = null
+            }
+        }
+    }
+
     // Settings actions
     fun syncSettingsDraftFromStored() {
         refreshDailyWindow()
@@ -1251,6 +1418,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                 apiKey = current.apiKey,
                 modelName = current.modelName,
                 dailyLimitInput = current.dailyTokenLimit.toString(),
+                roleplayDailyLimitInput = current.roleplayDailyTokenLimit.toString(),
                 testFeedback = null,
                 testSuccess = null,
             )
@@ -1264,6 +1432,17 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         if (parsed != null && parsed > 0L) {
             viewModelScope.launch {
                 settingsRepository.saveDailyTokenLimit(parsed)
+            }
+        }
+    }
+
+    fun updateDraftRoleplayDailyTokenLimit(rawValue: String) {
+        val digitsOnly = rawValue.filter { it.isDigit() }.take(12)
+        _settingsDraft.update { it.copy(roleplayDailyLimitInput = digitsOnly) }
+        val parsed = digitsOnly.toLongOrNull()
+        if (parsed != null && parsed > 0L) {
+            viewModelScope.launch {
+                settingsRepository.saveRoleplayDailyTokenLimit(parsed)
             }
         }
     }
@@ -1358,15 +1537,19 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         val draft = _settingsDraft.value
         val parsedLimit = draft.dailyLimitInput.toLongOrNull()?.takeIf { it > 0L }
             ?: settings.value.dailyTokenLimit
+        val parsedRoleplayLimit = draft.roleplayDailyLimitInput.toLongOrNull()?.takeIf { it > 0L }
+            ?: settings.value.roleplayDailyTokenLimit
         viewModelScope.launch {
             _settingsDraft.update {
                 it.copy(
                     dailyLimitInput = parsedLimit.toString(),
+                    roleplayDailyLimitInput = parsedRoleplayLimit.toString(),
                     isTestingConnection = true,
                     testFeedback = null,
                 )
             }
             settingsRepository.saveDailyTokenLimit(parsedLimit)
+            settingsRepository.saveRoleplayDailyTokenLimit(parsedRoleplayLimit)
             settingsRepository.saveConnectionSettings(
                 serverUrl = draft.serverUrl,
                 apiKey = draft.apiKey,
