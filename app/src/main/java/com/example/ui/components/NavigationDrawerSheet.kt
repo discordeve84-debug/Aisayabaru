@@ -33,6 +33,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -194,11 +195,29 @@ class DrawerWebViewController {
     private var attachedBridge: DrawerAndroidJsBridge? = null
     private var loadedUrl: String? = null
     private var isPageReady: Boolean = false
+    private var isInteractive: Boolean = false
     private var onPageReadyCallback: (() -> Unit)? = null
     private val pendingScripts = mutableListOf<String>()
+    private var lastSyncedSafeInsets: Pair<Int, Int>? = null
+    private var lastSyncedActiveMenuId: String? = null
+    private var lastSyncedToken: Pair<Long, Long>? = null
+    private var lastSyncedRoleplayToken: Pair<Long, Long>? = null
 
     var onMenuSelectedAction: (String, String) -> Unit = { _, _ -> }
     var onCloseDrawerAction: () -> Unit = {}
+
+    fun setInteractive(interactive: Boolean) {
+        isInteractive = interactive
+        val wv = webView ?: return
+        wv.isEnabled = interactive
+        wv.isFocusable = interactive
+        wv.isFocusableInTouchMode = interactive
+        wv.importantForAccessibility = if (interactive) {
+            View.IMPORTANT_FOR_ACCESSIBILITY_YES
+        } else {
+            View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        }
+    }
 
     fun setOnPageReadyListener(listener: (() -> Unit)?) {
         onPageReadyCallback = listener
@@ -214,13 +233,7 @@ class DrawerWebViewController {
                 pendingScripts.add(script)
                 return@Runnable
             }
-            wv.post {
-                if (!isPageReady) {
-                    pendingScripts.add(script)
-                } else {
-                    wv.evaluateJavascript(script, null)
-                }
-            }
+            wv.evaluateJavascript(script, null)
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
             runOnMain.run()
@@ -229,23 +242,41 @@ class DrawerWebViewController {
         }
     }
 
+    private fun resetSyncedCache() {
+        lastSyncedSafeInsets = null
+        lastSyncedActiveMenuId = null
+        lastSyncedToken = null
+        lastSyncedRoleplayToken = null
+    }
+
     fun syncSafeInsets(topDp: Int, bottomDp: Int) {
+        val key = topDp to bottomDp
+        if (lastSyncedSafeInsets == key) return
+        lastSyncedSafeInsets = key
         evaluateJs("if(window.setSafeInsets){window.setSafeInsets($topDp,$bottomDp);}")
     }
 
     fun syncToken(usedTokens: Long, dailyTokenLimit: Long) {
         val safeUsed = usedTokens.coerceAtLeast(0L)
         val safeLimit = dailyTokenLimit.coerceAtLeast(0L)
+        val key = safeUsed to safeLimit
+        if (lastSyncedToken == key) return
+        lastSyncedToken = key
         evaluateJs("if(window.Drawer&&Drawer.setToken){Drawer.setToken($safeUsed,$safeLimit);}")
     }
 
     fun syncRoleplayToken(usedTokens: Long, dailyTokenLimit: Long) {
         val safeUsed = usedTokens.coerceAtLeast(0L)
         val safeLimit = dailyTokenLimit.coerceAtLeast(0L)
+        val key = safeUsed to safeLimit
+        if (lastSyncedRoleplayToken == key) return
+        lastSyncedRoleplayToken = key
         evaluateJs("if(window.Drawer&&Drawer.setRoleplayToken){Drawer.setRoleplayToken($safeUsed,$safeLimit);}")
     }
 
     fun syncActiveMenu(menuId: String) {
+        if (lastSyncedActiveMenuId == menuId) return
+        lastSyncedActiveMenuId = menuId
         evaluateJs("if(window.setActiveMenu){window.setActiveMenu(${JSONObject.quote(menuId)});}")
     }
 
@@ -258,7 +289,7 @@ class DrawerWebViewController {
         }
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
+    @SuppressLint("SetJavaScriptEnabled", "ClickableViewAccessibility")
     fun obtainWebView(
         context: Context,
         versionName: String = BuildConfig.VERSION_NAME,
@@ -274,6 +305,7 @@ class DrawerWebViewController {
             if (loadedUrl != targetUrl) {
                 isPageReady = false
                 loadedUrl = targetUrl
+                resetSyncedCache()
                 DrawerWebViewCacheManager.clearCacheIfVersionChanged(context, existing, versionName)
                 existing.loadUrl(targetUrl)
             }
@@ -281,7 +313,13 @@ class DrawerWebViewController {
         }
 
         val bridge = DrawerAndroidJsBridge(
-            onMenuSelectedCallback = { id, target -> onMenuSelectedAction(id, target) },
+            onMenuSelectedCallback = { id, target ->
+                val dest = DrawerDestination.fromMenuId(id)
+                if (dest != null && DrawerLayoutConfig.routeForDestination(dest) != null) {
+                    lastSyncedActiveMenuId = dest.key
+                }
+                onMenuSelectedAction(id, target)
+            },
             onCloseDrawerCallback = { onCloseDrawerAction() },
         )
         attachedBridge = bridge
@@ -293,6 +331,7 @@ class DrawerWebViewController {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
             setInitialScale(MenuWebViewConfig.INITIAL_SCALE)
+            setOnTouchListener { _, _ -> !isInteractive }
 
             settings.apply {
                 javaScriptEnabled = MenuWebViewConfig.JAVA_SCRIPT_ENABLED
@@ -340,6 +379,8 @@ class DrawerWebViewController {
         webView = wv
         loadedUrl = targetUrl
         isPageReady = false
+        resetSyncedCache()
+        setInteractive(isInteractive)
         DrawerWebViewCacheManager.clearCacheIfVersionChanged(context, wv, versionName)
         wv.loadUrl(targetUrl)
         return wv
@@ -365,11 +406,14 @@ class DrawerWebViewController {
         mainHandler.removeCallbacksAndMessages(null)
         pendingScripts.clear()
         isPageReady = false
+        onPageReadyCallback = null
+        resetSyncedCache()
         val wv = webView
         webView = null
         attachedBridge = null
         if (wv != null) {
             (wv.parent as? ViewGroup)?.removeView(wv)
+            wv.setOnTouchListener(null)
             wv.removeJavascriptInterface("Android")
             wv.stopLoading()
             wv.destroy()
@@ -477,6 +521,7 @@ fun EdgeToEdgeDrawerHost(
     val density = LocalDensity.current
     val drawerController = remember { DrawerWebViewController() }
     var pageReady by remember { mutableStateOf(false) }
+    var hasMountedWebView by remember { mutableStateOf(allowPreload || isOpen) }
 
     val currentOnClose by rememberUpdatedState(onCloseDrawer)
     val currentOnSelect by rememberUpdatedState(onSelectDestination)
@@ -497,9 +542,9 @@ fun EdgeToEdgeDrawerHost(
         }
     }
 
-    LaunchedEffect(allowPreload) {
-        if (allowPreload) {
-            drawerController.preload(context, BuildConfig.VERSION_NAME)
+    LaunchedEffect(allowPreload, isOpen) {
+        if ((allowPreload || isOpen) && !hasMountedWebView) {
+            hasMountedWebView = true
         }
     }
 
@@ -513,13 +558,13 @@ fun EdgeToEdgeDrawerHost(
         }
     }
 
-    LaunchedEffect(pageReady, isOpen, activeMenuId) {
+    LaunchedEffect(pageReady, activeMenuId) {
         if (pageReady) {
             drawerController.syncActiveMenu(activeMenuId)
         }
     }
 
-    LaunchedEffect(pageReady, isOpen, usedTokens, roleplayUsedTokens, dailyTokenLimit, roleplayDailyTokenLimit) {
+    LaunchedEffect(pageReady, usedTokens, roleplayUsedTokens, dailyTokenLimit, roleplayDailyTokenLimit) {
         if (pageReady) {
             drawerController.syncToken(usedTokens, dailyTokenLimit)
             drawerController.syncRoleplayToken(roleplayUsedTokens, roleplayDailyTokenLimit)
@@ -531,8 +576,10 @@ fun EdgeToEdgeDrawerHost(
     }
     val drawerWidthPx = with(density) { drawerWidth.toPx() }
 
-    val durationMs = AppMotion.durationMs(context, DrawerLayoutConfig.DRAWER_ANIMATION_DURATION_MS)
-    val drawerProgress by animateFloatAsState(
+    val durationMs = remember(context) {
+        AppMotion.durationMs(context, DrawerLayoutConfig.DRAWER_ANIMATION_DURATION_MS)
+    }
+    val drawerProgressState = animateFloatAsState(
         targetValue = if (isOpen) 1f else 0f,
         animationSpec = tween(
             durationMillis = durationMs,
@@ -541,12 +588,15 @@ fun EdgeToEdgeDrawerHost(
         label = "drawer_progress",
     )
 
-    val isDrawerBusy = isOpen || drawerProgress > 0.001f
+    val isDrawerBusy by remember {
+        derivedStateOf { isOpen || drawerProgressState.value > 0.001f }
+    }
     LaunchedEffect(isDrawerBusy) {
+        drawerController.setInteractive(isDrawerBusy)
         onDrawerBusyChanged(isDrawerBusy)
     }
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(modifier = modifier.fillMaxSize().clipToBounds()) {
         content()
 
         if (isDrawerBusy) {
@@ -554,7 +604,7 @@ fun EdgeToEdgeDrawerHost(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .graphicsLayer { alpha = drawerProgress }
+                    .graphicsLayer { alpha = drawerProgressState.value }
                     .background(DrawerLayoutConfig.DrawerScrimColor)
                     .pointerInput(isOpen) {
                         detectTapGestures {
@@ -563,14 +613,22 @@ fun EdgeToEdgeDrawerHost(
                     }
                     .testTag("drawer_scrim"),
             )
+        }
 
-            // Edge-to-edge transparent WebView container (no solid color cover above HTML background).
+        if (hasMountedWebView) {
+            // Keep edge-to-edge WebView permanently mounted off-screen once preloaded so opening
+            // animates solely via GPU translationX without window re-attach or decode lag.
             Box(
                 modifier = Modifier
                     .width(drawerWidth)
                     .fillMaxHeight()
                     .graphicsLayer {
-                        translationX = -drawerWidthPx * (1f - drawerProgress)
+                        val progress = drawerProgressState.value
+                        translationX = if (isDrawerBusy || progress > 0.001f) {
+                            -drawerWidthPx * (1f - progress)
+                        } else {
+                            -drawerWidthPx - 16f
+                        }
                     }
                     .clipToBounds()
                     .testTag("neon_drawer_sheet"),
@@ -588,10 +646,7 @@ fun EdgeToEdgeDrawerHost(
                         }
                     },
                     update = {
-                        drawerController.syncSafeInsets(safeTopDp, safeBottomDp)
-                        drawerController.syncActiveMenu(activeMenuId)
-                        drawerController.syncToken(usedTokens, dailyTokenLimit)
-                        drawerController.syncRoleplayToken(roleplayUsedTokens, roleplayDailyTokenLimit)
+                        drawerController.setInteractive(isDrawerBusy)
                     },
                     modifier = Modifier
                         .fillMaxSize()

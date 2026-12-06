@@ -192,10 +192,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `drawer asset exists and version matches 3_7_7`() {
+    fun `drawer asset exists and version matches 3_7_8`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(30, BuildConfig.VERSION_CODE)
-        assertEquals("3.7.7-debug", BuildConfig.VERSION_NAME)
+        assertEquals(31, BuildConfig.VERSION_CODE)
+        assertEquals("3.7.8-debug", BuildConfig.VERSION_NAME)
 
         val appDrawables = listOf(
             R.drawable.header_1,
@@ -221,6 +221,17 @@ class ExampleRobolectricTest {
         assertEquals(true, drawerHtml.contains("Drawer.setToken") || drawerHtml.contains("setToken:function"))
         assertEquals(true, drawerHtml.contains("setActiveMenu"))
         assertEquals(true, drawerHtml.contains("setSafeInsets"))
+
+        val controller = com.example.ui.components.DrawerWebViewController()
+        val wv = controller.obtainWebView(context, BuildConfig.VERSION_NAME)
+        assertEquals(false, wv.isEnabled)
+        assertEquals(false, wv.isFocusable)
+        controller.setInteractive(true)
+        assertEquals(true, wv.isEnabled)
+        assertEquals(true, wv.isFocusable)
+        controller.setInteractive(false)
+        assertEquals(false, wv.isEnabled)
+        controller.destroy()
     }
 
     @Test
@@ -293,7 +304,7 @@ class ExampleRobolectricTest {
             currentVersionName = BuildConfig.VERSION_NAME,
         )
         assertEquals(true, upgradeClear)
-        assertEquals("3.7.7-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
+        assertEquals("3.7.8-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
 
         val postUpgradeClear = com.example.ui.components.DrawerWebViewCacheManager.clearCacheIfVersionChanged(
             context = context,
