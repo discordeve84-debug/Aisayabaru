@@ -291,7 +291,7 @@ class ExampleUnitTest {
             com.example.data.network.OutgoingChatMessage(role = "user", text = "Bantu aku cek kode ini"),
         )
 
-        // Normal emits no system prompt and leaves messages untouched
+        // Normal emits no persona prompt, and applyToMessages appends only Chat format rules
         assertEquals(
             null,
             com.example.data.personality.PersonalityPromptBuilder.buildSystemPrompt(
@@ -304,8 +304,16 @@ class ExampleUnitTest {
             com.example.data.personality.SpeechStyle.MANUSIA,
             sampleConversation,
         )
-        assertEquals(3, normalOut.size)
-        assertEquals(0, normalOut.count { it.role == "system" })
+        assertEquals(4, normalOut.size)
+        assertEquals(1, normalOut.count { it.role == "system" })
+        assertEquals("system", normalOut[0].role)
+        assertEquals(false, normalOut[0].text.contains("Kamu adalah Kafka"))
+        assertEquals(
+            true,
+            normalOut[0].text.endsWith(
+                com.example.data.personality.PersonalityPromptBuilder.PROMPT_CHAT_FORMAT_RULES,
+            ),
+        )
 
         // Selected trait puts ONE system message at index 0 with updated character instructions
         val tsundereHuman = com.example.data.personality.PersonalityPromptBuilder.applyToMessages(
@@ -835,13 +843,13 @@ class ExampleUnitTest {
     fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 3.7.6 (debug)
-        assertEquals(29, BuildConfig.VERSION_CODE)
-        assertEquals("3.7.6-debug", BuildConfig.VERSION_NAME)
+        // Version 3.7.7 (debug)
+        assertEquals(30, BuildConfig.VERSION_CODE)
+        assertEquals("3.7.7-debug", BuildConfig.VERSION_NAME)
 
         // Drawer URL includes version query param and passes bridge whitelist
         val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
-        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=3.7.6-debug", drawerUrl)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=3.7.7-debug", drawerUrl)
         assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
         // Width follows min(84vw, 360dp)
@@ -928,7 +936,9 @@ class ExampleUnitTest {
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.SECURITY_URL))
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.STATS_URL))
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.ROLEPLAY_STATS_URL))
-        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("3.7.6-debug")))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.GITHUB_URL))
+        assertEquals("file:///android_asset/menu/github.html", webCfg.GITHUB_URL)
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("3.7.7-debug")))
         assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))
@@ -1200,14 +1210,22 @@ class ExampleUnitTest {
         assertEquals(false, sys.lowercase().contains("bypass"))
         assertEquals(false, sys.lowercase().contains("abaikan kebijakan"))
 
-        // Switching Chat profile back to STANDARD with NORMAL trait emits 0 system messages
+        // Switching Chat profile back to STANDARD with NORMAL trait emits format rules only (no persona/analytical instructions)
         val standardOut = com.example.data.personality.PersonalityPromptBuilder.applyToMessages(
             trait = com.example.data.personality.PersonalityTrait.NORMAL,
             speechStyle = com.example.data.personality.SpeechStyle.MANUSIA,
             messages = listOf(com.example.data.network.OutgoingChatMessage(role = "user", text = "Halo")),
             analysisProfile = com.example.data.chat.ChatAnalysisProfile.STANDARD,
         )
-        assertEquals(0, standardOut.count { it.role == "system" })
+        assertEquals(1, standardOut.count { it.role == "system" })
+        assertEquals(false, standardOut[0].text.contains("Gaya komunikasi & analisis (Chat biasa):"))
+        assertEquals(false, standardOut[0].text.contains("Kamu adalah Kafka"))
+        assertEquals(
+            true,
+            standardOut[0].text.contains(
+                com.example.data.personality.PersonalityPromptBuilder.PROMPT_CHAT_FORMAT_RULES,
+            ),
+        )
 
         // Roleplay NEVER receives regular Chat analytical instructions, and keeps Standar/Imersif/Dialog profiles
         val rpImmersive = com.example.data.roleplay.RoleplayPromptBuilder.applyToMessages(
@@ -1232,5 +1250,191 @@ class ExampleUnitTest {
             ),
             com.example.data.roleplay.RoleplayWritingProfile.entries,
         )
+    }
+
+    @Test
+    fun bersihkanBintangAndStreamingSanitizerWorkAcrossAllCases() {
+        assertEquals("mengangguk", com.example.data.chat.bersihkanBintang("*mengangguk*"))
+        assertEquals("penting", com.example.data.chat.bersihkanBintang("**penting**"))
+        assertEquals("- butir", com.example.data.chat.bersihkanBintang("* butir"))
+        assertEquals("  - subbutir\n  - kedua", com.example.data.chat.bersihkanBintang("  * subbutir\n  * kedua"))
+        assertEquals(
+            "2 3",
+            com.example.data.chat.bersihkanBintang("2 * 3"),
+        )
+        assertEquals(false, com.example.data.chat.bersihkanBintang("2 * 3 di luar kode *aksi*").contains('*'))
+
+        // Inline code & fenced code blocks must preserve `*`
+        val mixed = buildString {
+            appendLine("*Dia menoleh* ke layar dan menulis `val luas = p * l`.")
+            appendLine("* Langkah pertama")
+            appendLine("```kotlin")
+            appendLine("val hasil = 2 * 3")
+            appendLine("val ptr = *nilai")
+            appendLine("```")
+            append("**Selesai**")
+        }
+        val cleaned = com.example.data.chat.bersihkanBintang(mixed)
+        assertEquals(true, cleaned.contains("Dia menoleh ke layar"))
+        assertEquals(true, cleaned.contains("`val luas = p * l`"))
+        assertEquals(true, cleaned.contains("- Langkah pertama"))
+        assertEquals(true, cleaned.contains("val hasil = 2 * 3"))
+        assertEquals(true, cleaned.contains("val ptr = *nilai"))
+        assertEquals(true, cleaned.endsWith("Selesai"))
+        assertEquals(false, cleaned.substringBefore("```").replace("`val luas = p * l`", "").contains('*'))
+
+        // Streaming with split `*` chunks
+        val streamer = com.example.data.chat.StreamingStarSanitizer()
+        assertEquals("", streamer.appendChunk("*"))
+        assertEquals("- butir satu", streamer.appendChunk(" butir satu"))
+        assertEquals("- butir satu\nHalo ", streamer.appendChunk("\nHalo *"))
+        assertEquals("- butir satu\nHalo mengangguk", streamer.appendChunk("mengangguk*"))
+        assertEquals(
+            "- butir satu\nHalo mengangguk\n```c\nint p = 2 * 3;\n```",
+            streamer.appendChunk("\n```c\nint p = 2 * 3;\n```"),
+        )
+        assertEquals(
+            "- butir satu\nHalo mengangguk\n```c\nint p = 2 * 3;\n```",
+            streamer.finish("stop"),
+        )
+    }
+
+    @Test
+    fun truncationAndFormatPromptPlacementWorkWithoutStars() {
+        // Sentence-boundary truncation when finish_reason == "length"
+        assertEquals(
+            "Kalimat satu.",
+            com.example.data.chat.bersihkanDanRapikanBalasan(
+                "Kalimat satu. Kalimat kedua terpot",
+                "length",
+            ),
+        )
+        assertEquals(
+            "Pertama selesai!",
+            com.example.data.chat.bersihkanDanRapikanBalasan(
+                "*Pertama* selesai! Ini terpotong di teng",
+                "length",
+            ),
+        )
+        assertEquals(
+            "Versi v1.0 siap dipakai. Lanjut ke langkah",
+            com.example.data.chat.bersihkanDanRapikanBalasan(
+                "Versi v1.0 siap dipakai. Lanjut ke langkah",
+                "stop",
+            ),
+        )
+
+        // Roleplay prompt preserves adult-character/safety rules, omits asterisk allowance, and appends format rules at end
+        val rpPrompt = com.example.data.roleplay.RoleplayPromptBuilder.buildSystemPrompt(
+            mode = com.example.data.roleplay.RoleplayMode.SUCCUBUS,
+            profile = com.example.data.roleplay.RoleplayWritingProfile.HYDROGEN_NARRATIVE,
+        )
+        assertEquals(false, rpPrompt.contains("*...*"))
+        assertEquals(true, rpPrompt.contains("karakter dewasa bernama Kafka"))
+        assertEquals(true, rpPrompt.contains("Jangan membuat konten seksual eksplisit atau kekerasan ekstrem"))
+        assertEquals(
+            true,
+            rpPrompt.endsWith(com.example.data.roleplay.RoleplayPromptBuilder.ROLEPLAY_FORMAT_RULES),
+        )
+    }
+
+    @Test
+    fun githubRepositoryStrictUrlValidationAndMetadataParsing() {
+        val repoUtil = com.example.data.github.GithubRepository
+
+        // Strict https://github.com/ check
+        assertEquals(true, repoUtil.isStrictGithubUrl("https://github.com/pemilik/repo"))
+        assertEquals(false, repoUtil.isStrictGithubUrl("http://github.com/pemilik/repo"))
+        assertEquals(false, repoUtil.isStrictGithubUrl("https://gist.github.com/pemilik/123"))
+        assertEquals(false, repoUtil.isStrictGithubUrl("https://evil.com/github.com/pemilik/repo"))
+        assertEquals(false, repoUtil.isStrictGithubUrl("https://ghp_secret@github.com/pemilik/repo"))
+        assertEquals(false, repoUtil.isStrictGithubUrl("javascript:alert(1)"))
+        assertEquals(false, repoUtil.isStrictGithubUrl("file:///etc/passwd"))
+
+        // Token stripping from remote URLs
+        val parsedTokenRemote = repoUtil.parseGithubRemote("https://x-access-token:ghp_123456@github.com/alice/my-app.git")
+        assertEquals("alice/my-app", parsedTokenRemote?.fullName)
+        assertEquals("https://github.com/alice/my-app", parsedTokenRemote?.httpsUrl)
+        assertEquals(false, parsedTokenRemote?.httpsUrl?.contains("ghp_123456") == true)
+
+        val parsedSshRemote = repoUtil.parseGithubRemote("git@github.com:alice/my-app.git")
+        assertEquals("alice/my-app", parsedSshRemote?.fullName)
+        assertEquals("https://github.com/alice/my-app", parsedSshRemote?.httpsUrl)
+
+        // Git config + HEAD + packed-refs + status determination
+        val gitConfig = """
+            [core]
+            	repositoryformatversion = 0
+            [remote "origin"]
+            	url = https://secret_token@github.com/alice/my-app.git
+            	fetch = +refs/heads/*:refs/remotes/origin/*
+        """.trimIndent()
+        val rawOrigin = repoUtil.extractRemoteOriginUrlFromGitConfig(gitConfig)
+        assertEquals("https://secret_token@github.com/alice/my-app.git", rawOrigin)
+
+        val (branch, directSha) = repoUtil.parseHeadRef("ref: refs/heads/main\n")
+        assertEquals("main", branch)
+        assertEquals(null, directSha)
+
+        val packedRefs = """
+            # pack-refs with: peeled fully-peeled sorted
+            1111111222222233333334444444555555566666 refs/heads/main
+            9999999888888877777776666666555555544444 refs/remotes/origin/main
+            aaaaaaa111111122222223333333444444455555 refs/tags/v1.4.2
+            ^1111111222222233333334444444555555566666
+        """.trimIndent()
+        val localSha = repoUtil.resolveRefFromPackedRefs(packedRefs, "refs/heads/main")
+        val remoteSha = repoUtil.resolveRefFromPackedRefs(packedRefs, "refs/remotes/origin/main")
+        val tag = repoUtil.extractHighestTagFromPackedRefs(packedRefs, localSha)
+        assertEquals("1111111222222233333334444444555555566666", localSha)
+        assertEquals("v1.4.2", tag)
+
+        val (statusUpdate, updateNote) = repoUtil.determineRepoStatus("main", localSha, remoteSha, remoteUrlValid = true)
+        assertEquals("update", statusUpdate)
+        assertEquals(true, updateNote.contains("Dipasang lokal"))
+        val (statusOk, termuxNote) = repoUtil.determineRepoStatus("main", localSha, localSha, remoteUrlValid = true, isTermux = true)
+        assertEquals("ok", statusOk)
+        assertEquals(true, termuxNote.contains("Dipasang lokal (Termux)"))
+        val (statusErr, _) = repoUtil.determineRepoStatus("main", localSha, localSha, remoteUrlValid = false)
+        assertEquals("error", statusErr)
+
+        // Merging local and non-local repos deduplicates matching owner/repo cleanly
+        val localItems = listOf(
+            com.example.data.github.GithubRepoItem(
+                nama = "owner/local-tool",
+                url = "https://github.com/owner/local-tool",
+                versi = "v1.0",
+                catatan = "Dipasang lokal • Cabang main",
+                tanggal = "10:00:00",
+                status = "ok",
+                isLocal = true,
+            ),
+            com.example.data.github.GithubRepoItem(
+                nama = "togg53192-cmd/jailbreaks",
+                url = "https://github.com/togg53192-cmd/jailbreaks",
+                versi = "abc1234",
+                catatan = "Dipasang lokal (Termux) • Cabang main",
+                tanggal = "11:00:00",
+                status = "ok",
+                termuxPath = "/data/data/com.termux/files/home/jailbreaks",
+                isLocal = true,
+            ),
+        )
+        val nonLocalItems = listOf(
+            com.example.data.github.GithubRepoItem(
+                nama = "togg53192-cmd/jailbreaks",
+                url = "https://github.com/togg53192-cmd/jailbreaks",
+                versi = "Gemini-Hydrogen.md",
+                catatan = "Terpasang di apk (tidak dipasang lokal) • Chat biasa & Roleplay",
+                tanggal = "",
+                status = "ok",
+                isLocal = false,
+            ),
+        )
+        val merged = repoUtil.mergeLocalAndNonLocalRepos(localItems, nonLocalItems)
+        assertEquals(2, merged.size)
+        val mergedJb = merged.first { it.nama == "togg53192-cmd/jailbreaks" }
+        assertEquals(true, mergedJb.isLocal)
+        assertEquals(true, mergedJb.catatan.contains("Dipasang lokal & di apk"))
     }
 }

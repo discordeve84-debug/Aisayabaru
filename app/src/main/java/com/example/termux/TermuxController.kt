@@ -20,6 +20,7 @@ object TermuxController {
     const val PERMISSION_RUN_COMMAND = "com.termux.permission.RUN_COMMAND"
 
     const val AI_COMMAND_PATH = "/data/data/com.termux/files/usr/bin/ai"
+    const val GIT_COMMAND_PATH = "/data/data/com.termux/files/usr/bin/git"
     const val TERMUX_WORKDIR = "/data/data/com.termux/files/home"
     const val ARG_START = "2"
     const val ARG_STOP = "3"
@@ -72,9 +73,62 @@ object TermuxController {
         }
     }
 
+    fun buildGitCommandIntent(args: Array<String>, workdir: String = TERMUX_WORKDIR): Intent {
+        return Intent().apply {
+            setClassName(TERMUX_PACKAGE, TERMUX_RUN_COMMAND_SERVICE)
+            action = ACTION_RUN_COMMAND
+            putExtra(EXTRA_COMMAND_PATH, GIT_COMMAND_PATH)
+            putExtra(EXTRA_ARGUMENTS, args)
+            putExtra(EXTRA_WORKDIR, workdir)
+            putExtra(EXTRA_BACKGROUND, true)
+        }
+    }
+
     fun sendStartCommand(context: Context): CommandResult = sendCommand(context, ARG_START)
 
     fun sendStopCommand(context: Context): CommandResult = sendCommand(context, ARG_STOP)
+
+    fun sendGitCommand(
+        context: Context,
+        args: Array<String>,
+        workdir: String = TERMUX_WORKDIR,
+        actionLabel: String = "git",
+    ): CommandResult {
+        if (!isTermuxInstalled(context)) {
+            TermuxLogger.warn("GitHub", "Perintah '$actionLabel' dibatalkan: Termux belum terpasang.")
+            return CommandResult.TermuxNotInstalled
+        }
+        if (!hasRunCommandPermission(context)) {
+            TermuxLogger.warn("Izin", "Perintah '$actionLabel' ditolak: izin $PERMISSION_RUN_COMMAND belum diberikan.")
+            return CommandResult.PermissionDenied
+        }
+        if (args.any { line -> line.any { it.isISOControl() } }) {
+            return CommandResult.Failed("Argumen git tidak valid")
+        }
+        val intent = buildGitCommandIntent(args = args, workdir = workdir)
+        return try {
+            try {
+                val component = context.startService(intent)
+                if (component == null) {
+                    val msg = "Layanan RunCommandService Termux tidak ditemukan"
+                    TermuxLogger.error("GitHub", "Gagal '$actionLabel': $msg")
+                    return CommandResult.Failed(msg)
+                }
+            } catch (ise: IllegalStateException) {
+                TermuxLogger.warn("GitHub", "startService ditolak, mencoba startForegroundService untuk '$actionLabel'")
+                ContextCompat.startForegroundService(context, intent)
+            }
+            TermuxLogger.info("GitHub", "Perintah '$actionLabel' dikirim ke Termux RunCommandService")
+            CommandResult.Sent
+        } catch (se: SecurityException) {
+            TermuxLogger.error("Izin", "SecurityException saat menjalankan '$actionLabel'")
+            CommandResult.PermissionDenied
+        } catch (t: Throwable) {
+            val msg = t.localizedMessage ?: "Gagal menjalankan perintah git Termux"
+            TermuxLogger.error("GitHub", "Error '$actionLabel': $msg")
+            CommandResult.Failed(msg)
+        }
+    }
 
     fun sendCommand(context: Context, arg: String): CommandResult {
         if (!isTermuxInstalled(context)) {

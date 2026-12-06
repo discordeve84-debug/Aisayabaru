@@ -32,6 +32,13 @@ object PersonalityPromptBuilder {
     const val PROMPT_AGENT_CAPABILITY_CONSTRAINT =
         "Jawab dalam bahasa Indonesia kecuali diminta lain. Di aplikasi ini kamu tidak bisa menjalankan perintah, membuka internet sendiri, atau mengubah file. Jangan mengaku sudah melakukannya. Berikan langkah atau kodenya."
 
+    const val PROMPT_CHAT_FORMAT_RULES =
+        "Aturan format jawaban:\n" +
+            "- Jawab langsung ke intinya, singkat dan jelas. Tanpa pembukaan, basa-basi, atau pengulangan pertanyaan.\n" +
+            "- Jangan pernah memakai tanda bintang (*) untuk alasan apa pun: tidak untuk tebal, miring, daftar, atau aksi.\n" +
+            "- Untuk daftar pakai angka (1. 2. 3.) atau tanda hubung (-). Jangan memakai heading atau tabel kecuali diminta.\n" +
+            "- Bahasa Indonesia, kecuali pengguna memakai bahasa lain."
+
     /**
      * Builds the system prompt string matching the updated specification.
      * Returns null when [trait] is [PersonalityTrait.NORMAL].
@@ -93,11 +100,10 @@ object PersonalityPromptBuilder {
     }
 
     /**
-     * Inserts a single `role = "system"` message at index 0 when [trait] != [PersonalityTrait.NORMAL],
-     * [agentInstructions] is active, or [analysisProfile] != [ChatAnalysisProfile.STANDARD].
-     * If there are any pre-existing system messages (e.g., web search context), their text is merged
-     * rather than replaced so the outgoing request contains strictly ONE system message at index 0.
-     * When agent, analysis profile, and persona are all inactive, returns [messages] untouched.
+     * Inserts a single `role = "system"` message at index 0 combining:
+     * 1. Optional primary instructions (Agent, Chat analysis profile, Persona, Agent constraint)
+     * 2. Any pre-existing system messages (e.g., web search context)
+     * 3. [PROMPT_CHAT_FORMAT_RULES] appended at the very end so all Chat biasa replies remain concise and asterisk-free.
      */
     fun applyToMessages(
         trait: PersonalityTrait,
@@ -111,19 +117,16 @@ object PersonalityPromptBuilder {
             speechStyle = speechStyle,
             agentInstructions = agentInstructions,
             analysisProfile = analysisProfile,
-        ) ?: return messages
+        )
         val extraSystemParts = messages
             .filter { it.role == "system" && it.text.isNotBlank() }
             .map { it.text.trim() }
-        val combinedSystem = if (extraSystemParts.isEmpty()) {
-            primarySystem
-        } else {
-            buildString {
-                append(primarySystem)
-                append("\n\n")
-                append(extraSystemParts.joinToString("\n\n"))
-            }
+        val allSystemParts = buildList {
+            if (!primarySystem.isNullOrBlank()) add(primarySystem)
+            addAll(extraSystemParts)
+            add(PROMPT_CHAT_FORMAT_RULES)
         }
+        val combinedSystem = allSystemParts.joinToString("\n\n")
         val nonSystemMessages = messages.filter { it.role != "system" }
         return listOf(OutgoingChatMessage(role = "system", text = combinedSystem)) + nonSystemMessages
     }

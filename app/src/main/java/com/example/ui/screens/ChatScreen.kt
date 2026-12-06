@@ -102,6 +102,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.agent.AgentProfile
 import com.example.data.chat.ChatAnalysisProfile
+import com.example.data.chat.bersihkanBintang
 import com.example.data.files.HermesFileCategory
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatRepository
@@ -516,7 +517,7 @@ fun ChatScreen(
                                     avatarRes = avatarRes,
                                     onOpenSourceUrl = onOpenSourceUrl,
                                     onCopy = {
-                                        clipboard.setText(AnnotatedString(msg.content))
+                                        clipboard.setText(AnnotatedString(bersihkanBintang(msg.content)))
                                         onShowMessage("Teks disalin")
                                     },
                                 )
@@ -1053,9 +1054,10 @@ private fun AssistantChatBubble(
             modifier = Modifier.widthIn(max = 296.dp),
         ) {
             Column(modifier = Modifier.padding(start = 13.dp, end = 13.dp, top = 10.dp, bottom = 6.dp)) {
+                val displayedContent = remember(message.content) { bersihkanBintang(message.content) }
                 SelectionContainer {
                     Text(
-                        text = message.content,
+                        text = displayedContent,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = 14.sp,
                             lineHeight = 20.sp,

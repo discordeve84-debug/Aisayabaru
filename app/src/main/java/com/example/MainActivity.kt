@@ -68,6 +68,7 @@ import com.example.ui.components.HermesFolderSelectorSheet
 import com.example.ui.components.MenuWebViewController
 import com.example.ui.screens.ChatScreen
 import com.example.ui.screens.DebugScreen
+import com.example.ui.screens.GithubScreen
 import com.example.ui.screens.HomeImagePreloader
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.PersonalityScreen
@@ -93,6 +94,7 @@ object Routes {
     const val SECURITY = "security"
     const val SETTINGS = "settings"
     const val DEBUG = "debug"
+    const val GITHUB = "github"
     const val STATS = "stats"
     const val ROLEPLAY_STATS = "roleplay_stats"
     const val PERSONALITY = "personality"
@@ -187,6 +189,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val securityWebController = remember { MenuWebViewController() }
     val statsWebController = remember { MenuWebViewController() }
     val roleplayStatsWebController = remember { MenuWebViewController() }
+    val githubWebController = remember { MenuWebViewController() }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -196,6 +199,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
             securityWebController.destroy()
             statsWebController.destroy()
             roleplayStatsWebController.destroy()
+            githubWebController.destroy()
         }
     }
 
@@ -486,6 +490,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
             securityWebController.setDrawerBusy(busy)
             statsWebController.setDrawerBusy(busy)
             roleplayStatsWebController.setDrawerBusy(busy)
+            githubWebController.setDrawerBusy(busy)
         },
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -684,6 +689,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             onOpenDashboard = openDashboard,
                             onOpenOpenCodeWeb = openOpenCodeWeb,
                             onOpenDebugLogs = { navController.navigate(Routes.DEBUG) },
+                            onOpenGithub = { navController.navigate(Routes.GITHUB) },
                             todayRoleplayUsedTokens = todayRoleplayUsedTokens,
                             onRoleplayDailyTokenLimitChange = { viewModel.updateDraftRoleplayDailyTokenLimit(it) },
                         )
@@ -732,6 +738,34 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                         snackbarHostState.showSnackbar("Tidak dapat membuka Info Aplikasi")
                                     }
                                 }
+                            },
+                            onShowMessage = { msg ->
+                                scope.launch {
+                                    snackbarHostState.currentSnackbarData?.dismiss()
+                                    snackbarHostState.showSnackbar(msg)
+                                }
+                            },
+                        )
+                    }
+
+                    composable(Routes.GITHUB) {
+                        GithubScreen(
+                            controller = githubWebController,
+                            onBackClick = { navController.popBackStack() },
+                            onFetchInstalledGithubJson = { viewModel.getInstalledGithubJson() },
+                            onFetchGithubInfoJson = { viewModel.getGithubInfoJson() },
+                            onUpdateAllGithub = {
+                                viewModel.updateAllGithub(
+                                    emitJs = { script -> githubWebController.evaluateJs(script) },
+                                )
+                            },
+                            onCheckGithubUpdates = {
+                                viewModel.checkGithubUpdates(
+                                    emitJs = { script -> githubWebController.evaluateJs(script) },
+                                )
+                            },
+                            onOpenExternalGithubUrl = { url ->
+                                openBrowserUrl(url, "Tidak dapat membuka tautan GitHub")
                             },
                             onShowMessage = { msg ->
                                 scope.launch {

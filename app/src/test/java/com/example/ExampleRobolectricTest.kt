@@ -192,10 +192,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `drawer asset exists and version matches 3_7_6`() {
+    fun `drawer asset exists and version matches 3_7_7`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(29, BuildConfig.VERSION_CODE)
-        assertEquals("3.7.6-debug", BuildConfig.VERSION_NAME)
+        assertEquals(30, BuildConfig.VERSION_CODE)
+        assertEquals("3.7.7-debug", BuildConfig.VERSION_NAME)
 
         val appDrawables = listOf(
             R.drawable.header_1,
@@ -293,7 +293,7 @@ class ExampleRobolectricTest {
             currentVersionName = BuildConfig.VERSION_NAME,
         )
         assertEquals(true, upgradeClear)
-        assertEquals("3.7.6-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
+        assertEquals("3.7.7-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
 
         val postUpgradeClear = com.example.ui.components.DrawerWebViewCacheManager.clearCacheIfVersionChanged(
             context = context,
@@ -441,5 +441,113 @@ class ExampleRobolectricTest {
         } finally {
             db.close()
         }
+    }
+
+    @Test
+    fun `maxTokens finishReason and githubHtmlAssetAndRepositoryJsonWork`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+
+        // 1. github.html asset present, unmodified structure, no drawer menu item added
+        val githubHtml = context.assets.open("menu/github.html").bufferedReader().use { it.readText() }
+        assertEquals(true, githubHtml.contains("window.GitHubList={set:draw}"))
+        assertEquals(true, githubHtml.contains("Android.getInstalledGithub"))
+        val drawerHtml = context.assets.open("menu/navigation_drawer.html").bufferedReader().use { it.readText() }
+        assertEquals(false, drawerHtml.contains("id:'github'"))
+        assertEquals(
+            "settings",
+            com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.GITHUB),
+        )
+
+        // 2. Empty local workspace returns 0 local repos; scanInstalledRepos still includes non-local APK repo(s)
+        val ghRepo = com.example.data.github.GithubRepository(context)
+        val scannedLocalEmpty = kotlinx.coroutines.runBlocking {
+            ghRepo.scanLocalGitReposOnly(hermesTreeUri = null, hermesRootDocumentId = null)
+        }
+        assertEquals(0, scannedLocalEmpty.size)
+        assertEquals("[]", com.example.data.github.GithubRepository.toJsonArrayString(scannedLocalEmpty))
+
+        val scannedCombinedEmptyLocal = kotlinx.coroutines.runBlocking {
+            ghRepo.scanInstalledRepos(hermesTreeUri = null, hermesRootDocumentId = null)
+        }
+        assertEquals(1, scannedCombinedEmptyLocal.size)
+        assertEquals("togg53192-cmd/jailbreaks", scannedCombinedEmptyLocal[0].nama)
+        assertEquals(false, scannedCombinedEmptyLocal[0].isLocal)
+        assertEquals(true, scannedCombinedEmptyLocal[0].catatan.contains("tidak dipasang lokal"))
+
+        // 3. Real .git folder inside app filesDir is discovered alongside non-local APK repo with credentials stripped
+        val fakeWorkspaceRepo = java.io.File(context.filesDir, "demo-real-check")
+        val gitDir = java.io.File(fakeWorkspaceRepo, ".git")
+        gitDir.mkdirs()
+        try {
+            java.io.File(gitDir, "config").writeText(
+                "[remote \"origin\"]\n\turl = https://ghp_SECRET999@github.com/owner-one/tool-repo.git\n",
+            )
+            java.io.File(gitDir, "HEAD").writeText("ref: refs/heads/main\n")
+            val refsHeads = java.io.File(gitDir, "refs/heads").apply { mkdirs() }
+            java.io.File(refsHeads, "main").writeText("abcdef1234567890abcdef1234567890abcdef12\n")
+
+            val scannedCombined = kotlinx.coroutines.runBlocking {
+                ghRepo.scanInstalledRepos(hermesTreeUri = null, hermesRootDocumentId = null)
+            }
+            assertEquals(2, scannedCombined.size)
+            val localEntry = scannedCombined.first { it.isLocal }
+            val nonLocalEntry = scannedCombined.first { !it.isLocal }
+            assertEquals("owner-one/tool-repo", localEntry.nama)
+            assertEquals("https://github.com/owner-one/tool-repo", localEntry.url)
+            assertEquals(true, localEntry.catatan.contains("Dipasang lokal"))
+            assertEquals("togg53192-cmd/jailbreaks", nonLocalEntry.nama)
+            val jsonOut = com.example.data.github.GithubRepository.toJsonArrayString(scannedCombined)
+            assertEquals(false, jsonOut.contains("ghp_SECRET999"))
+        } finally {
+            fakeWorkspaceRepo.deleteRecursively()
+        }
+
+        // 3b. GitHub commits API JSON parsing for non-local update check
+        val parsedCommit = com.example.data.github.GithubRepository.parseGithubCommitApiResponse(
+            """[{"sha":"0123456789abcdef0123456789abcdef01234567","commit":{"committer":{"date":"2026-12-06T12:00:00Z"}}}]""",
+        )
+        assertEquals("0123456789abcdef0123456789abcdef01234567", parsedCommit?.sha)
+        assertEquals(true, parsedCommit?.formattedTime?.matches(Regex("^\\d{2}:\\d{2}:\\d{2}$")) == true)
+
+        // 4. max_tokens (400 Chat / 200 Roleplay) and finish_reason JSON & SSE parsing
+        val msgs = listOf(com.example.data.network.OutgoingChatMessage(role = "user", text = "Tes"))
+        val chatPayload = org.json.JSONObject(
+            com.example.data.network.NineRouterApiClient.buildChatPayload(
+                model = "gemini/gemini-4-hydrogen",
+                messages = msgs,
+                maxTokens = com.example.data.chat.ResponseTextSanitizer.CHAT_DEFAULT_MAX_TOKENS,
+            ),
+        )
+        val rpPayload = org.json.JSONObject(
+            com.example.data.network.NineRouterApiClient.buildChatPayload(
+                model = "gemini/gemini-4-hydrogen",
+                messages = msgs,
+                maxTokens = com.example.data.chat.ResponseTextSanitizer.ROLEPLAY_DEFAULT_MAX_TOKENS,
+            ),
+        )
+        assertEquals(400, chatPayload.getInt("max_tokens"))
+        assertEquals(200, rpPayload.getInt("max_tokens"))
+
+        val jsonBody = """
+            {"choices":[{"finish_reason":"length","message":{"content":"Kalimat satu. Kalimat kedua terpot"}}],"usage":{"prompt_tokens":10,"completion_tokens":12,"total_tokens":22}}
+        """.trimIndent()
+        val parsedJson = com.example.data.network.NineRouterApiClient.parseChatCompletionWithUsage(jsonBody)
+        assertEquals("length", parsedJson.finishReason)
+        assertEquals(
+            "Kalimat satu.",
+            com.example.data.chat.bersihkanDanRapikanBalasan(parsedJson.text, parsedJson.finishReason),
+        )
+
+        val sseBody = """
+            data: {"choices":[{"delta":{"content":"*Pertama* selesai! Ini terpotong"}}]}
+            data: {"choices":[{"delta":{"content":" di teng"},"finish_reason":"length"}]}
+            data: [DONE]
+        """.trimIndent()
+        val parsedSse = com.example.data.network.NineRouterApiClient.parseSseStreamWithUsage(sseBody)
+        assertEquals("length", parsedSse.finishReason)
+        assertEquals(
+            "Pertama selesai!",
+            com.example.data.chat.bersihkanDanRapikanBalasan(parsedSse.text, parsedSse.finishReason),
+        )
     }
 }

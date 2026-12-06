@@ -101,6 +101,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Size
 import com.example.R
+import com.example.data.chat.bersihkanBintang
 import com.example.data.local.RoleplayMessageEntity
 import com.example.data.roleplay.RoleplayMode
 import com.example.data.roleplay.RoleplayWritingProfile
@@ -821,7 +822,7 @@ private fun RoleplayChatScreen(
                             else -> RoleplayCharacterBubble(
                                 content = msg.content,
                                 onCopy = {
-                                    clipboard.setText(AnnotatedString(msg.content))
+                                    clipboard.setText(AnnotatedString(bersihkanBintang(msg.content)))
                                     onShowMessage("Teks disalin")
                                 },
                             )
@@ -1406,9 +1407,10 @@ private fun RoleplayCharacterBubble(
             Column(
                 modifier = Modifier.padding(start = 13.dp, end = 10.dp, top = 10.dp, bottom = 8.dp),
             ) {
+                val displayedContent = remember(content) { bersihkanBintang(content) }
                 SelectionContainer {
                     Text(
-                        text = content,
+                        text = displayedContent,
                         style = TextStyle(
                             fontFamily = PlusJakartaFontFamily,
                             fontSize = 14.5.sp,

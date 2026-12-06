@@ -10,11 +10,14 @@ import com.example.data.agent.AgentLoadOutcome
 import com.example.data.agent.AgentProfile
 import com.example.data.agent.AgentRepository
 import com.example.data.chat.ChatAnalysisProfile
+import com.example.data.chat.ResponseTextSanitizer
+import com.example.data.chat.bersihkanDanRapikanBalasan
 import com.example.data.files.HermesFileCategory
 import com.example.data.files.HermesFileItem
 import com.example.data.files.HermesFileRepository
 import com.example.data.files.PrepareAttachmentOutcome
 import com.example.data.files.PreparedAttachment
+import com.example.data.github.GithubRepository
 import com.example.data.local.AppDatabase
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatRepository
@@ -127,6 +130,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     private val roleplayRepository = RoleplayRepository(database.roleplayDao())
     private val tokenUsageRepository = TokenUsageRepository(database.tokenUsageDao())
     private val hermesRepository = HermesFileRepository(application)
+    private val githubRepository = GithubRepository(application)
     private val agentRepository = AgentRepository(application, hermesRepository)
     private val apiClient = NineRouterApiClient()
     private val securityHistoryRepository = SecurityHistoryRepository(application)
@@ -1230,14 +1234,19 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                     apiKey = currentSettings.apiKey,
                     model = currentSettings.modelName,
                     messages = outgoingMessages,
+                    maxTokens = ResponseTextSanitizer.CHAT_DEFAULT_MAX_TOKENS,
                 )
 
                 result.fold(
                     onSuccess = { completion ->
+                        val cleanReply = bersihkanDanRapikanBalasan(
+                            rawText = completion.text,
+                            finishReason = completion.finishReason,
+                        ).ifBlank { completion.text.trim() }
                         chatRepository.addMessage(
                             sessionId = sessionId,
                             role = "assistant",
-                            content = completion.text.trim(),
+                            content = cleanReply,
                             attachments = sourceBadges,
                             modelName = currentSettings.modelName,
                         )
@@ -1412,14 +1421,19 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                     apiKey = currentSettings.apiKey,
                     model = currentSettings.modelName,
                     messages = outgoingMessages,
+                    maxTokens = ResponseTextSanitizer.ROLEPLAY_DEFAULT_MAX_TOKENS,
                 )
 
                 result.fold(
                     onSuccess = { completion ->
+                        val cleanReply = bersihkanDanRapikanBalasan(
+                            rawText = completion.text,
+                            finishReason = completion.finishReason,
+                        ).ifBlank { completion.text.trim() }
                         roleplayRepository.addMessage(
                             mode = mode,
                             role = "assistant",
-                            content = completion.text.trim(),
+                            content = cleanReply,
                         )
                         refreshDailyWindow()
                         tokenUsageRepository.recordUsage(
@@ -2105,6 +2119,119 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                         isFetching = false,
                     )
                 }
+            }
+        }
+    }
+
+    suspend fun getInstalledGithubJson(): String {
+        val current = settings.value
+        val repos = githubRepository.scanInstalledRepos(
+            hermesTreeUri = current.hermesTreeUri,
+            hermesRootDocumentId = current.hermesRootDocumentId,
+        )
+        return GithubRepository.toJsonArrayString(repos)
+    }
+
+    suspend fun getGithubInfoJson(): String {
+        val current = settings.value
+        val repos = githubRepository.scanInstalledRepos(
+            hermesTreeUri = current.hermesTreeUri,
+            hermesRootDocumentId = current.hermesRootDocumentId,
+        )
+        return githubRepository.getGithubInfoJson(repos)
+    }
+
+    fun checkGithubUpdates(emitJs: (String) -> Unit) {
+        runGithubGitAction(isUpdateAll = false, emitJs = emitJs)
+    }
+
+    fun updateAllGithub(emitJs: (String) -> Unit) {
+        runGithubGitAction(isUpdateAll = true, emitJs = emitJs)
+    }
+
+    private fun runGithubGitAction(
+        isUpdateAll: Boolean,
+        emitJs: (String) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val current = settings.value
+            val initialRepos = githubRepository.scanInstalledRepos(
+                hermesTreeUri = current.hermesTreeUri,
+                hermesRootDocumentId = current.hermesRootDocumentId,
+            )
+            val termuxRepos = initialRepos.filter { !it.termuxPath.isNullOrBlank() }
+            val hasNonLocalRepos = initialRepos.any { !it.isLocal }
+
+            var anySent = false
+            var denied = false
+            var missingTermux = false
+            for (repo in termuxRepos) {
+                val path = repo.termuxPath ?: continue
+                val args = if (isUpdateAll) {
+                    arrayOf("-C", path, "pull", "--ff-only")
+                } else {
+                    arrayOf("-C", path, "fetch", "--prune", "--tags")
+                }
+                when (
+                    TermuxController.sendGitCommand(
+                        context = getApplication(),
+                        args = args,
+                        workdir = path,
+                        actionLabel = if (isUpdateAll) "git pull ${repo.nama}" else "git fetch ${repo.nama}",
+                    )
+                ) {
+                    TermuxController.CommandResult.Sent -> anySent = true
+                    TermuxController.CommandResult.PermissionDenied -> denied = true
+                    TermuxController.CommandResult.TermuxNotInstalled -> missingTermux = true
+                    is TermuxController.CommandResult.Failed -> Unit
+                }
+            }
+
+            val nonLocalCheckedOk = if (hasNonLocalRepos) {
+                githubRepository.checkNonLocalGithubUpdates()
+            } else {
+                false
+            }
+
+            if (anySent) {
+                delay(if (isUpdateAll) 1500L else 1200L)
+            }
+
+            val refreshedRepos = githubRepository.scanInstalledRepos(
+                hermesTreeUri = current.hermesTreeUri,
+                hermesRootDocumentId = current.hermesRootDocumentId,
+            )
+            val reposJson = GithubRepository.toJsonArrayString(refreshedRepos)
+            val infoJson = githubRepository.getGithubInfoJson(refreshedRepos)
+            emitJs("if(window.GitHubList&&GitHubList.set){GitHubList.set($reposJson,$infoJson);}")
+
+            when {
+                missingTermux && !hasNonLocalRepos -> _snackbarEvents.tryEmit("Termux belum terpasang")
+                denied && !hasNonLocalRepos -> _snackbarEvents.tryEmit("Izin Termux RUN_COMMAND ditolak")
+                anySent && hasNonLocalRepos && isUpdateAll ->
+                    _snackbarEvents.tryEmit("Repo lokal diperbarui via Termux; repo di apk diperiksa ke GitHub")
+                anySent && hasNonLocalRepos ->
+                    _snackbarEvents.tryEmit("Pemeriksaan pembaruan GitHub (lokal & apk) selesai")
+                anySent && isUpdateAll -> _snackbarEvents.tryEmit("Perintah pembaruan GitHub dikirim ke Termux")
+                anySent -> _snackbarEvents.tryEmit("Pemeriksaan pembaruan GitHub selesai")
+                hasNonLocalRepos && isUpdateAll -> {
+                    val msg = if (nonLocalCheckedOk) {
+                        "Repo di apk diperbarui lewat build APK; status GitHub terbaru diperiksa"
+                    } else {
+                        "Gagal memeriksa status GitHub untuk repo di apk"
+                    }
+                    _snackbarEvents.tryEmit(msg)
+                }
+                hasNonLocalRepos -> {
+                    val msg = if (nonLocalCheckedOk) {
+                        "Pemeriksaan pembaruan GitHub selesai"
+                    } else {
+                        "Gagal memeriksa pembaruan GitHub (cek koneksi)"
+                    }
+                    _snackbarEvents.tryEmit(msg)
+                }
+                refreshedRepos.isEmpty() -> _snackbarEvents.tryEmit("Belum ada repositori GitHub terpasang")
+                else -> _snackbarEvents.tryEmit("Daftar repo dimuat ulang")
             }
         }
     }

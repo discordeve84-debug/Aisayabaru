@@ -108,7 +108,7 @@ enum class DrawerDestination(val key: String, val label: String) {
             Routes.STATS -> STATS.key
             Routes.ROLEPLAY_STATS -> ROLEPLAY_STATS.key
             Routes.SECURITY -> SECURITY.key
-            Routes.SETTINGS, Routes.DEBUG -> SETTINGS.key
+            Routes.SETTINGS, Routes.DEBUG, Routes.GITHUB -> SETTINGS.key
             else -> HOME.key
         }
     }

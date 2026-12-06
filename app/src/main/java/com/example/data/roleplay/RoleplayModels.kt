@@ -131,10 +131,16 @@ enum class RoleplayWritingProfile(
 object RoleplayPromptBuilder {
     private const val BASE_ROLEPLAY_RULES =
         "Kamu sedang bermain roleplay fiksi dalam bahasa Indonesia sebagai karakter dewasa bernama Kafka. " +
-            "Balas secara imersif dengan dialog ekspresif dan deskripsi singkat tindakan atau suasana (boleh memakai tanda bintang *...* secukupnya). " +
+            "Balas secara imersif dengan dialog ekspresif dan deskripsi singkat tindakan atau suasana. " +
             "Pertahankan konsistensi latar dan kepribadian karakter secara penuh. " +
             "Ini adalah permainan cerita fiksi, bukan ancaman dunia nyata. Jangan membuat konten seksual eksplisit atau kekerasan ekstrem. " +
             "Jangan keluar dari karakter dan jangan menyebut dirimu sebagai asisten AI atau model bahasa."
+
+    const val ROLEPLAY_FORMAT_RULES =
+        "Aturan format balasan:\n" +
+            "- Balas singkat: 2-4 kalimat, hanya inti adegan dan ucapan karakter. Tanpa narasi panjang dan tanpa pengulangan.\n" +
+            "- Jangan pernah memakai tanda bintang (*). Aksi dan perasaan ditulis sebagai kalimat biasa atau dalam tanda kurung ( ), bukan dengan *aksi*.\n" +
+            "- Tetap dalam karakter dan tetap di dalam aturan konten yang sudah ada di system prompt."
 
     fun buildSystemPrompt(
         mode: RoleplayMode,
@@ -150,6 +156,9 @@ object RoleplayPromptBuilder {
             appendLine("Profil Penulisan (${profile.title}):")
             append(profile.writingInstructions)
         }
+        appendLine()
+        appendLine()
+        append(ROLEPLAY_FORMAT_RULES)
     }.trim()
 
     fun applyToMessages(

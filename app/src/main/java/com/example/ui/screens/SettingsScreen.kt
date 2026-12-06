@@ -151,6 +151,7 @@ fun SettingsScreen(
     onOpenDashboard: () -> Unit,
     onOpenOpenCodeWeb: () -> Unit,
     onOpenDebugLogs: () -> Unit,
+    onOpenGithub: () -> Unit = {},
     todayRoleplayUsedTokens: Long = 0L,
     onRoleplayDailyTokenLimitChange: (String) -> Unit = {},
     modifier: Modifier = Modifier,
@@ -165,7 +166,7 @@ fun SettingsScreen(
         BuildConfig.VERSION_NAME.takeIf { it.isNotBlank() } ?: runCatching {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "3.7.6" }
+        }.getOrNull().orEmpty().ifBlank { "3.7.7" }
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -453,6 +454,18 @@ fun SettingsScreen(
                         testTag = "settings_debug_button",
                         leadingIcon = {
                             TerminalGlyphIcon(
+                                tint = SettingsPalette.TextPrimary,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        },
+                    )
+
+                    SettingsDarkPillButton(
+                        text = "GitHub",
+                        onClick = onOpenGithub,
+                        testTag = "settings_github_button",
+                        leadingIcon = {
+                            CodeSlashesIcon(
                                 tint = SettingsPalette.TextPrimary,
                                 modifier = Modifier.size(20.dp),
                             )

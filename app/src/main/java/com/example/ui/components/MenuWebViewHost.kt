@@ -20,6 +20,13 @@ class MenuAndroidJsBridge(
     private val onCopyText: (String) -> Unit = {},
     private val onRequestStats: (String, Int) -> Unit = { _, _ -> },
     private val onRequestRoleplayStats: (String, Int) -> Unit = { _, _ -> },
+    private val onGetInstalledGithub: () -> String = { "[]" },
+    private val onGetGithubInfo: () -> String = { "{}" },
+    private val onOpenExternalUrl: (String) -> Unit = {},
+    private val onUpdateAllGithub: () -> Unit = {},
+    private val onCheckGithubUpdates: () -> Unit = {},
+    private val onGoBack: () -> Unit = {},
+    private val onNavigate: (String) -> Unit = {},
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -52,6 +59,37 @@ class MenuAndroidJsBridge(
     fun requestRoleplayStats(tab: String, offset: Int) {
         mainHandler.post { onRequestRoleplayStats(tab, offset) }
     }
+
+    @JavascriptInterface
+    fun getInstalledGithub(): String = runCatching { onGetInstalledGithub() }.getOrDefault("[]")
+
+    @JavascriptInterface
+    fun getGithubInfo(): String = runCatching { onGetGithubInfo() }.getOrDefault("{}")
+
+    @JavascriptInterface
+    fun openExternalUrl(url: String) {
+        mainHandler.post { onOpenExternalUrl(url) }
+    }
+
+    @JavascriptInterface
+    fun updateAllGithub() {
+        mainHandler.post { onUpdateAllGithub() }
+    }
+
+    @JavascriptInterface
+    fun checkGithubUpdates() {
+        mainHandler.post { onCheckGithubUpdates() }
+    }
+
+    @JavascriptInterface
+    fun goBack() {
+        mainHandler.post { onGoBack() }
+    }
+
+    @JavascriptInterface
+    fun navigate(route: String) {
+        mainHandler.post { onNavigate(route) }
+    }
 }
 
 class MenuWebViewController {
@@ -70,6 +108,13 @@ class MenuWebViewController {
     var onCopyTextAction: (String) -> Unit = {}
     var onRequestStatsAction: (String, Int) -> Unit = { _, _ -> }
     var onRequestRoleplayStatsAction: (String, Int) -> Unit = { _, _ -> }
+    var onGetInstalledGithubProvider: () -> String = { "[]" }
+    var onGetGithubInfoProvider: () -> String = { "{}" }
+    var onOpenExternalUrlAction: (String) -> Unit = {}
+    var onUpdateAllGithubAction: () -> Unit = {}
+    var onCheckGithubUpdatesAction: () -> Unit = {}
+    var onGoBackAction: () -> Unit = {}
+    var onNavigateAction: (String) -> Unit = {}
 
     fun setOnPageReadyListener(listener: (() -> Unit)?) {
         onPageReadyCallback = listener
@@ -138,6 +183,13 @@ class MenuWebViewController {
             onCopyText = { text -> onCopyTextAction(text) },
             onRequestStats = { tab, offset -> onRequestStatsAction(tab, offset) },
             onRequestRoleplayStats = { tab, offset -> onRequestRoleplayStatsAction(tab, offset) },
+            onGetInstalledGithub = { onGetInstalledGithubProvider() },
+            onGetGithubInfo = { onGetGithubInfoProvider() },
+            onOpenExternalUrl = { url -> onOpenExternalUrlAction(url) },
+            onUpdateAllGithub = { onUpdateAllGithubAction() },
+            onCheckGithubUpdates = { onCheckGithubUpdatesAction() },
+            onGoBack = { onGoBackAction() },
+            onNavigate = { route -> onNavigateAction(route) },
         )
         attachedBridge = bridge
 

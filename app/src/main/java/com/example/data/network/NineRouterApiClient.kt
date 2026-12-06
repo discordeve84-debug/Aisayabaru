@@ -29,6 +29,7 @@ data class TokenUsageCount(
 data class ChatCompletionResult(
     val text: String,
     val usage: TokenUsageCount,
+    val finishReason: String? = null,
 )
 
 data class WebSearchResult(
@@ -93,10 +94,15 @@ class NineRouterApiClient {
         apiKey: String,
         model: String,
         messages: List<OutgoingChatMessage>,
+        maxTokens: Int? = null,
     ): Result<ChatCompletionResult> = withContext(Dispatchers.IO) {
         val endpoint = "${normalizeBaseUrl(baseUrl)}/chat/completions"
         try {
-            val payload = buildChatPayload(model, messages)
+            val payload = buildChatPayload(
+                model = model,
+                messages = messages,
+                maxTokens = maxTokens,
+            )
             val promptCharCount = countPromptCharacters(messages)
             val requestBuilder = Request.Builder()
                 .url(endpoint)
@@ -259,10 +265,14 @@ class NineRouterApiClient {
             model: String,
             messages: List<OutgoingChatMessage>,
             stream: Boolean = false,
+            maxTokens: Int? = null,
         ): String {
             val root = JSONObject()
             root.put("model", model)
             root.put("stream", stream)
+            if (maxTokens != null && maxTokens > 0) {
+                root.put("max_tokens", maxTokens)
+            }
             if (stream) {
                 root.put("stream_options", JSONObject().put("include_usage", true))
             }
@@ -477,9 +487,13 @@ class NineRouterApiClient {
                 } else {
                     ""
                 }
+                val finishReason = first?.let { obj ->
+                    if (obj.isNull("finish_reason")) null
+                    else obj.optString("finish_reason").takeIf { it.isNotBlank() }
+                }
                 val parsedUsage = extractUsageObject(root.optJSONObject("usage"))
                 val finalUsage = parsedUsage ?: estimateUsageFromChars(promptCharCount, text.length)
-                ChatCompletionResult(text = text, usage = finalUsage)
+                ChatCompletionResult(text = text, usage = finalUsage, finishReason = finishReason)
             } catch (_: Throwable) {
                 if (looksLikeSse) {
                     parseSseStreamWithUsage(trimmed, promptCharCount)
@@ -499,6 +513,7 @@ class NineRouterApiClient {
         fun parseSseStreamWithUsage(rawSse: String, promptCharCount: Int = 0): ChatCompletionResult {
             val sb = StringBuilder()
             var lastUsage: TokenUsageCount? = null
+            var lastFinishReason: String? = null
 
             rawSse.lineSequence().forEach { line ->
                 val trimmedLine = line.trim()
@@ -512,6 +527,11 @@ class NineRouterApiClient {
                     }
                     val choices = chunk.optJSONArray("choices") ?: return@forEach
                     val first = choices.optJSONObject(0) ?: return@forEach
+                    if (!first.isNull("finish_reason")) {
+                        first.optString("finish_reason").takeIf { it.isNotBlank() }?.let { reason ->
+                            lastFinishReason = reason
+                        }
+                    }
                     val delta = first.optJSONObject("delta")
                     val deltaText = extractMessageContent(delta?.opt("content"))
                     if (deltaText.isNotEmpty()) {
@@ -527,7 +547,11 @@ class NineRouterApiClient {
             }
             val fullText = sb.toString()
             val finalUsage = lastUsage ?: estimateUsageFromChars(promptCharCount, fullText.length)
-            return ChatCompletionResult(text = fullText, usage = finalUsage)
+            return ChatCompletionResult(
+                text = fullText,
+                usage = finalUsage,
+                finishReason = lastFinishReason,
+            )
         }
 
         private fun extractUsageObject(usageObj: JSONObject?): TokenUsageCount? {
