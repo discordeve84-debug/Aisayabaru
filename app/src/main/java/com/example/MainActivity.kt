@@ -614,6 +614,8 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                     snackbarHostState.showSnackbar(msg)
                                 }
                             },
+                            chatAnalysisProfile = settings.chatAnalysisProfile,
+                            onToggleChatAnalysisProfile = { viewModel.toggleChatAnalysisProfile() },
                         )
                     }
 
@@ -774,6 +776,11 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                     snackbarHostState.currentSnackbarData?.dismiss()
                                     snackbarHostState.showSnackbar(msg)
                                 }
+                            },
+                            roleplayProfileEnabled = settings.roleplayProfileEnabled,
+                            roleplayWritingProfile = settings.roleplayWritingProfile,
+                            onUpdateRoleplayProfile = { enabled, profile ->
+                                viewModel.updateRoleplayWritingProfile(enabled, profile)
                             },
                         )
                     }

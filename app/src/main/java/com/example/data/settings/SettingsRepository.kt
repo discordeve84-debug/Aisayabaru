@@ -12,8 +12,10 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.R
+import com.example.data.chat.ChatAnalysisProfile
 import com.example.data.personality.PersonalityTrait
 import com.example.data.personality.SpeechStyle
+import com.example.data.roleplay.RoleplayWritingProfile
 import com.example.data.security.CryptoManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -142,7 +144,12 @@ data class AppSettings(
     val locationMode: LocationMode = LocationMode.OFF,
     val recentMenus: List<LastUsedMenu> = LastUsedMenu.DEFAULT_RECENT_MENUS,
     val lastUsedMenu: LastUsedMenu = recentMenus.firstOrNull() ?: LastUsedMenu.CHAT,
+    val roleplayProfileEnabled: Boolean = false,
+    val roleplayWritingProfile: RoleplayWritingProfile = RoleplayWritingProfile.HYDROGEN_NARRATIVE,
+    val chatAnalysisProfile: ChatAnalysisProfile = ChatAnalysisProfile.HYDROGEN_ANALYTICAL,
 ) {
+    fun effectiveRoleplayProfile(): RoleplayWritingProfile =
+        if (roleplayProfileEnabled) roleplayWritingProfile else RoleplayWritingProfile.STANDARD
     companion object {
         const val DEFAULT_SERVER_URL = "http://127.0.0.1:20128/v1"
         const val DEFAULT_MODEL_NAME = "gemini/gemini-4-hydrogen"
@@ -218,6 +225,9 @@ class SettingsRepository(
         val LOCATION_MODE = stringPreferencesKey("location_mode")
         val LAST_USED_MENU = stringPreferencesKey("last_used_menu")
         val RECENT_MENUS = stringPreferencesKey("recent_menus")
+        val ROLEPLAY_PROFILE_ENABLED = booleanPreferencesKey("roleplay_profile_enabled")
+        val ROLEPLAY_WRITING_PROFILE = stringPreferencesKey("roleplay_writing_profile")
+        val CHAT_ANALYSIS_PROFILE = stringPreferencesKey("chat_analysis_profile")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -276,6 +286,17 @@ class SettingsRepository(
             legacySingleId = prefs[Keys.LAST_USED_MENU],
         )
 
+        val parsedRoleplayProfile = RoleplayWritingProfile.fromId(prefs[Keys.ROLEPLAY_WRITING_PROFILE])
+            .takeIf { it != RoleplayWritingProfile.STANDARD }
+            ?: RoleplayWritingProfile.HYDROGEN_NARRATIVE
+
+        val rawChatProfile = prefs[Keys.CHAT_ANALYSIS_PROFILE]
+        val parsedChatProfile = if (rawChatProfile == null) {
+            ChatAnalysisProfile.HYDROGEN_ANALYTICAL
+        } else {
+            ChatAnalysisProfile.fromId(rawChatProfile)
+        }
+
         AppSettings(
             serverUrl = prefs[Keys.SERVER_URL]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_SERVER_URL,
             apiKey = decryptedKey,
@@ -299,6 +320,9 @@ class SettingsRepository(
             locationMode = LocationMode.fromId(prefs[Keys.LOCATION_MODE]),
             recentMenus = recent,
             lastUsedMenu = recent.firstOrNull() ?: LastUsedMenu.CHAT,
+            roleplayProfileEnabled = prefs[Keys.ROLEPLAY_PROFILE_ENABLED] ?: false,
+            roleplayWritingProfile = parsedRoleplayProfile,
+            chatAnalysisProfile = parsedChatProfile,
         )
     }
 
@@ -417,6 +441,26 @@ class SettingsRepository(
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.PERSONALITY_TRAIT] = trait.id
             prefs[Keys.PERSONALITY_SPEECH_STYLE] = speechStyle.id
+        }
+    }
+
+    suspend fun saveRoleplayProfileConfig(
+        enabled: Boolean,
+        profile: RoleplayWritingProfile,
+    ) {
+        context.settingsDataStore.edit { prefs ->
+            if (profile == RoleplayWritingProfile.STANDARD) {
+                prefs[Keys.ROLEPLAY_PROFILE_ENABLED] = false
+            } else {
+                prefs[Keys.ROLEPLAY_PROFILE_ENABLED] = enabled
+                prefs[Keys.ROLEPLAY_WRITING_PROFILE] = profile.id
+            }
+        }
+    }
+
+    suspend fun saveChatAnalysisProfile(profile: ChatAnalysisProfile) {
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.CHAT_ANALYSIS_PROFILE] = profile.id
         }
     }
 

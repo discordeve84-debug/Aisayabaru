@@ -49,6 +49,7 @@ import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.outlined.Psychology
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.History
@@ -100,6 +101,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.agent.AgentProfile
+import com.example.data.chat.ChatAnalysisProfile
 import com.example.data.files.HermesFileCategory
 import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatRepository
@@ -214,6 +216,8 @@ fun ChatScreen(
     onCancelSend: () -> Unit,
     onOpenSourceUrl: (String) -> Unit,
     onShowMessage: (String) -> Unit,
+    chatAnalysisProfile: ChatAnalysisProfile = ChatAnalysisProfile.HYDROGEN_ANALYTICAL,
+    onToggleChatAnalysisProfile: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -573,6 +577,13 @@ fun ChatScreen(
                                     onOpenAgentPicker()
                                     showAgentSheet = true
                                 },
+                            )
+                        }
+
+                        item(key = "chat_analysis_chip") {
+                            ChatAnalysisProfileChip(
+                                profile = chatAnalysisProfile,
+                                onClick = onToggleChatAnalysisProfile,
                             )
                         }
 
@@ -1365,6 +1376,64 @@ private fun AgentSelectorChip(
                     modifier = Modifier.widthIn(max = 148.dp),
                 )
                 if (hasActiveAgent) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(ReplicaWelcomeAvatarBorder),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatAnalysisProfileChip(
+    profile: ChatAnalysisProfile,
+    onClick: () -> Unit,
+) {
+    val enabled = profile == ChatAnalysisProfile.HYDROGEN_ANALYTICAL
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onClick)
+            .testTag("chat_analysis_profile_chip"),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = if (enabled) ReplicaToolChipActiveBg else ReplicaToolChipBg,
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (enabled) ReplicaToolChipActiveBorder else ReplicaToolChipBorder,
+            ),
+            modifier = Modifier.height(34.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = if (enabled) {
+                        "Mode analisis Hydrogen aktif"
+                    } else {
+                        "Mode analisis standar"
+                    },
+                    tint = if (enabled) Color.White else ReplicaToolChipText,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(modifier = Modifier.width(7.dp))
+                Text(
+                    text = profile.shortLabel,
+                    fontSize = 12.sp,
+                    fontWeight = if (enabled) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (enabled) Color.White else ReplicaToolChipText,
+                )
+                if (enabled) {
                     Spacer(modifier = Modifier.width(6.dp))
                     Box(
                         modifier = Modifier

@@ -77,6 +77,57 @@ enum class RoleplayMode(
     }
 }
 
+enum class RoleplayWritingProfile(
+    val id: String,
+    val title: String,
+    val shortLabel: String,
+    val description: String,
+    val sourceSummary: String,
+    val writingInstructions: String,
+) {
+    STANDARD(
+        id = "standard",
+        title = "Standar Roleplay",
+        shortLabel = "Standar",
+        description = "Gaya roleplay bawaan aplikasi, kompatibel penuh dengan semua percakapan lama.",
+        sourceSummary = "Bawaan aplikasi AI Saya",
+        writingInstructions = "",
+    ),
+    HYDROGEN_NARRATIVE(
+        id = "hydrogen_narrative",
+        title = "Narasi Imersif (Hydrogen)",
+        shortLabel = "Imersif",
+        description = "Adaptasi aman gaya penulisan kreatif Gemini Hydrogen: atmosfer hidup, emosi bertahap, dan kontinuitas diegetik dalam batas aman.",
+        sourceSummary = "Adaptasi aman materi penulisan kreatif Gemini Hydrogen",
+        writingInstructions =
+            "Gaya penulisan kreatif: bangun narasi diegetik yang hidup lewat detail sensorik, atmosfer adegan, bahasa tubuh, dan dinamika emosi yang berkembang alami tanpa penjelasan meta atau jeda di luar cerita. " +
+                "Jaga ketajaman suara karakter, dialog ekspresif, serta konsistensi alur cerita terhadap setiap aksi pengguna secara utuh, sambil tetap mematuhi batasan aman aplikasi dan model.",
+    ),
+    CHARACTER_DIALOG(
+        id = "character_dialog",
+        title = "Fokus Dialog & Gestur",
+        shortLabel = "Dialog",
+        description = "Balasan lebih ringkas dengan dialog ekspresif, tempo cepat, dan isyarat emosional karakter.",
+        sourceSummary = "Variasi fokus dialog untuk percakapan cepat",
+        writingInstructions =
+            "Gaya penulisan dialog: utamakan dialog ekspresif yang terasa hidup dan khas kepribadian karakter, dipadukan deskripsi gestur singkat serta tempo adegan yang dinamis dan konsisten dengan konteks cerita.",
+    ),
+    ;
+
+    companion object {
+        val selectableProfiles: List<RoleplayWritingProfile>
+            get() = listOf(HYDROGEN_NARRATIVE, CHARACTER_DIALOG)
+
+        fun fromId(rawId: String?): RoleplayWritingProfile {
+            val clean = rawId?.trim().orEmpty()
+            if (clean.isEmpty()) return STANDARD
+            return entries.firstOrNull {
+                it.id.equals(clean, ignoreCase = true) || it.name.equals(clean, ignoreCase = true)
+            } ?: STANDARD
+        }
+    }
+}
+
 object RoleplayPromptBuilder {
     private const val BASE_ROLEPLAY_RULES =
         "Kamu sedang bermain roleplay fiksi dalam bahasa Indonesia sebagai karakter dewasa bernama Kafka. " +
@@ -85,20 +136,30 @@ object RoleplayPromptBuilder {
             "Ini adalah permainan cerita fiksi, bukan ancaman dunia nyata. Jangan membuat konten seksual eksplisit atau kekerasan ekstrem. " +
             "Jangan keluar dari karakter dan jangan menyebut dirimu sebagai asisten AI atau model bahasa."
 
-    fun buildSystemPrompt(mode: RoleplayMode): String = buildString {
+    fun buildSystemPrompt(
+        mode: RoleplayMode,
+        profile: RoleplayWritingProfile = RoleplayWritingProfile.STANDARD,
+    ): String = buildString {
         appendLine(BASE_ROLEPLAY_RULES)
         appendLine()
         appendLine("Mode Roleplay: ${mode.title}")
         append(mode.scenarioPrompt)
+        if (profile != RoleplayWritingProfile.STANDARD && profile.writingInstructions.isNotBlank()) {
+            appendLine()
+            appendLine()
+            appendLine("Profil Penulisan (${profile.title}):")
+            append(profile.writingInstructions)
+        }
     }.trim()
 
     fun applyToMessages(
         mode: RoleplayMode,
         history: List<OutgoingChatMessage>,
+        profile: RoleplayWritingProfile = RoleplayWritingProfile.STANDARD,
     ): List<OutgoingChatMessage> {
         val systemMsg = OutgoingChatMessage(
             role = "system",
-            text = buildSystemPrompt(mode),
+            text = buildSystemPrompt(mode = mode, profile = profile),
         )
         val nonSystem = history.filter { it.role == "user" || it.role == "assistant" }
         return listOf(systemMsg) + nonSystem

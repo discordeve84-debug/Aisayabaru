@@ -1,5 +1,6 @@
 package com.example.data.personality
 
+import com.example.data.chat.ChatAnalysisProfile
 import com.example.data.network.OutgoingChatMessage
 
 object PersonalityPromptBuilder {
@@ -54,25 +55,33 @@ object PersonalityPromptBuilder {
     }
 
     /**
-     * Builds the combined primary system instructions when an Agent and/or Persona is active.
-     * Order when Agent is active:
-     * 1. Agent instructions
-     * 2. Persona rules (if [trait] != [PersonalityTrait.NORMAL])
-     * 3. [PROMPT_AGENT_CAPABILITY_CONSTRAINT]
+     * Builds the combined primary system instructions for regular Chat when an Agent,
+     * [ChatAnalysisProfile], and/or Persona is active.
+     * Order:
+     * 1. Agent instructions (if active)
+     * 2. Chat analysis profile instructions (if active)
+     * 3. Persona rules (if [trait] != [PersonalityTrait.NORMAL])
+     * 4. [PROMPT_AGENT_CAPABILITY_CONSTRAINT] (if Agent is active)
      */
     fun buildCombinedSystemInstructions(
         trait: PersonalityTrait,
         speechStyle: SpeechStyle,
         agentInstructions: String? = null,
+        analysisProfile: ChatAnalysisProfile = ChatAnalysisProfile.STANDARD,
     ): String? {
         val cleanAgent = agentInstructions?.trim()?.takeIf { it.isNotEmpty() }
+        val analysisPrompt = analysisProfile.systemInstructions.trim()
+            .takeIf { analysisProfile != ChatAnalysisProfile.STANDARD && it.isNotEmpty() }
         val personaPrompt = buildSystemPrompt(trait, speechStyle)
 
-        if (cleanAgent == null && personaPrompt == null) return null
+        if (cleanAgent == null && analysisPrompt == null && personaPrompt == null) return null
 
         val parts = mutableListOf<String>()
         if (cleanAgent != null) {
             parts += cleanAgent
+        }
+        if (analysisPrompt != null) {
+            parts += analysisPrompt
         }
         if (personaPrompt != null) {
             parts += personaPrompt
@@ -84,22 +93,24 @@ object PersonalityPromptBuilder {
     }
 
     /**
-     * Inserts a single `role = "system"` message at index 0 when [trait] != [PersonalityTrait.NORMAL]
-     * or [agentInstructions] is active.
+     * Inserts a single `role = "system"` message at index 0 when [trait] != [PersonalityTrait.NORMAL],
+     * [agentInstructions] is active, or [analysisProfile] != [ChatAnalysisProfile.STANDARD].
      * If there are any pre-existing system messages (e.g., web search context), their text is merged
      * rather than replaced so the outgoing request contains strictly ONE system message at index 0.
-     * When both agent and persona are inactive, returns [messages] untouched.
+     * When agent, analysis profile, and persona are all inactive, returns [messages] untouched.
      */
     fun applyToMessages(
         trait: PersonalityTrait,
         speechStyle: SpeechStyle,
         messages: List<OutgoingChatMessage>,
         agentInstructions: String? = null,
+        analysisProfile: ChatAnalysisProfile = ChatAnalysisProfile.STANDARD,
     ): List<OutgoingChatMessage> {
         val primarySystem = buildCombinedSystemInstructions(
             trait = trait,
             speechStyle = speechStyle,
             agentInstructions = agentInstructions,
+            analysisProfile = analysisProfile,
         ) ?: return messages
         val extraSystemParts = messages
             .filter { it.role == "system" && it.text.isNotBlank() }

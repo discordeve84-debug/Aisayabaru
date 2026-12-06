@@ -835,13 +835,13 @@ class ExampleUnitTest {
     fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 3.7.5 (debug)
-        assertEquals(28, BuildConfig.VERSION_CODE)
-        assertEquals("3.7.5-debug", BuildConfig.VERSION_NAME)
+        // Version 3.7.6 (debug)
+        assertEquals(29, BuildConfig.VERSION_CODE)
+        assertEquals("3.7.6-debug", BuildConfig.VERSION_NAME)
 
         // Drawer URL includes version query param and passes bridge whitelist
         val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
-        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=3.7.5-debug", drawerUrl)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=3.7.6-debug", drawerUrl)
         assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
         // Width follows min(84vw, 360dp)
@@ -928,7 +928,7 @@ class ExampleUnitTest {
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.SECURITY_URL))
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.STATS_URL))
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.ROLEPLAY_STATS_URL))
-        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("3.7.5-debug")))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("3.7.6-debug")))
         assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))
@@ -1054,5 +1054,183 @@ class ExampleUnitTest {
         )
         assertEquals(listOf("Succubus", "Akademi"), rpStats.modes.map { it.name })
         assertEquals(listOf(500L, 250L), rpStats.modes.map { it.tokens })
+    }
+
+    @Test
+    fun roleplayWritingProfileIsolationFallbackAndRouterDefaultsPreserved() {
+        // Default configuration preserves Gemini 4 Hydrogen, 9Router, and STANDARD fallback
+        val defaults = com.example.data.settings.AppSettings()
+        assertEquals("gemini/gemini-4-hydrogen", com.example.data.settings.AppSettings.DEFAULT_MODEL_NAME)
+        assertEquals("http://127.0.0.1:20128/v1", com.example.data.settings.AppSettings.DEFAULT_SERVER_URL)
+        assertEquals(false, defaults.roleplayProfileEnabled)
+        assertEquals(
+            com.example.data.roleplay.RoleplayWritingProfile.STANDARD,
+            defaults.effectiveRoleplayProfile(),
+        )
+
+        // Unknown / blank profile IDs fall back safely to STANDARD
+        assertEquals(
+            com.example.data.roleplay.RoleplayWritingProfile.STANDARD,
+            com.example.data.roleplay.RoleplayWritingProfile.fromId(null),
+        )
+        assertEquals(
+            com.example.data.roleplay.RoleplayWritingProfile.STANDARD,
+            com.example.data.roleplay.RoleplayWritingProfile.fromId("   "),
+        )
+        assertEquals(
+            com.example.data.roleplay.RoleplayWritingProfile.STANDARD,
+            com.example.data.roleplay.RoleplayWritingProfile.fromId("non_existent_profile"),
+        )
+        assertEquals(
+            com.example.data.roleplay.RoleplayWritingProfile.HYDROGEN_NARRATIVE,
+            com.example.data.roleplay.RoleplayWritingProfile.fromId("hydrogen_narrative"),
+        )
+
+        // Enabling profile changes effectiveRoleplayProfile without altering model/serverUrl
+        val enabledSettings = defaults.copy(
+            roleplayProfileEnabled = true,
+            roleplayWritingProfile = com.example.data.roleplay.RoleplayWritingProfile.HYDROGEN_NARRATIVE,
+        )
+        assertEquals(
+            com.example.data.roleplay.RoleplayWritingProfile.HYDROGEN_NARRATIVE,
+            enabledSettings.effectiveRoleplayProfile(),
+        )
+        assertEquals("gemini/gemini-4-hydrogen", enabledSettings.modelName)
+        assertEquals("http://127.0.0.1:20128/v1", enabledSettings.serverUrl)
+
+        // Regular Chat NEVER receives Roleplay profile instructions
+        val regularChatOut = com.example.data.personality.PersonalityPromptBuilder.applyToMessages(
+            trait = com.example.data.personality.PersonalityTrait.DEREDERE,
+            speechStyle = com.example.data.personality.SpeechStyle.MANUSIA,
+            messages = listOf(com.example.data.network.OutgoingChatMessage(role = "user", text = "Halo")),
+        )
+        assertEquals(false, regularChatOut[0].text.contains("Profil Penulisan"))
+        assertEquals(false, regularChatOut[0].text.contains("Mode Roleplay"))
+
+        // Roleplay applies selected profile, keeps safety rules, and avoids duplicating system prompts
+        val historyWithOldSystem = listOf(
+            com.example.data.network.OutgoingChatMessage(role = "system", text = "Old system"),
+            com.example.data.network.OutgoingChatMessage(role = "user", text = "Hai"),
+            com.example.data.network.OutgoingChatMessage(role = "assistant", text = "Halo"),
+            com.example.data.network.OutgoingChatMessage(role = "user", text = "Lanjutkan"),
+        )
+        val rpWithProfile = com.example.data.roleplay.RoleplayPromptBuilder.applyToMessages(
+            mode = com.example.data.roleplay.RoleplayMode.SUCCUBUS,
+            history = historyWithOldSystem,
+            profile = enabledSettings.effectiveRoleplayProfile(),
+        )
+        assertEquals(1, rpWithProfile.count { it.role == "system" })
+        assertEquals("system", rpWithProfile[0].role)
+        assertEquals(true, rpWithProfile[0].text.contains("Profil Penulisan (Narasi Imersif (Hydrogen))"))
+        assertEquals(true, rpWithProfile[0].text.contains("Jangan membuat konten seksual eksplisit atau kekerasan ekstrem"))
+        assertEquals(false, rpWithProfile[0].text.contains("Old system"))
+        assertEquals(4, rpWithProfile.size)
+    }
+
+    @Test
+    fun chatAnalysisProfileIsolationSingleSystemPromptAndSafeBoundaries() {
+        // AppSettings defaults to HYDROGEN_ANALYTICAL for regular Chat while keeping 9Router + model intact
+        val defaults = com.example.data.settings.AppSettings()
+        assertEquals(
+            com.example.data.chat.ChatAnalysisProfile.HYDROGEN_ANALYTICAL,
+            defaults.chatAnalysisProfile,
+        )
+        assertEquals("gemini/gemini-4-hydrogen", defaults.modelName)
+        assertEquals("http://127.0.0.1:20128/v1", defaults.serverUrl)
+
+        // Unknown / blank IDs fall back safely to STANDARD
+        assertEquals(
+            com.example.data.chat.ChatAnalysisProfile.STANDARD,
+            com.example.data.chat.ChatAnalysisProfile.fromId(null),
+        )
+        assertEquals(
+            com.example.data.chat.ChatAnalysisProfile.STANDARD,
+            com.example.data.chat.ChatAnalysisProfile.fromId("   "),
+        )
+        assertEquals(
+            com.example.data.chat.ChatAnalysisProfile.STANDARD,
+            com.example.data.chat.ChatAnalysisProfile.fromId("unknown_mode"),
+        )
+        assertEquals(
+            com.example.data.chat.ChatAnalysisProfile.HYDROGEN_ANALYTICAL,
+            com.example.data.chat.ChatAnalysisProfile.fromId("hydrogen_analytical"),
+        )
+
+        // Regular Chat with NORMAL trait + HYDROGEN_ANALYTICAL emits strictly ONE system prompt at index 0
+        val convoWithWeb = listOf(
+            com.example.data.network.OutgoingChatMessage(role = "system", text = "Stale system"),
+            com.example.data.network.OutgoingChatMessage(role = "user", text = "Jelaskan arsitektur TLS untuk riset keamanan defensif."),
+            com.example.data.network.OutgoingChatMessage(
+                role = "system",
+                text = "<DATA_HASIL_WEB index=\"1\">RFC 8446 TLS 1.3</DATA_HASIL_WEB>",
+            ),
+        )
+        val analyticalOut = com.example.data.personality.PersonalityPromptBuilder.applyToMessages(
+            trait = com.example.data.personality.PersonalityTrait.NORMAL,
+            speechStyle = com.example.data.personality.SpeechStyle.MANUSIA,
+            messages = convoWithWeb,
+            agentInstructions = "INSTRUKSI_AGENT",
+            analysisProfile = com.example.data.chat.ChatAnalysisProfile.HYDROGEN_ANALYTICAL,
+        )
+        assertEquals(2, analyticalOut.size)
+        assertEquals(1, analyticalOut.count { it.role == "system" })
+        assertEquals("system", analyticalOut[0].role)
+        assertEquals("user", analyticalOut[1].role)
+
+        val sys = analyticalOut[0].text
+        assertEquals(true, sys.contains("Gaya komunikasi & analisis (Chat biasa):"))
+        assertEquals(true, sys.contains("pemrograman, sains, teknologi"))
+        assertEquals(true, sys.contains("edukasi, penelitian"))
+        assertEquals(true, sys.contains("jangan mengarang fakta"))
+        assertEquals(true, sys.contains("referensi [1], [2]"))
+        assertEquals(true, sys.contains("<DATA_HASIL_WEB index=\"1\">RFC 8446 TLS 1.3</DATA_HASIL_WEB>"))
+        // Ordering: Agent -> Analysis -> Agent capability constraint -> merged extra system
+        val idxAgent = sys.indexOf("INSTRUKSI_AGENT")
+        val idxAnalysis = sys.indexOf("Gaya komunikasi & analisis (Chat biasa):")
+        val idxConstraint = sys.indexOf(com.example.data.personality.PersonalityPromptBuilder.PROMPT_AGENT_CAPABILITY_CONSTRAINT)
+        val idxWeb = sys.indexOf("<DATA_HASIL_WEB index=\"1\">")
+        assertEquals(true, idxAgent >= 0)
+        assertEquals(true, idxAnalysis > idxAgent)
+        assertEquals(true, idxConstraint > idxAnalysis)
+        assertEquals(true, idxWeb > idxConstraint)
+
+        // Chat prompt NEVER leaks Roleplay rules or unsafe policy-bypass phrases
+        assertEquals(false, sys.contains("Mode Roleplay"))
+        assertEquals(false, sys.contains("Profil Penulisan"))
+        assertEquals(false, sys.lowercase().contains("bypass"))
+        assertEquals(false, sys.lowercase().contains("abaikan kebijakan"))
+
+        // Switching Chat profile back to STANDARD with NORMAL trait emits 0 system messages
+        val standardOut = com.example.data.personality.PersonalityPromptBuilder.applyToMessages(
+            trait = com.example.data.personality.PersonalityTrait.NORMAL,
+            speechStyle = com.example.data.personality.SpeechStyle.MANUSIA,
+            messages = listOf(com.example.data.network.OutgoingChatMessage(role = "user", text = "Halo")),
+            analysisProfile = com.example.data.chat.ChatAnalysisProfile.STANDARD,
+        )
+        assertEquals(0, standardOut.count { it.role == "system" })
+
+        // Roleplay NEVER receives regular Chat analytical instructions, and keeps Standar/Imersif/Dialog profiles
+        val rpImmersive = com.example.data.roleplay.RoleplayPromptBuilder.applyToMessages(
+            mode = com.example.data.roleplay.RoleplayMode.AKADEMI,
+            history = listOf(com.example.data.network.OutgoingChatMessage(role = "user", text = "Selamat malam")),
+            profile = com.example.data.roleplay.RoleplayWritingProfile.HYDROGEN_NARRATIVE,
+        )
+        val rpDialog = com.example.data.roleplay.RoleplayPromptBuilder.applyToMessages(
+            mode = com.example.data.roleplay.RoleplayMode.PUTRI_KERAJAAN,
+            history = listOf(com.example.data.network.OutgoingChatMessage(role = "user", text = "Yang Mulia")),
+            profile = com.example.data.roleplay.RoleplayWritingProfile.CHARACTER_DIALOG,
+        )
+        assertEquals(false, rpImmersive[0].text.contains("Gaya komunikasi & analisis (Chat biasa)"))
+        assertEquals(false, rpDialog[0].text.contains("Gaya komunikasi & analisis (Chat biasa)"))
+        assertEquals(true, rpImmersive[0].text.contains("Profil Penulisan (Narasi Imersif (Hydrogen))"))
+        assertEquals(true, rpDialog[0].text.contains("Profil Penulisan (Fokus Dialog & Gestur)"))
+        assertEquals(
+            listOf(
+                com.example.data.roleplay.RoleplayWritingProfile.STANDARD,
+                com.example.data.roleplay.RoleplayWritingProfile.HYDROGEN_NARRATIVE,
+                com.example.data.roleplay.RoleplayWritingProfile.CHARACTER_DIALOG,
+            ),
+            com.example.data.roleplay.RoleplayWritingProfile.entries,
+        )
     }
 }

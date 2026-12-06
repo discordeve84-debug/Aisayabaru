@@ -46,6 +46,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
@@ -57,6 +58,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -100,6 +103,7 @@ import coil.size.Size
 import com.example.R
 import com.example.data.local.RoleplayMessageEntity
 import com.example.data.roleplay.RoleplayMode
+import com.example.data.roleplay.RoleplayWritingProfile
 import com.example.ui.RouterStatus
 import com.example.ui.components.LoveMenuButton
 import com.example.ui.theme.PlayfairDisplayFontFamily
@@ -136,12 +140,18 @@ fun RoleplayScreen(
     onCancelSend: () -> Unit,
     onShowMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
+    roleplayProfileEnabled: Boolean = false,
+    roleplayWritingProfile: RoleplayWritingProfile = RoleplayWritingProfile.HYDROGEN_NARRATIVE,
+    onUpdateRoleplayProfile: (Boolean, RoleplayWritingProfile) -> Unit = { _, _ -> },
 ) {
     if (selectedMode == null) {
         RoleplayModeSelectScreen(
             onMenuClick = onMenuClick,
             onOpenSettings = onOpenSettings,
             onSelectMode = onSelectMode,
+            roleplayProfileEnabled = roleplayProfileEnabled,
+            roleplayWritingProfile = roleplayWritingProfile,
+            onUpdateRoleplayProfile = onUpdateRoleplayProfile,
             modifier = modifier,
         )
     } else {
@@ -162,6 +172,9 @@ fun RoleplayScreen(
             onSendMessage = onSendMessage,
             onCancelSend = onCancelSend,
             onShowMessage = onShowMessage,
+            roleplayProfileEnabled = roleplayProfileEnabled,
+            roleplayWritingProfile = roleplayWritingProfile,
+            onUpdateRoleplayProfile = onUpdateRoleplayProfile,
             modifier = modifier,
         )
     }
@@ -172,8 +185,12 @@ private fun RoleplayModeSelectScreen(
     onMenuClick: () -> Unit,
     onOpenSettings: () -> Unit,
     onSelectMode: (RoleplayMode) -> Unit,
+    roleplayProfileEnabled: Boolean,
+    roleplayWritingProfile: RoleplayWritingProfile,
+    onUpdateRoleplayProfile: (Boolean, RoleplayWritingProfile) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showProfileDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val bgRequest = remember(context) {
         ImageRequest.Builder(context)
@@ -273,6 +290,54 @@ private fun RoleplayModeSelectScreen(
                         .testTag("roleplay_title_text"),
                 )
 
+                val activeChipLabel = if (roleplayProfileEnabled) {
+                    roleplayWritingProfile.shortLabel
+                } else {
+                    "Standar"
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .minimumInteractiveComponentSize()
+                        .clip(CircleShape)
+                        .background(
+                            if (roleplayProfileEnabled) Color(0xCC2A0B1E) else Color(0x7A160612),
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = if (roleplayProfileEnabled) RoleplayAccent else Color.White.copy(alpha = 0.30f),
+                            shape = CircleShape,
+                        )
+                        .clickable { showProfileDialog = true }
+                        .padding(horizontal = 11.dp, vertical = 8.dp)
+                        .testTag("roleplay_profile_button"),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (roleplayProfileEnabled) StatusGreen else RoleplayMuted.copy(alpha = 0.65f),
+                                ),
+                        )
+                        Text(
+                            text = activeChipLabel,
+                            style = TextStyle(
+                                fontFamily = PlusJakartaFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 11.5.sp,
+                                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                            ),
+                            color = Color.White,
+                            maxLines = 1,
+                        )
+                    }
+                }
+
                 IconButton(
                     onClick = onOpenSettings,
                     modifier = Modifier
@@ -317,6 +382,15 @@ private fun RoleplayModeSelectScreen(
                 }
             }
         }
+    }
+
+    if (showProfileDialog) {
+        RoleplayProfileDialog(
+            enabled = roleplayProfileEnabled,
+            selectedProfile = roleplayWritingProfile,
+            onSave = onUpdateRoleplayProfile,
+            onDismiss = { showProfileDialog = false },
+        )
     }
 }
 
@@ -469,6 +543,9 @@ private fun RoleplayChatScreen(
     onSendMessage: () -> Unit,
     onCancelSend: () -> Unit,
     onShowMessage: (String) -> Unit,
+    roleplayProfileEnabled: Boolean,
+    roleplayWritingProfile: RoleplayWritingProfile,
+    onUpdateRoleplayProfile: (Boolean, RoleplayWritingProfile) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -476,10 +553,12 @@ private fun RoleplayChatScreen(
     val clipboard = LocalClipboardManager.current
     var menuExpanded by remember { mutableStateOf(false) }
     var showModeSwitcher by remember { mutableStateOf(false) }
+    var showProfileDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(mode.id) {
         menuExpanded = false
         showModeSwitcher = false
+        showProfileDialog = false
     }
 
     LaunchedEffect(messages.size, isSending) {
@@ -780,6 +859,11 @@ private fun RoleplayChatScreen(
                         exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Top),
                     ) {
                         RoleplayChatDropdownMenu(
+                            profileBadge = if (roleplayProfileEnabled) roleplayWritingProfile.shortLabel else "Standar",
+                            onOpenProfile = {
+                                menuExpanded = false
+                                showProfileDialog = true
+                            },
                             onResetChat = {
                                 menuExpanded = false
                                 onResetChat()
@@ -901,10 +985,21 @@ private fun RoleplayChatScreen(
             onDismiss = { showModeSwitcher = false },
         )
     }
+
+    if (showProfileDialog) {
+        RoleplayProfileDialog(
+            enabled = roleplayProfileEnabled,
+            selectedProfile = roleplayWritingProfile,
+            onSave = onUpdateRoleplayProfile,
+            onDismiss = { showProfileDialog = false },
+        )
+    }
 }
 
 @Composable
 private fun RoleplayChatDropdownMenu(
+    profileBadge: String,
+    onOpenProfile: () -> Unit,
     onResetChat: () -> Unit,
     onOpenSettings: () -> Unit,
     onSwitchMode: () -> Unit,
@@ -916,10 +1011,16 @@ private fun RoleplayChatDropdownMenu(
         border = BorderStroke(1.dp, RoleplayAccent.copy(alpha = 0.40f)),
         shadowElevation = 14.dp,
         modifier = Modifier
-            .width(204.dp)
+            .width(220.dp)
             .testTag("roleplay_more_dropdown"),
     ) {
         Column(modifier = Modifier.padding(6.dp)) {
+            RoleplayMenuActionRow(
+                icon = Icons.Rounded.AutoAwesome,
+                label = "Profil ($profileBadge)",
+                onClick = onOpenProfile,
+                testTag = "roleplay_menu_profile",
+            )
             RoleplayMenuActionRow(
                 icon = Icons.Rounded.Refresh,
                 label = "Reset chat",
@@ -1083,6 +1184,193 @@ private fun RoleplayModeSwitcherDialog(
                     TextButton(
                         onClick = onDismiss,
                         modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                        Text(
+                            text = "Tutup",
+                            style = TextStyle(
+                                fontFamily = PlusJakartaFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 13.5.sp,
+                            ),
+                            color = RoleplayAccent,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RoleplayProfileDialog(
+    enabled: Boolean,
+    selectedProfile: RoleplayWritingProfile,
+    onSave: (Boolean, RoleplayWritingProfile) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            shape = RoundedCornerShape(20.dp),
+            color = RoleplayCardBg,
+            border = BorderStroke(1.dp, RoleplayAccent.copy(alpha = 0.45f)),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("roleplay_profile_dialog"),
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(18.dp),
+            ) {
+                Text(
+                    text = "Profil Penulisan Roleplay",
+                    style = TextStyle(
+                        fontFamily = PlayfairDisplayFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 19.sp,
+                    ),
+                    color = RoleplayText,
+                )
+                Text(
+                    text = "Khusus untuk menu Roleplay pada pesan berikutnya. Chat biasa, model Gemini 4 Hydrogen, dan koneksi 9Router tidak berubah.",
+                    style = TextStyle(
+                        fontFamily = PlusJakartaFontFamily,
+                        fontSize = 12.sp,
+                        lineHeight = 16.5.sp,
+                    ),
+                    color = RoleplayMuted,
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0x55000000),
+                    border = BorderStroke(1.dp, RoleplayAccent.copy(alpha = 0.30f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                            Text(
+                                text = "Aktifkan profil khusus",
+                                style = TextStyle(
+                                    fontFamily = PlusJakartaFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 14.sp,
+                                ),
+                                color = RoleplayText,
+                            )
+                            Text(
+                                text = if (enabled) {
+                                    "Aktif: ${selectedProfile.title}"
+                                } else {
+                                    "Nonaktif (menggunakan Standar Roleplay)"
+                                },
+                                style = TextStyle(
+                                    fontFamily = PlusJakartaFontFamily,
+                                    fontSize = 11.5.sp,
+                                ),
+                                color = if (enabled) StatusGreen else RoleplayMuted,
+                            )
+                        }
+                        Switch(
+                            checked = enabled,
+                            onCheckedChange = { checked ->
+                                onSave(checked, selectedProfile)
+                            },
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = RoleplayAccent,
+                                uncheckedThumbColor = RoleplayMuted,
+                                uncheckedTrackColor = Color(0xFF1A0714),
+                                uncheckedBorderColor = RoleplayAccent.copy(alpha = 0.35f),
+                            ),
+                            modifier = Modifier.testTag("roleplay_profile_switch"),
+                        )
+                    }
+                }
+
+                RoleplayWritingProfile.selectableProfiles.forEach { item ->
+                    val isCurrent = enabled && item == selectedProfile
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (isCurrent) RoleplayAccent.copy(alpha = 0.16f) else Color(0x55000000),
+                        border = BorderStroke(
+                            width = 1.dp,
+                            color = if (isCurrent) RoleplayAccent else RoleplayAccent.copy(alpha = 0.28f),
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onSave(true, item) }
+                            .testTag("roleplay_profile_item_${item.id}"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = item.title,
+                                    style = TextStyle(
+                                        fontFamily = PlusJakartaFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 14.5.sp,
+                                    ),
+                                    color = RoleplayText,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (isCurrent) {
+                                    Text(
+                                        text = "Aktif",
+                                        style = TextStyle(
+                                            fontFamily = PlusJakartaFontFamily,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontSize = 11.5.sp,
+                                        ),
+                                        color = RoleplayAccent,
+                                    )
+                                }
+                            }
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = item.description,
+                                style = TextStyle(
+                                    fontFamily = PlusJakartaFontFamily,
+                                    fontSize = 12.sp,
+                                    lineHeight = 16.sp,
+                                ),
+                                color = RoleplayMuted,
+                            )
+                        }
+                    }
+                }
+
+                Text(
+                    text = "Hanya gaya penulisan naratif aman yang diterapkan; instruksi pelanggaran kebijakan dan konten berbahaya diabaikan.",
+                    style = TextStyle(
+                        fontFamily = PlusJakartaFontFamily,
+                        fontSize = 11.sp,
+                        lineHeight = 15.sp,
+                    ),
+                    color = RoleplayMuted.copy(alpha = 0.85f),
+                )
+
+                Row(
+                    horizontalArrangement = Arrangement.End,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    TextButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .minimumInteractiveComponentSize()
+                            .testTag("roleplay_profile_close_button"),
                     ) {
                         Text(
                             text = "Tutup",

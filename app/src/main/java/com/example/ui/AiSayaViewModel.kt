@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.data.agent.AgentLoadOutcome
 import com.example.data.agent.AgentProfile
 import com.example.data.agent.AgentRepository
+import com.example.data.chat.ChatAnalysisProfile
 import com.example.data.files.HermesFileCategory
 import com.example.data.files.HermesFileItem
 import com.example.data.files.HermesFileRepository
@@ -35,6 +36,7 @@ import com.example.data.personality.PersonalityTrait
 import com.example.data.personality.SpeechStyle
 import com.example.data.roleplay.RoleplayMode
 import com.example.data.roleplay.RoleplayPromptBuilder
+import com.example.data.roleplay.RoleplayWritingProfile
 import com.example.data.security.LastSecurityScanMeta
 import com.example.data.security.ScanCardStatus
 import com.example.data.security.SecurityCheckId
@@ -1038,6 +1040,25 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         _isWebSearchEnabled.update { !it }
     }
 
+    fun toggleChatAnalysisProfile() {
+        val next = if (settings.value.chatAnalysisProfile == ChatAnalysisProfile.HYDROGEN_ANALYTICAL) {
+            ChatAnalysisProfile.STANDARD
+        } else {
+            ChatAnalysisProfile.HYDROGEN_ANALYTICAL
+        }
+        viewModelScope.launch {
+            settingsRepository.saveChatAnalysisProfile(next)
+            TermuxLogger.info("Chat", "Mode Chat: ${next.title}")
+            _snackbarEvents.tryEmit(
+                if (next == ChatAnalysisProfile.HYDROGEN_ANALYTICAL) {
+                    "Mode Analitis (Hydrogen) aktif untuk Chat"
+                } else {
+                    "Mode Standar aktif untuk Chat"
+                },
+            )
+        }
+    }
+
     fun sendMessage() {
         val rawText = _chatInput.value.trim()
         val currentAttachments = _pendingAttachments.value
@@ -1201,6 +1222,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                     speechStyle = latestSettings.personalitySpeechStyle,
                     messages = rawOutgoingMessages,
                     agentInstructions = activeAgentInstructions,
+                    analysisProfile = latestSettings.chatAnalysisProfile,
                 )
 
                 val result = apiClient.sendChatCompletion(
@@ -1333,6 +1355,28 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         _isRoleplaySending.value = false
     }
 
+    fun updateRoleplayWritingProfile(
+        enabled: Boolean,
+        profile: RoleplayWritingProfile,
+    ) {
+        viewModelScope.launch {
+            settingsRepository.saveRoleplayProfileConfig(enabled = enabled, profile = profile)
+            val effective = if (enabled && profile != RoleplayWritingProfile.STANDARD) {
+                profile
+            } else {
+                RoleplayWritingProfile.STANDARD
+            }
+            TermuxLogger.info("Roleplay", "Profil penulisan Roleplay: ${effective.title}")
+            _snackbarEvents.tryEmit(
+                if (effective == RoleplayWritingProfile.STANDARD) {
+                    "Profil Roleplay: Standar"
+                } else {
+                    "Profil Roleplay aktif: ${effective.shortLabel}"
+                },
+            )
+        }
+    }
+
     fun sendRoleplayMessage() {
         val mode = _selectedRoleplayMode.value ?: return
         val rawText = _roleplayInput.value.trim()
@@ -1360,6 +1404,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                 val outgoingMessages = RoleplayPromptBuilder.applyToMessages(
                     mode = mode,
                     history = historyOutgoing,
+                    profile = currentSettings.effectiveRoleplayProfile(),
                 )
 
                 val result = apiClient.sendChatCompletion(
