@@ -193,10 +193,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `drawer asset exists and version matches 3_8_0`() {
+    fun `drawer and home slide assets exist and version matches 3_8_1`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(33, BuildConfig.VERSION_CODE)
-        assertEquals("3.8.0-debug", BuildConfig.VERSION_NAME)
+        assertEquals(34, BuildConfig.VERSION_CODE)
+        assertEquals("3.8.1-debug", BuildConfig.VERSION_NAME)
 
         val appDrawables = listOf(
             R.drawable.header_1,
@@ -212,6 +212,19 @@ class ExampleRobolectricTest {
 
         val menuAssets = context.assets.list("menu")?.toSet().orEmpty()
         assertEquals(true, menuAssets.contains("navigation_drawer.html"))
+        assertEquals(true, menuAssets.contains("home_banner_slide.html"))
+        assertEquals(true, menuAssets.contains("home_side_slide.html"))
+
+        val bannerHtml = context.assets.open("menu/home_banner_slide.html").bufferedReader().use { it.readText() }
+        assertEquals(true, bannerHtml.contains("id=\"s1\""))
+        assertEquals(true, bannerHtml.contains("data:image/png;base64"))
+        assertEquals(true, bannerHtml.contains("window.SlideControl=Slider("))
+
+        val sideHtml = context.assets.open("menu/home_side_slide.html").bufferedReader().use { it.readText() }
+        assertEquals(true, sideHtml.contains("id=\"s2\""))
+        assertEquals(true, sideHtml.contains("data:image/png;base64"))
+        assertEquals(true, sideHtml.contains("window.SlideControl=Slider("))
+
         val drawerHtml = context.assets.open("menu/navigation_drawer.html").bufferedReader().use { it.readText() }
         assertEquals(true, drawerHtml.contains("AI Saya 3.7.3 - Navigation Drawer"))
         assertEquals(true, drawerHtml.contains("touch-action:none"))
@@ -306,7 +319,7 @@ class ExampleRobolectricTest {
             currentVersionName = BuildConfig.VERSION_NAME,
         )
         assertEquals(true, upgradeClear)
-        assertEquals("3.8.0-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
+        assertEquals("3.8.1-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
 
         val postUpgradeClear = com.example.ui.components.DrawerWebViewCacheManager.clearCacheIfVersionChanged(
             context = context,

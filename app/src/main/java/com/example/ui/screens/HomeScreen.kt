@@ -1,6 +1,12 @@
 package com.example.ui.screens
 
+import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Outline
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
@@ -28,9 +34,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.PagerDefaults
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -39,11 +42,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,8 +65,6 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -81,10 +82,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.CachePolicy
 import coil.request.ImageRequest
@@ -93,6 +95,7 @@ import com.example.R
 import com.example.data.home.CountdownCalculator
 import com.example.data.home.HoroscopeCalculator
 import com.example.data.home.ZodiacSign
+import com.example.data.security.MenuWebViewConfig
 import com.example.data.settings.AppSettings
 import com.example.data.settings.CountdownItemConfig
 import com.example.data.settings.LastUsedMenu
@@ -101,6 +104,7 @@ import com.example.ui.components.CountdownEditSheet
 import com.example.ui.components.DmSansFontFamily
 import com.example.ui.components.HomeIcons
 import com.example.ui.components.LoveMenuButton
+import com.example.ui.components.MenuWebViewController
 import com.example.ui.components.SharedRouterStatusPill
 import com.example.ui.theme.AppMotion
 import com.example.ui.theme.MagentaAccentText
@@ -111,7 +115,6 @@ import com.example.ui.theme.StatusError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 
@@ -119,10 +122,6 @@ object HomeImagePreloader {
     fun preload(context: Context) {
         val loader = context.imageLoader
         val targets = listOf(
-            R.drawable.header_1 to Size.ORIGINAL,
-            R.drawable.header_2 to Size.ORIGINAL,
-            R.drawable.gambar_samping_1 to Size.ORIGINAL,
-            R.drawable.gambar_samping_2 to Size.ORIGINAL,
             R.drawable.drawer_bg to Size(540, 960),
             R.drawable.latar_pengaturan_tanpa_gelap to Size(540, 959),
             R.drawable.latar_halaman to Size(540, 1200),
@@ -183,6 +182,8 @@ fun HomeScreen(
     ) -> Unit,
     modifier: Modifier = Modifier,
     pauseBackgroundUpdates: Boolean = false,
+    bannerSlideController: MenuWebViewController = remember { MenuWebViewController() },
+    sideSlideController: MenuWebViewController = remember { MenuWebViewController() },
 ) {
     val recentMenus = remember(settings.recentMenus) {
         (settings.recentMenus + LastUsedMenu.DEFAULT_RECENT_MENUS).distinct().take(3)
@@ -373,8 +374,9 @@ fun HomeScreen(
 
                 Spacer(modifier = Modifier.height(gapAfterTop))
 
-                // 2. Banner slider 16:9 persis tanpa crop, diskalakan proporsional bila layar pendek
+                // 2. Banner slider 16:9 berbasis HTML tanpa crop, diskalakan proporsional bila layar pendek
                 SwipeableHeaderCard(
+                    controller = bannerSlideController,
                     pauseBackgroundUpdates = pauseBackgroundUpdates,
                     modifier = Modifier
                         .width(scaledWidth)
@@ -466,6 +468,7 @@ fun HomeScreen(
                         )
                     }
                     RightImageSliderCard(
+                        controller = sideSlideController,
                         pauseBackgroundUpdates = pauseBackgroundUpdates,
                         modifier = Modifier
                             .width(rightColWidth)
@@ -535,59 +538,12 @@ fun HomeScreen(
 
 @Composable
 private fun SwipeableHeaderCard(
+    controller: MenuWebViewController,
     pauseBackgroundUpdates: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(pageCount = { 2 })
-    var isTouching by remember { mutableStateOf(false) }
-
-    LaunchedEffect(
-        lifecycleOwner,
-        pauseBackgroundUpdates,
-        isTouching,
-        pagerState.isScrollInProgress,
-        pagerState.currentPage,
-    ) {
-        if (pauseBackgroundUpdates || isTouching || pagerState.isScrollInProgress) {
-            return@LaunchedEffect
-        }
-        if (AppMotion.isReduceMotionEnabled(context)) {
-            return@LaunchedEffect
-        }
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            delay(5_000L)
-            if (!AppMotion.isReduceMotionEnabled(context) && !isTouching && !pagerState.isScrollInProgress) {
-                val nextPage = (pagerState.currentPage + 1) % 2
-                pagerState.animateScrollToPage(
-                    page = nextPage,
-                    animationSpec = AppMotion.tweenSpec(context, 450),
-                )
-            }
-        }
-    }
-
-    val cardShape = RoundedCornerShape(18.dp)
-    val headerRequest0 = remember(context) {
-        ImageRequest.Builder(context)
-            .data(R.drawable.header_1)
-            .size(Size.ORIGINAL)
-            .dispatcher(Dispatchers.IO)
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .crossfade(false)
-            .build()
-    }
-    val headerRequest1 = remember(context) {
-        ImageRequest.Builder(context)
-            .data(R.drawable.header_2)
-            .size(Size.ORIGINAL)
-            .dispatcher(Dispatchers.IO)
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .crossfade(false)
-            .build()
-    }
+    val cornerRadius = 18.dp
+    val cardShape = RoundedCornerShape(cornerRadius)
 
     Box(
         modifier = modifier
@@ -600,32 +556,18 @@ private fun SwipeableHeaderCard(
             )
             .clip(cardShape)
             .background(Color(0xFF1A0716))
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        isTouching = event.changes.any { it.pressed }
-                    }
-                }
-            }
             .testTag("home_header_pager"),
     ) {
-        HorizontalPager(
-            state = pagerState,
-            beyondViewportPageCount = 1,
-            flingBehavior = PagerDefaults.flingBehavior(
-                state = pagerState,
-                snapPositionalThreshold = 0.18f,
-            ),
-            modifier = Modifier.fillMaxSize(),
-        ) { page ->
-            AsyncImage(
-                model = if (page == 0) headerRequest0 else headerRequest1,
-                contentDescription = "Ilustrasi header ${page + 1}",
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+        HtmlSlideWebView(
+            controller = controller,
+            targetUrl = MenuWebViewConfig.HOME_BANNER_SLIDE_URL,
+            cornerRadius = cornerRadius,
+            paused = pauseBackgroundUpdates,
+            contentDesc = "Slider ilustrasi header",
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("home_header_webview"),
+        )
 
         // Sapaan tanpa kotak latar, pasif (tidak menangkap sentuhan)
         GreetingBannerText(
@@ -635,22 +577,7 @@ private fun SwipeableHeaderCard(
                 .padding(top = 8.dp, end = 11.dp),
         )
 
-        PagerDotIndicator(
-            pageCount = 2,
-            currentPage = pagerState.currentPage,
-            tagPrefix = "home_header",
-            onSelectPage = { targetPage ->
-                scope.launch {
-                    val spec = AppMotion.tweenSpec<Float>(context, 320)
-                    pagerState.animateScrollToPage(targetPage, animationSpec = spec)
-                }
-            },
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 4.dp),
-        )
-
-        // Overlay border pink di atas gambar agar rasio 16:9 gambar tetap persis tanpa terpotong
+        // Overlay border pink di atas WebView agar rasio 16:9 gambar tetap persis tanpa terpotong
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1386,59 +1313,12 @@ private fun HoroscopeMoneyIcon(modifier: Modifier = Modifier) {
 
 @Composable
 private fun RightImageSliderCard(
+    controller: MenuWebViewController,
     pauseBackgroundUpdates: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-    val lifecycleOwner = LocalLifecycleOwner.current
-    val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(pageCount = { 2 })
-    var isTouching by remember { mutableStateOf(false) }
-
-    LaunchedEffect(
-        lifecycleOwner,
-        pauseBackgroundUpdates,
-        isTouching,
-        pagerState.isScrollInProgress,
-        pagerState.currentPage,
-    ) {
-        if (pauseBackgroundUpdates || isTouching || pagerState.isScrollInProgress) {
-            return@LaunchedEffect
-        }
-        if (AppMotion.isReduceMotionEnabled(context)) {
-            return@LaunchedEffect
-        }
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            delay(6_500L)
-            if (!AppMotion.isReduceMotionEnabled(context) && !isTouching && !pagerState.isScrollInProgress) {
-                val nextPage = (pagerState.currentPage + 1) % 2
-                pagerState.animateScrollToPage(
-                    page = nextPage,
-                    animationSpec = AppMotion.tweenSpec(context, 450),
-                )
-            }
-        }
-    }
-
-    val cardShape = RoundedCornerShape(18.dp)
-    val sideRequest0 = remember(context) {
-        ImageRequest.Builder(context)
-            .data(R.drawable.gambar_samping_1)
-            .size(Size.ORIGINAL)
-            .dispatcher(Dispatchers.IO)
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .crossfade(false)
-            .build()
-    }
-    val sideRequest1 = remember(context) {
-        ImageRequest.Builder(context)
-            .data(R.drawable.gambar_samping_2)
-            .size(Size.ORIGINAL)
-            .dispatcher(Dispatchers.IO)
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .crossfade(false)
-            .build()
-    }
+    val cornerRadius = 18.dp
+    val cardShape = RoundedCornerShape(cornerRadius)
 
     Box(
         modifier = modifier
@@ -1450,49 +1330,20 @@ private fun RightImageSliderCard(
             )
             .clip(cardShape)
             .background(Color(0xFF1A0716))
-            .pointerInput(Unit) {
-                awaitPointerEventScope {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        isTouching = event.changes.any { it.pressed }
-                    }
-                }
-            }
             .testTag("home_right_slider_pager"),
     ) {
-        HorizontalPager(
-            state = pagerState,
-            beyondViewportPageCount = 1,
-            flingBehavior = PagerDefaults.flingBehavior(
-                state = pagerState,
-                snapPositionalThreshold = 0.18f,
-            ),
-            modifier = Modifier.fillMaxSize(),
-        ) { page ->
-            AsyncImage(
-                model = if (page == 0) sideRequest0 else sideRequest1,
-                contentDescription = "Slider kanan ${page + 1}",
-                contentScale = ContentScale.FillBounds,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
-
-        PagerDotIndicator(
-            pageCount = 2,
-            currentPage = pagerState.currentPage,
-            tagPrefix = "home_right_slider",
-            onSelectPage = { targetPage ->
-                scope.launch {
-                    val spec = AppMotion.tweenSpec<Float>(context, 320)
-                    pagerState.animateScrollToPage(targetPage, animationSpec = spec)
-                }
-            },
+        HtmlSlideWebView(
+            controller = controller,
+            targetUrl = MenuWebViewConfig.HOME_SIDE_SLIDE_URL,
+            cornerRadius = cornerRadius,
+            paused = pauseBackgroundUpdates,
+            contentDesc = "Slider ilustrasi kanan",
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 4.dp),
+                .fillMaxSize()
+                .testTag("home_right_slider_webview"),
         )
 
-        // Overlay border pink di atas gambar agar rasio 9:16 gambar tetap persis tanpa terpotong
+        // Overlay border pink di atas WebView agar rasio 9:16 gambar tetap persis tanpa terpotong
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1501,51 +1352,88 @@ private fun RightImageSliderCard(
     }
 }
 
+@SuppressLint("ClickableViewAccessibility")
 @Composable
-private fun PagerDotIndicator(
-    pageCount: Int,
-    currentPage: Int,
-    tagPrefix: String,
-    onSelectPage: (Int) -> Unit,
+private fun HtmlSlideWebView(
+    controller: MenuWebViewController,
+    targetUrl: String,
+    cornerRadius: Dp,
+    paused: Boolean,
+    contentDesc: String,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val widthSpec = remember(context) { AppMotion.tweenSpec<Dp>(context, 240) }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val cornerRadiusPx = with(LocalDensity.current) { cornerRadius.toPx() }
+    var pageReady by remember(controller) { mutableStateOf(false) }
+    var isStarted by remember(lifecycleOwner) {
+        mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED))
+    }
 
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.padding(vertical = 3.dp, horizontal = 6.dp),
-    ) {
-        for (index in 0 until pageCount) {
-            val isSelected = index == currentPage
-            val width by androidx.compose.animation.core.animateDpAsState(
-                targetValue = if (isSelected) 20.dp else 6.dp,
-                animationSpec = widthSpec,
-                label = "dot_width_$index",
-            )
-            val color = if (isSelected) HomePinkAccent else Color.White.copy(alpha = 0.55f)
-            val interactionSource = remember { MutableInteractionSource() }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .clickable(
-                        interactionSource = interactionSource,
-                        indication = null,
-                        onClick = { onSelectPage(index) },
-                    )
-                    .padding(vertical = 4.dp)
-                    .semantics { contentDescription = "Slide ${index + 1}" }
-                    .testTag("${tagPrefix}_dot_$index"),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(width)
-                        .height(6.dp)
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(color),
-                )
-            }
+    DisposableEffect(controller) {
+        controller.setOnPageReadyListener {
+            pageReady = true
+        }
+        onDispose {
+            controller.setOnPageReadyListener(null)
         }
     }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, _ ->
+            isStarted = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    val effectivePaused = paused || !isStarted || AppMotion.isReduceMotionEnabled(context)
+
+    LaunchedEffect(controller, pageReady, effectivePaused) {
+        if (pageReady) {
+            controller.evaluateJs(
+                "if(window.SlideControl&&window.SlideControl.setPaused){window.SlideControl.setPaused($effectivePaused);}",
+            )
+        }
+    }
+
+    AndroidView(
+        factory = { ctx ->
+            controller.obtainWebView(
+                context = ctx,
+                targetUrl = targetUrl,
+            ).apply {
+                layoutParams = ViewGroup.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                )
+                contentDescription = contentDesc
+                clipToOutline = true
+                outlineProvider = object : ViewOutlineProvider() {
+                    override fun getOutline(view: View, outline: Outline) {
+                        outline.setRoundRect(0, 0, view.width, view.height, cornerRadiusPx)
+                    }
+                }
+                setOnTouchListener { v, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE -> {
+                            v.parent?.requestDisallowInterceptTouchEvent(true)
+                        }
+                    }
+                    false
+                }
+            }
+        },
+        update = { wv ->
+            wv.contentDescription = contentDesc
+            wv.clipToOutline = true
+            wv.invalidateOutline()
+            if (!wv.url.isNullOrEmpty() && wv.url != targetUrl) {
+                wv.loadUrl(targetUrl)
+            }
+        },
+        modifier = modifier,
+    )
 }
