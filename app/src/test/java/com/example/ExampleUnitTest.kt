@@ -843,13 +843,13 @@ class ExampleUnitTest {
     fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 3.7.9 (debug)
-        assertEquals(32, BuildConfig.VERSION_CODE)
-        assertEquals("3.7.9-debug", BuildConfig.VERSION_NAME)
+        // Version 3.8.0 (debug)
+        assertEquals(33, BuildConfig.VERSION_CODE)
+        assertEquals("3.8.0-debug", BuildConfig.VERSION_NAME)
 
         // Drawer URL includes version query param and passes bridge whitelist
         val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
-        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=3.7.9-debug", drawerUrl)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=3.8.0-debug", drawerUrl)
         assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
         // Width follows min(84vw, 360dp)
@@ -938,7 +938,7 @@ class ExampleUnitTest {
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.ROLEPLAY_STATS_URL))
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.GITHUB_URL))
         assertEquals("file:///android_asset/menu/github.html", webCfg.GITHUB_URL)
-        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("3.7.9-debug")))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("3.8.0-debug")))
         assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))

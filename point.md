@@ -1,6 +1,6 @@
 # Catatan Perubahan AI Saya
 
-## v3.7.9
+## v3.8.0
 - **Menu Pengaturan (Horoskop & Latar Kedua)**:
   - Menambahkan kartu ungu **Horoskop** tepat setelah *Limit token roleplay hari ini* dan sebelum bagian *Chat biasa (9Router)*.
   - Menyediakan 12 tombol zodiak (Aries hingga Pisces) dalam grid 4 kolom; pilihan zodiak langsung tersimpan ke penyimpanan aplikasi (`SettingsRepository`).
