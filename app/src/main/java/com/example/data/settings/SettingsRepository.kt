@@ -13,6 +13,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.R
 import com.example.data.chat.ChatAnalysisProfile
+import com.example.data.home.ZodiacSign
 import com.example.data.personality.PersonalityTrait
 import com.example.data.personality.SpeechStyle
 import com.example.data.roleplay.RoleplayWritingProfile
@@ -147,6 +148,7 @@ data class AppSettings(
     val roleplayProfileEnabled: Boolean = false,
     val roleplayWritingProfile: RoleplayWritingProfile = RoleplayWritingProfile.HYDROGEN_NARRATIVE,
     val chatAnalysisProfile: ChatAnalysisProfile = ChatAnalysisProfile.HYDROGEN_ANALYTICAL,
+    val selectedZodiacId: String? = null,
 ) {
     fun effectiveRoleplayProfile(): RoleplayWritingProfile =
         if (roleplayProfileEnabled) roleplayWritingProfile else RoleplayWritingProfile.STANDARD
@@ -228,6 +230,7 @@ class SettingsRepository(
         val ROLEPLAY_PROFILE_ENABLED = booleanPreferencesKey("roleplay_profile_enabled")
         val ROLEPLAY_WRITING_PROFILE = stringPreferencesKey("roleplay_writing_profile")
         val CHAT_ANALYSIS_PROFILE = stringPreferencesKey("chat_analysis_profile")
+        val SELECTED_ZODIAC_ID = stringPreferencesKey("selected_zodiac_id")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -323,6 +326,7 @@ class SettingsRepository(
             roleplayProfileEnabled = prefs[Keys.ROLEPLAY_PROFILE_ENABLED] ?: false,
             roleplayWritingProfile = parsedRoleplayProfile,
             chatAnalysisProfile = parsedChatProfile,
+            selectedZodiacId = ZodiacSign.fromIdOrNull(prefs[Keys.SELECTED_ZODIAC_ID])?.id,
         )
     }
 
@@ -461,6 +465,13 @@ class SettingsRepository(
     suspend fun saveChatAnalysisProfile(profile: ChatAnalysisProfile) {
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.CHAT_ANALYSIS_PROFILE] = profile.id
+        }
+    }
+
+    suspend fun saveHoroscopeSign(signId: String) {
+        val sign = ZodiacSign.fromIdOrNull(signId) ?: return
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.SELECTED_ZODIAC_ID] = sign.id
         }
     }
 

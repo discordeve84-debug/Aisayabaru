@@ -7,6 +7,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +33,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -123,7 +126,7 @@ import com.example.ui.theme.MagentaText
 import com.example.ui.theme.MagentaTextMuted
 import com.example.ui.theme.StatusError
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
@@ -154,10 +157,14 @@ fun SettingsScreen(
     onOpenGithub: () -> Unit = {},
     todayRoleplayUsedTokens: Long = 0L,
     onRoleplayDailyTokenLimitChange: (String) -> Unit = {},
+    onSelectHoroscope: (String) -> Unit = {},
+    scrollToHoroscope: Boolean = false,
+    onConsumedScrollToHoroscope: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val horoscopeBringIntoView = remember { BringIntoViewRequester() }
     var apiKeyVisible by remember { mutableStateOf(false) }
     var pendingRationaleMode by rememberSaveable { mutableStateOf<LocationMode?>(null) }
     var pendingLauncherMode by rememberSaveable { mutableStateOf<LocationMode?>(null) }
@@ -166,7 +173,7 @@ fun SettingsScreen(
         BuildConfig.VERSION_NAME.takeIf { it.isNotBlank() } ?: runCatching {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "3.7.8" }
+        }.getOrNull().orEmpty().ifBlank { "3.7.9" }
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -187,6 +194,14 @@ fun SettingsScreen(
         onLocationSettingsVisible()
     }
 
+    LaunchedEffect(scrollToHoroscope) {
+        if (scrollToHoroscope) {
+            kotlinx.coroutines.delay(80L)
+            horoscopeBringIntoView.bringIntoView()
+            onConsumedScrollToHoroscope()
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -204,11 +219,11 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(SettingsPalette.BgDark),
     ) {
-        // Fixed background (does not scroll): crop, decoded at bounded size via Coil cache
+        // Fixed background (does not scroll): background-kedua (58% top / cover) matching HTML overlay
         val bgRequest = remember(context) {
             ImageRequest.Builder(context)
-                .data(R.drawable.latar_pengaturan_succubus)
-                .size(Size(540, 959))
+                .data(R.drawable.drawer_bg)
+                .size(Size(540, 960))
                 .memoryCachePolicy(CachePolicy.ENABLED)
                 .crossfade(false)
                 .build()
@@ -217,7 +232,7 @@ fun SettingsScreen(
             model = bgRequest,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alignment = BiasAlignment(horizontalBias = 0f, verticalBias = -0.64f),
+            alignment = BiasAlignment(horizontalBias = 0.16f, verticalBias = -1f),
             modifier = Modifier.fillMaxSize(),
         )
         Box(
@@ -225,9 +240,9 @@ fun SettingsScreen(
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        0.00f to SettingsPalette.BgDark.copy(alpha = 0.28f),
-                        0.48f to SettingsPalette.BgDark.copy(alpha = 0.58f),
-                        1.00f to SettingsPalette.BgDark.copy(alpha = 0.76f),
+                        0.00f to Color(0xA312060F),
+                        0.35f to Color(0xD612060F),
+                        1.00f to Color(0xEB12060F),
                     ),
                 ),
         )
@@ -265,7 +280,16 @@ fun SettingsScreen(
                     onLimitInputChange = onRoleplayDailyTokenLimitChange,
                 )
 
-                // 3. Kolom 9Router & Hermes (tanpa kartu)
+                // 3. Kartu ungu "Horoskop" (12 tombol zodiak)
+                Spacer(modifier = Modifier.height(12.dp))
+                SettingsHoroscopeCard(
+                    selectedZodiacId = settings.selectedZodiacId,
+                    onSelectZodiac = onSelectHoroscope,
+                    modifier = Modifier.bringIntoViewRequester(horoscopeBringIntoView),
+                )
+
+                // 4. Bagian "Chat biasa (9Router)" & kolom 9Router / Hermes
+                SettingsSectionHeader("Chat biasa (9Router)")
                 SettingsFieldLabel("Alamat 9Router")
                 SettingsRoundedInput(
                     value = draft.serverUrl,
@@ -376,22 +400,8 @@ fun SettingsScreen(
                     onCheckedChange = onAutoStopOnCloseChange,
                 )
 
-                // 5. Bagian "Lokasi"
-                Spacer(modifier = Modifier.height(18.dp))
-                Text(
-                    text = "Lokasi",
-                    fontFamily = DmSansFontFamily,
-                    fontSize = 15.sp,
-                    color = SettingsPalette.TextLabel,
-                    style = TextStyle(
-                        shadow = Shadow(
-                            color = Color.Black,
-                            offset = Offset(0f, 1.5f),
-                            blurRadius = 6f,
-                        ),
-                    ),
-                    modifier = Modifier.padding(horizontal = 2.dp),
-                )
+                // 6. Bagian "Lokasi"
+                SettingsSectionHeader("Lokasi")
                 Spacer(modifier = Modifier.height(8.dp))
                 LocationSettingsSection(
                     selectedMode = settings.locationMode,
@@ -643,6 +653,24 @@ private fun SettingsScrollingHeader(
             color = SettingsPalette.CardBorder,
         )
     }
+}
+
+@Composable
+private fun SettingsSectionHeader(text: String) {
+    Text(
+        text = text,
+        fontFamily = DmSansFontFamily,
+        fontSize = 15.sp,
+        color = SettingsPalette.TextLabel,
+        style = TextStyle(
+            shadow = Shadow(
+                color = Color.Black,
+                offset = Offset(0f, 1.5f),
+                blurRadius = 6f,
+            ),
+        ),
+        modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 18.dp),
+    )
 }
 
 @Composable

@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,13 +29,11 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -46,9 +43,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
@@ -58,20 +55,30 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size as ComposeSize
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
@@ -84,6 +91,8 @@ import coil.request.ImageRequest
 import coil.size.Size
 import com.example.R
 import com.example.data.home.CountdownCalculator
+import com.example.data.home.HoroscopeCalculator
+import com.example.data.home.ZodiacSign
 import com.example.data.settings.AppSettings
 import com.example.data.settings.CountdownItemConfig
 import com.example.data.settings.LastUsedMenu
@@ -102,18 +111,20 @@ import com.example.ui.theme.StatusError
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 object HomeImagePreloader {
     fun preload(context: Context) {
         val loader = context.imageLoader
         val targets = listOf(
-            R.drawable.header_1 to Size(960, 540),
-            R.drawable.header_2 to Size(960, 540),
-            R.drawable.gambar_samping_1 to Size(420, 746),
-            R.drawable.gambar_samping_2 to Size(420, 746),
+            R.drawable.header_1 to Size.ORIGINAL,
+            R.drawable.header_2 to Size.ORIGINAL,
+            R.drawable.gambar_samping_1 to Size.ORIGINAL,
+            R.drawable.gambar_samping_2 to Size.ORIGINAL,
+            R.drawable.drawer_bg to Size(540, 960),
             R.drawable.latar_pengaturan_tanpa_gelap to Size(540, 959),
-            R.drawable.latar_pengaturan_succubus to Size(540, 959),
             R.drawable.latar_halaman to Size(540, 1200),
         )
         targets.forEach { (resId, targetSize) ->
@@ -129,30 +140,23 @@ object HomeImagePreloader {
     }
 }
 
-private val HomeBgFallback = Color(0xFF100713)
-private val HomeBgLinearTop = Color(0x7A0A020E)
-private val HomeBgLinearMid = Color(0x8F0C0311)
-private val HomeBgLinearBottom = Color(0xE00A020E)
-private val HomeBgRadialMid = Color(0x1F0C020F)
-private val HomeBgRadialEdge = Color(0x9407010A)
+private val HomeBgFallback = Color(0xFF160613)
+private val HomeBgLinearTop = Color(0x1A140312)
+private val HomeBgLinearMid = Color(0x8C140312)
+private val HomeBgLinearBottom = Color(0xD90E020D)
 
-private val HomePinkAccent = Color(0xFFFF5CAB)
+private val HomePinkAccent = Color(0xFFFF5FB8)
 private val HomePinkTitle = Color(0xFFFF8CC6)
 private val HomeKafkaTitle = Color(0xFFFFD9EF)
 private val HomeKafkaTitleShadow = Color(0xFFFF50BE).copy(alpha = 0.55f)
-private val HomePinkIcon = Color(0xFFFF6FB5)
 private val HomePinkGlow = Color(0x66FF2F92)
 private val HomeCardBorder = Color(0x8CB43C8C)
-private val HomePrevBorder = Color(0xFF6E2352)
-private val HomePrevBg = Color(0xCC240D1E)
 
 private val HomeMainText = Color(0xFFFBEAF3)
 private val HomeCountdownNameText = Color(0xFFB89AAD)
 private val HomeDayUnitText = Color(0xFFA88B9D)
 private val HomeCountdownIconTint = Color(0xFFCBA1BF)
-private val HomePrevTitleText = Color(0xFFA8869B)
 private val HomePrevItemText = Color(0xFFE6CFDC)
-private val HomeContinueText = Color(0xFFFFD6EA)
 private val HomeEditIconTint = Color(0xFFD9BFD0)
 
 @Composable
@@ -166,6 +170,7 @@ fun HomeScreen(
     onCheckStatus: () -> Unit,
     onStartChat: () -> Unit,
     onOpenLastUsedMenu: (LastUsedMenu) -> Unit,
+    onOpenHoroscopeSettings: () -> Unit = {},
     onSaveCountdown: (
         cardIndex: Int,
         name: String,
@@ -192,12 +197,12 @@ fun HomeScreen(
             .background(HomeBgFallback)
             .then(modifier),
     ) {
-        // Latar menu utama edge-to-edge (posisi center 28% + gradient & radial vignette)
+        // Latar menu utama background-kedua (center/cover + gradient overlay)
         Image(
-            painter = painterResource(id = R.drawable.latar_halaman),
+            painter = painterResource(id = R.drawable.drawer_bg),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alignment = BiasAlignment(horizontalBias = 0f, verticalBias = -0.44f),
+            alignment = Alignment.Center,
             modifier = Modifier.fillMaxSize(),
         )
         Box(
@@ -207,17 +212,8 @@ fun HomeScreen(
                     drawRect(
                         brush = Brush.verticalGradient(
                             0.00f to HomeBgLinearTop,
-                            0.42f to HomeBgLinearMid,
+                            0.60f to HomeBgLinearMid,
                             1.00f to HomeBgLinearBottom,
-                        ),
-                    )
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            0.00f to Color.Transparent,
-                            0.48f to HomeBgRadialMid,
-                            1.00f to HomeBgRadialEdge,
-                            center = Offset(size.width * 0.50f, size.height * 0.24f),
-                            radius = maxOf(size.width, size.height) * 0.78f,
                         ),
                     )
                 },
@@ -231,23 +227,66 @@ fun HomeScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding(),
         ) {
-            val containerMinHeight = maxHeight
+            val viewWidth = maxWidth
+            val viewHeight = maxHeight
+            val baseContentWidth = (viewWidth - 34.dp).coerceAtLeast(220.dp)
+            val isCompactHeight = viewHeight < 660.dp
+            val isUltraCompactHeight = viewHeight < 560.dp
+
+            val topPad = if (isCompactHeight) 2.dp else 6.dp
+            val topBarHeight = if (isCompactHeight) 44.dp else 48.dp
+            val alertExtra = when {
+                termuxPermissionDenied -> 64.dp
+                termuxErrorMessage != null -> 28.dp
+                else -> 0.dp
+            }
+            val gapAfterTop = if (isCompactHeight) 4.dp else 6.dp
+            val gapBeforeLabel = if (isCompactHeight) 6.dp else 11.dp
+            val labelHeight = if (isCompactHeight) 16.dp else 18.dp
+            val gapAfterLabel = if (isCompactHeight) 4.dp else 6.dp
+            val countdownHeight = when {
+                isUltraCompactHeight -> 66.dp
+                isCompactHeight -> 70.dp
+                else -> 73.dp
+            }
+            val gapAfterCountdowns = if (isCompactHeight) 6.dp else 11.dp
+            val minGapBeforeCta = if (isCompactHeight) 6.dp else 10.dp
+            val ctaHeight = if (isCompactHeight) 42.dp else 44.dp
+            val bottomPad = if (isCompactHeight) 8.dp else 14.dp
+
+            val fixedHeight = topPad + topBarHeight + alertExtra + gapAfterTop +
+                gapBeforeLabel + labelHeight + gapAfterLabel + countdownHeight +
+                gapAfterCountdowns + minGapBeforeCta + ctaHeight + bottomPad
+
+            val availableVisualHeight = (viewHeight - fixedHeight).coerceAtLeast(160.dp)
+            val unscaledVisualHeight = baseContentWidth * (9f / 16f + 0.43f * (16f / 9f))
+            val rawScale = availableVisualHeight / unscaledVisualHeight
+            val visualScale = if (rawScale >= 0.82f) {
+                rawScale.coerceAtMost(1f)
+            } else {
+                rawScale.coerceIn(0.60f, 0.82f)
+            }
+
+            val scaledWidth = baseContentWidth * visualScale
+            val rightColWidth = scaledWidth * 0.43f
+            val rightColHeight = rightColWidth * (16f / 9f)
+            val colGap = (10.dp * visualScale).coerceAtLeast(8.dp)
+            val leftColWidth = (scaledWidth - colGap - rightColWidth).coerceAtLeast(110.dp)
+            val compactBottomCards = rightColHeight < 228.dp
 
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = containerMinHeight)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp)
-                    .padding(bottom = 22.dp),
+                    .fillMaxSize()
+                    .padding(horizontal = 17.dp)
+                    .padding(top = topPad, bottom = bottomPad),
             ) {
-                // 1. Bar atas (tinggi 64dp): menu, "KAFKA", pil 9Router
+                // 1. Bar atas: menu, "KAFKA", pil 9Router
                 val titleShadowBlurPx = with(LocalDensity.current) { 6.dp.toPx() }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(64.dp),
+                        .height(topBarHeight),
                 ) {
                     LoveMenuButton(
                         onClick = onMenuClick,
@@ -291,7 +330,7 @@ fun HomeScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 10.dp),
+                            .padding(bottom = 6.dp),
                     ) {
                         Text(
                             text = "Izin Termux (RUN_COMMAND) ditolak",
@@ -299,7 +338,7 @@ fun HomeScreen(
                             color = StatusError,
                             textAlign = TextAlign.Center,
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
                         Surface(
                             shape = CircleShape,
                             color = MagentaInputBg.copy(alpha = 0.94f),
@@ -314,7 +353,7 @@ fun HomeScreen(
                                 text = "Buka Info Aplikasi",
                                 style = MaterialTheme.typography.labelLarge.copy(fontSize = 13.sp),
                                 color = MagentaAccentText,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             )
                         }
                     }
@@ -328,26 +367,43 @@ fun HomeScreen(
                         textAlign = TextAlign.Center,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(bottom = 10.dp),
+                            .padding(bottom = 6.dp),
                     )
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(gapAfterTop))
 
-                // 2. Header geser 16:9 (sudut 18dp, garis 1.5dp #ff5cab)
-                SwipeableHeaderCard(pauseBackgroundUpdates = pauseBackgroundUpdates)
-
-                // 3. Label "Hitung mundur" (13sp bold)
-                Text(
-                    text = "Hitung mundur",
-                    fontFamily = DmSansFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 13.sp,
-                    color = HomeMainText,
-                    modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 14.dp, bottom = 7.dp),
+                // 2. Banner slider 16:9 persis tanpa crop, diskalakan proporsional bila layar pendek
+                SwipeableHeaderCard(
+                    pauseBackgroundUpdates = pauseBackgroundUpdates,
+                    modifier = Modifier
+                        .width(scaledWidth)
+                        .align(Alignment.CenterHorizontally),
                 )
 
-                // 4. 2 Kartu hitung mundur sejajar (82dp height, 15dp radius)
+                Spacer(modifier = Modifier.height(gapBeforeLabel))
+
+                // 3. Label "Hitung mundur"
+                Box(
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(labelHeight)
+                        .padding(horizontal = 2.dp),
+                ) {
+                    Text(
+                        text = "Hitung mundur",
+                        fontFamily = DmSansFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 13.sp,
+                        color = HomeMainText,
+                        maxLines = 1,
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(gapAfterLabel))
+
+                // 4. 2 Kartu hitung mundur sejajar (73dp default)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -355,6 +411,8 @@ fun HomeScreen(
                     CountdownCard(
                         config = settings.countdown1,
                         icon = HomeIcons.Ultah,
+                        cardHeight = countdownHeight,
+                        compact = isUltraCompactHeight,
                         cardTag = "countdown_card_1",
                         editTag = "countdown_edit_1",
                         pauseBackgroundUpdates = pauseBackgroundUpdates,
@@ -364,6 +422,8 @@ fun HomeScreen(
                     CountdownCard(
                         config = settings.countdown2,
                         icon = HomeIcons.TahunBaru,
+                        cardHeight = countdownHeight,
+                        compact = isUltraCompactHeight,
                         cardTag = "countdown_card_2",
                         editTag = "countdown_edit_2",
                         pauseBackgroundUpdates = pauseBackgroundUpdates,
@@ -372,39 +432,58 @@ fun HomeScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(gapAfterCountdowns))
 
-                // 5. Baris bawah: kiri "Terakhir dibuka" (236dp), kanan slider (236dp, rasio 941:1672)
+                // 5. Baris bawah: kiri ("Terakhir dibuka" + "Horoskop"), kanan slider 9:16 persis (43% lebar)
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(colGap),
+                    verticalAlignment = Alignment.Top,
+                    modifier = Modifier
+                        .width(scaledWidth)
+                        .height(rightColHeight)
+                        .align(Alignment.CenterHorizontally),
                 ) {
-                    RecentMenusCard(
-                        recentMenus = recentMenus,
-                        onOpenMenu = onOpenLastUsedMenu,
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(if (compactBottomCards) 5.dp else 7.dp),
                         modifier = Modifier
-                            .weight(1f)
-                            .height(236.dp),
-                    )
+                            .width(leftColWidth)
+                            .fillMaxHeight(),
+                    ) {
+                        RecentMenusCard(
+                            recentMenus = recentMenus,
+                            compact = compactBottomCards,
+                            onOpenMenu = onOpenLastUsedMenu,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        HomeHoroscopeCard(
+                            selectedZodiacId = settings.selectedZodiacId,
+                            pauseBackgroundUpdates = pauseBackgroundUpdates,
+                            compact = compactBottomCards,
+                            onOpenHoroscopeSettings = onOpenHoroscopeSettings,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f),
+                        )
+                    }
                     RightImageSliderCard(
+                        pauseBackgroundUpdates = pauseBackgroundUpdates,
                         modifier = Modifier
-                            .height(236.dp)
-                            .aspectRatio(941f / 1672f),
+                            .width(rightColWidth)
+                            .height(rightColHeight),
                     )
                 }
 
                 Spacer(modifier = Modifier.weight(1f))
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(minGapBeforeCta))
 
-                // 6. Tombol "Mulai chat" paling bawah (46dp height, sudut 13dp, #f0519b -> #b8127a, #ff5cab)
-                val mainBtnShape = RoundedCornerShape(13.dp)
+                // 6. Tombol "Mulai chat" menempel di bawah
+                val mainBtnShape = RoundedCornerShape(21.dp)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp)
+                        .height(ctaHeight)
                         .shadow(
                             elevation = 16.dp,
                             shape = mainBtnShape,
@@ -457,14 +536,44 @@ fun HomeScreen(
 @Composable
 private fun SwipeableHeaderCard(
     pauseBackgroundUpdates: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { 2 })
+    var isTouching by remember { mutableStateOf(false) }
+
+    LaunchedEffect(
+        lifecycleOwner,
+        pauseBackgroundUpdates,
+        isTouching,
+        pagerState.isScrollInProgress,
+        pagerState.currentPage,
+    ) {
+        if (pauseBackgroundUpdates || isTouching || pagerState.isScrollInProgress) {
+            return@LaunchedEffect
+        }
+        if (AppMotion.isReduceMotionEnabled(context)) {
+            return@LaunchedEffect
+        }
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            delay(5_000L)
+            if (!AppMotion.isReduceMotionEnabled(context) && !isTouching && !pagerState.isScrollInProgress) {
+                val nextPage = (pagerState.currentPage + 1) % 2
+                pagerState.animateScrollToPage(
+                    page = nextPage,
+                    animationSpec = AppMotion.tweenSpec(context, 450),
+                )
+            }
+        }
+    }
+
     val cardShape = RoundedCornerShape(18.dp)
     val headerRequest0 = remember(context) {
         ImageRequest.Builder(context)
             .data(R.drawable.header_1)
-            .size(Size(960, 540))
+            .size(Size.ORIGINAL)
             .dispatcher(Dispatchers.IO)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .crossfade(false)
@@ -473,7 +582,7 @@ private fun SwipeableHeaderCard(
     val headerRequest1 = remember(context) {
         ImageRequest.Builder(context)
             .data(R.drawable.header_2)
-            .size(Size(960, 540))
+            .size(Size.ORIGINAL)
             .dispatcher(Dispatchers.IO)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .crossfade(false)
@@ -481,8 +590,7 @@ private fun SwipeableHeaderCard(
     }
 
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
             .aspectRatio(16f / 9f)
             .shadow(
                 elevation = 14.dp,
@@ -491,51 +599,62 @@ private fun SwipeableHeaderCard(
                 spotColor = HomePinkGlow,
             )
             .clip(cardShape)
-            .border(1.5.dp, HomePinkAccent, cardShape)
+            .background(Color(0xFF1A0716))
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        isTouching = event.changes.any { it.pressed }
+                    }
+                }
+            }
             .testTag("home_header_pager"),
     ) {
         HorizontalPager(
             state = pagerState,
             beyondViewportPageCount = 1,
+            flingBehavior = PagerDefaults.flingBehavior(
+                state = pagerState,
+                snapPositionalThreshold = 0.18f,
+            ),
             modifier = Modifier.fillMaxSize(),
         ) { page ->
             AsyncImage(
                 model = if (page == 0) headerRequest0 else headerRequest1,
                 contentDescription = "Ilustrasi header ${page + 1}",
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.FillBounds,
                 modifier = Modifier.fillMaxSize(),
             )
         }
 
-        // Bayangan lembut di pojok kanan atas agar teks sapaan terbaca tanpa kotak
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .drawBehind {
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color(0x6B0C020E), Color.Transparent),
-                            center = Offset(size.width * 0.90f, size.height * 0.08f),
-                            radius = maxOf(size.width, size.height) * 0.50f,
-                        ),
-                    )
-                },
-        )
-
-        // Sapaan terisolasi di komposable kecil agar perubahan jam tidak merekomposisi seluruh Home
+        // Sapaan tanpa kotak latar, pasif (tidak menangkap sentuhan)
         GreetingBannerText(
             pauseBackgroundUpdates = pauseBackgroundUpdates,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(top = 9.dp, end = 12.dp),
+                .padding(top = 8.dp, end = 11.dp),
         )
 
         PagerDotIndicator(
             pageCount = 2,
             currentPage = pagerState.currentPage,
+            tagPrefix = "home_header",
+            onSelectPage = { targetPage ->
+                scope.launch {
+                    val spec = AppMotion.tweenSpec<Float>(context, 320)
+                    pagerState.animateScrollToPage(targetPage, animationSpec = spec)
+                }
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 7.dp),
+                .padding(bottom = 4.dp),
+        )
+
+        // Overlay border pink di atas gambar agar rasio 16:9 gambar tetap persis tanpa terpotong
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(1.5.dp, HomePinkAccent, cardShape),
         )
     }
 }
@@ -561,7 +680,7 @@ private fun GreetingBannerText(
     val greeting = remember(currentHour) {
         CountdownCalculator.greetingForHour(currentHour)
     }
-    val textShadowBlurPx = with(LocalDensity.current) { 4.dp.toPx() }
+    val textShadowBlurPx = with(LocalDensity.current) { 6.dp.toPx() }
     val textShadowOffsetY = with(LocalDensity.current) { 1.dp.toPx() }
 
     Column(
@@ -572,9 +691,9 @@ private fun GreetingBannerText(
             text = greeting,
             style = TextStyle(
                 fontFamily = PlayfairDisplayFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.5.sp,
-                lineHeight = 15.sp,
+                fontWeight = FontWeight.Medium,
+                fontSize = 15.sp,
+                lineHeight = 17.sp,
                 shadow = Shadow(
                     color = Color.Black,
                     offset = Offset(0f, textShadowOffsetY),
@@ -590,9 +709,9 @@ private fun GreetingBannerText(
             text = "Mau mengerjakan apa?",
             style = TextStyle(
                 fontFamily = PlayfairDisplayFontFamily,
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 8.5.sp,
-                lineHeight = 11.sp,
+                fontWeight = FontWeight.Normal,
+                fontSize = 9.5.sp,
+                lineHeight = 12.sp,
                 shadow = Shadow(
                     color = Color.Black,
                     offset = Offset(0f, textShadowOffsetY),
@@ -600,7 +719,7 @@ private fun GreetingBannerText(
                 ),
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
-            color = Color.White,
+            color = Color(0xFFFFE3F3),
             textAlign = TextAlign.End,
         )
     }
@@ -610,6 +729,8 @@ private fun GreetingBannerText(
 private fun CountdownCard(
     config: CountdownItemConfig,
     icon: ImageVector,
+    cardHeight: Dp,
+    compact: Boolean,
     cardTag: String,
     editTag: String,
     pauseBackgroundUpdates: Boolean,
@@ -620,7 +741,7 @@ private fun CountdownCard(
 
     Box(
         modifier = modifier
-            .height(82.dp)
+            .height(cardHeight)
             .clip(cardShape)
             .background(
                 Brush.linearGradient(
@@ -637,7 +758,7 @@ private fun CountdownCard(
                 .align(Alignment.TopEnd)
                 .minimumInteractiveComponentSize()
                 .clickable(onClick = onEditClick)
-                .padding(top = 10.dp, end = 11.dp)
+                .padding(top = 9.dp, end = 11.dp)
                 .testTag(editTag),
         ) {
             Icon(
@@ -652,7 +773,12 @@ private fun CountdownCard(
             verticalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 13.dp, end = 12.dp, top = 10.dp, bottom = 10.dp),
+                .padding(
+                    start = 12.dp,
+                    end = 11.dp,
+                    top = if (compact) 8.dp else 9.dp,
+                    bottom = if (compact) 8.dp else 9.dp,
+                ),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -664,7 +790,7 @@ private fun CountdownCard(
                     imageVector = icon,
                     contentDescription = null,
                     tint = HomeCountdownIconTint,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(15.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
@@ -684,6 +810,7 @@ private fun CountdownCard(
             // Hanya teks hitungan mundur ini yang diperbarui tiap detik, bukan seluruh kartu/Home
             CountdownRemainingText(
                 config = config,
+                compact = compact,
                 pauseBackgroundUpdates = pauseBackgroundUpdates,
             )
         }
@@ -693,6 +820,7 @@ private fun CountdownCard(
 @Composable
 private fun CountdownRemainingText(
     config: CountdownItemConfig,
+    compact: Boolean,
     pauseBackgroundUpdates: Boolean,
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -719,8 +847,8 @@ private fun CountdownRemainingText(
                 style = TextStyle(
                     fontFamily = PlayfairDisplayFontFamily,
                     fontWeight = FontWeight.Normal,
-                    fontSize = 19.sp,
-                    lineHeight = 26.sp,
+                    fontSize = if (compact) 17.sp else 19.sp,
+                    lineHeight = if (compact) 22.sp else 24.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
                 color = Color.White,
@@ -735,8 +863,8 @@ private fun CountdownRemainingText(
                 style = TextStyle(
                     fontFamily = PlayfairDisplayFontFamily,
                     fontWeight = FontWeight.Normal,
-                    fontSize = 25.sp,
-                    lineHeight = 29.sp,
+                    fontSize = if (compact) 22.sp else 24.sp,
+                    lineHeight = if (compact) 24.sp else 27.sp,
                     platformStyle = PlatformTextStyle(includeFontPadding = false),
                 ),
                 color = Color.White,
@@ -754,14 +882,14 @@ private fun CountdownRemainingText(
                     style = TextStyle(
                         fontFamily = PlayfairDisplayFontFamily,
                         fontWeight = FontWeight.Normal,
-                        fontSize = 31.sp,
-                        lineHeight = 32.sp,
+                        fontSize = if (compact) 25.sp else 27.sp,
+                        lineHeight = if (compact) 26.sp else 28.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
                     color = Color.White,
                     modifier = Modifier.alignByBaseline(),
                 )
-                Spacer(modifier = Modifier.width(5.dp))
+                Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = "hari",
                     style = TextStyle(
@@ -777,13 +905,27 @@ private fun CountdownRemainingText(
     }
 }
 
+private fun LastUsedMenu.compactChipLabel(): String = when (this) {
+    LastUsedMenu.CHAT -> "Chat"
+    LastUsedMenu.PERSONALITY -> "Persona"
+    LastUsedMenu.ROLEPLAY -> "Roleplay"
+    LastUsedMenu.STATS -> "Statistik"
+    LastUsedMenu.ROLEPLAY_STATS -> "Token RP"
+    LastUsedMenu.SECURITY -> "Security"
+    LastUsedMenu.HERMES -> "Hermes"
+    LastUsedMenu.DASHBOARD -> "Dashboard"
+    LastUsedMenu.OPENCODE -> "OpenCode"
+    LastUsedMenu.SETTINGS -> "Pengaturan"
+}
+
 @Composable
 private fun RecentMenusCard(
     recentMenus: List<LastUsedMenu>,
+    compact: Boolean,
     onOpenMenu: (LastUsedMenu) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cardShape = RoundedCornerShape(16.dp)
+    val cardShape = RoundedCornerShape(15.dp)
     val primaryMenu = recentMenus.firstOrNull() ?: LastUsedMenu.CHAT
     val previousMenus = recentMenus.drop(1).take(2)
 
@@ -792,30 +934,35 @@ private fun RecentMenusCard(
             .clip(cardShape)
             .background(
                 Brush.linearGradient(
-                    colors = listOf(Color(0xD92F0D26), Color(0xEB1A0915)),
+                    colors = listOf(Color(0xC720091C), Color(0xD91A0716)),
                 ),
             )
             .border(1.dp, HomeCardBorder, cardShape)
-            .padding(10.dp)
+            .padding(
+                start = 8.dp,
+                end = 8.dp,
+                top = if (compact) 5.dp else 7.dp,
+                bottom = if (compact) 6.dp else 8.dp,
+            )
             .testTag("home_recent_card"),
     ) {
         Text(
             text = "Terakhir dibuka",
             style = TextStyle(
                 fontFamily = DmSansFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
+                fontSize = 10.5.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
             color = HomePinkTitle,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(start = 2.dp, end = 2.dp, bottom = 6.dp),
+            modifier = Modifier.padding(start = 1.dp, end = 1.dp, bottom = if (compact) 3.dp else 4.dp),
         )
 
-        // Tombol besar menu paling terakhir dibuka
+        // Tombol utama menu terakhir dibuka (.cur) - tinggi 40 dp
         val context = LocalContext.current
-        val primaryShape = RoundedCornerShape(14.dp)
+        val primaryShape = RoundedCornerShape(11.dp)
         val interactionSource = remember { MutableInteractionSource() }
         val isPressed by interactionSource.collectIsPressedAsState()
         val pressSpec = remember(context) { AppMotion.tweenSpec<Float>(context, 100) }
@@ -825,23 +972,20 @@ private fun RecentMenusCard(
             label = "recent_primary_scale",
         )
 
-        Column(
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .height(if (compact) 38.dp else 40.dp)
                 .graphicsLayer {
                     scaleX = pressScale
                     scaleY = pressScale
                 }
-                .shadow(
-                    elevation = 14.dp,
-                    shape = primaryShape,
-                    ambientColor = Color(0x44FF2F92),
-                    spotColor = Color(0x44FF2F92),
-                )
                 .clip(primaryShape)
                 .background(
                     Brush.linearGradient(
-                        colors = listOf(Color(0xCCB8127A), Color(0xFF4A1038)),
+                        colors = listOf(Color(0xFF7A0F55), Color(0xFF5B0B45)),
                     ),
                 )
                 .border(1.5.dp, HomePinkAccent, primaryShape)
@@ -850,125 +994,437 @@ private fun RecentMenusCard(
                     indication = null,
                     onClick = { onOpenMenu(primaryMenu) },
                 )
-                .padding(start = 11.dp, end = 11.dp, top = 9.dp, bottom = 8.dp)
+                .padding(start = 6.dp, end = 9.dp)
                 .testTag("home_recent_primary_button"),
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0x1FFFFFFF)),
+                    .size(if (compact) 26.dp else 28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0x21FFFFFF)),
             ) {
                 Icon(
                     imageVector = HomeIcons.forMenu(primaryMenu),
                     contentDescription = null,
                     tint = Color.White,
-                    modifier = Modifier.size(24.dp),
+                    modifier = Modifier.size(16.dp),
                 )
             }
 
-            Spacer(modifier = Modifier.height(6.dp))
-
-            Text(
-                text = primaryMenu.displayName,
-                style = TextStyle(
-                    fontFamily = DmSansFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.5.sp,
-                    platformStyle = PlatformTextStyle(includeFontPadding = false),
-                ),
-                color = HomeMainText,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-
-            Spacer(modifier = Modifier.height(2.dp))
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = primaryMenu.displayName,
+                    style = TextStyle(
+                        fontFamily = DmSansFontFamily,
+                        fontWeight = FontWeight.Medium,
+                        fontSize = if (compact) 12.sp else 13.sp,
+                        lineHeight = 14.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                    color = HomeMainText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(1.dp))
                 Text(
                     text = "Lanjutkan",
                     style = TextStyle(
                         fontFamily = DmSansFontFamily,
-                        fontSize = 11.sp,
+                        fontSize = 9.5.sp,
+                        lineHeight = 11.sp,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
-                    color = HomeContinueText,
-                )
-                Icon(
-                    imageVector = HomeIcons.Panah,
-                    contentDescription = null,
-                    tint = HomeContinueText,
-                    modifier = Modifier.size(12.dp),
+                    color = Color(0xFFFFD0EA),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
+
+            Icon(
+                imageVector = HomeIcons.Panah,
+                contentDescription = null,
+                tint = Color(0xFFFFD0EA),
+                modifier = Modifier.size(12.dp),
+            )
         }
 
         Text(
             text = "Sebelumnya",
             style = TextStyle(
                 fontFamily = DmSansFontFamily,
-                fontSize = 10.5.sp,
+                fontSize = 9.5.sp,
                 platformStyle = PlatformTextStyle(includeFontPadding = false),
             ),
-            color = HomePrevTitleText,
-            modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 7.dp, bottom = 5.dp),
+            color = Color(0xFFCFA6C3),
+            maxLines = 1,
+            modifier = Modifier.padding(
+                start = 1.dp,
+                end = 1.dp,
+                top = if (compact) 3.dp else 5.dp,
+                bottom = 3.dp,
+            ),
         )
 
-        previousMenus.forEachIndexed { index, menu ->
-            val prevShape = RoundedCornerShape(11.dp)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(9.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(33.dp)
-                    .clip(prevShape)
-                    .background(HomePrevBg)
-                    .border(1.dp, HomePrevBorder, prevShape)
-                    .clickable { onOpenMenu(menu) }
-                    .padding(horizontal = 9.dp)
-                    .testTag("home_recent_prev_$index"),
-            ) {
-                Icon(
-                    imageVector = HomeIcons.forMenu(menu),
-                    contentDescription = null,
-                    tint = HomePinkIcon,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(
-                    text = menu.displayName,
-                    style = TextStyle(
-                        fontFamily = DmSansFontFamily,
-                        fontSize = 12.sp,
-                        platformStyle = PlatformTextStyle(includeFontPadding = false),
-                    ),
-                    color = HomePrevItemText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (index == 0) {
-                Spacer(modifier = Modifier.height(5.dp))
+        // Dua chip kecil sejajar satu baris (tinggi 23 dp)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            previousMenus.forEachIndexed { index, menu ->
+                val prevShape = RoundedCornerShape(9.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(23.dp)
+                        .clip(prevShape)
+                        .background(Color(0xB3140613))
+                        .border(1.dp, Color(0x66FF5FB8), prevShape)
+                        .clickable { onOpenMenu(menu) }
+                        .padding(horizontal = 5.dp)
+                        .testTag("home_recent_prev_$index"),
+                ) {
+                    Icon(
+                        imageVector = HomeIcons.forMenu(menu),
+                        contentDescription = null,
+                        tint = Color(0xFFFF7CC8),
+                        modifier = Modifier.size(11.dp),
+                    )
+                    Text(
+                        text = menu.compactChipLabel(),
+                        style = TextStyle(
+                            fontFamily = DmSansFontFamily,
+                            fontSize = if (compact) 9.sp else 9.5.sp,
+                            platformStyle = PlatformTextStyle(includeFontPadding = false),
+                        ),
+                        color = HomePrevItemText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
+private fun HomeHoroscopeCard(
+    selectedZodiacId: String?,
+    pauseBackgroundUpdates: Boolean,
+    compact: Boolean,
+    onOpenHoroscopeSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Default ke Leo jika belum ada pilihan di Pengaturan
+    val displaySign = remember(selectedZodiacId) {
+        ZodiacSign.fromIdOrNull(selectedZodiacId) ?: ZodiacSign.LEO
+    }
+    val cardShape = RoundedCornerShape(15.dp)
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var today by remember { mutableStateOf(LocalDate.now()) }
+    LaunchedEffect(lifecycleOwner, pauseBackgroundUpdates) {
+        if (pauseBackgroundUpdates) return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (isActive) {
+                val nowDate = LocalDate.now()
+                if (nowDate != today) {
+                    today = nowDate
+                }
+                delay(30_000L)
+            }
+        }
+    }
+
+    val metrics = remember(displaySign, today) {
+        HoroscopeCalculator.calculateDaily(displaySign, today)
+    }
+
+    Column(
+        verticalArrangement = Arrangement.SpaceEvenly,
+        modifier = modifier
+            .clip(cardShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(Color(0xE02C0B26), Color(0xD11E081C)),
+                ),
+            )
+            .border(1.dp, Color(0x61FF5FB8), cardShape)
+            .clickable(onClick = onOpenHoroscopeSettings)
+            .padding(
+                horizontal = if (compact) 8.dp else 9.dp,
+                vertical = if (compact) 5.dp else 7.dp,
+            )
+            .testTag("home_horoscope_card"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(if (compact) 23.dp else 26.dp)
+                    .clip(CircleShape)
+                    .background(Color(0x2EFF5FB8))
+                    .border(1.dp, Color(0x80FF5FB8), CircleShape),
+            ) {
+                Text(
+                    text = displaySign.glyph,
+                    style = TextStyle(
+                        fontFamily = FontFamily.SansSerif,
+                        fontSize = if (compact) 13.sp else 15.sp,
+                        lineHeight = 15.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                    color = Color(0xFFFFC4E6),
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = displaySign.displayName,
+                    style = TextStyle(
+                        fontFamily = DmSansFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (compact) 12.sp else 13.sp,
+                        lineHeight = 14.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                    color = Color.White,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("home_horoscope_sign_name"),
+                )
+                Spacer(modifier = Modifier.height(1.dp))
+                Text(
+                    text = displaySign.dateRange,
+                    style = TextStyle(
+                        fontFamily = DmSansFontFamily,
+                        fontSize = if (compact) 8.sp else 9.sp,
+                        lineHeight = 10.sp,
+                        platformStyle = PlatformTextStyle(includeFontPadding = false),
+                    ),
+                    color = Color(0xFFD2A9C6),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("home_horoscope_date_range"),
+                )
+            }
+
+            Text(
+                text = "Horoskop",
+                style = TextStyle(
+                    fontFamily = DmSansFontFamily,
+                    fontSize = 8.5.sp,
+                    lineHeight = 10.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
+                color = Color(0xFFFF9BD6),
+                maxLines = 1,
+                modifier = Modifier.testTag("home_horoscope_label"),
+            )
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            HoroscopeMetricItem(
+                percent = metrics.lovePercent,
+                compact = compact,
+                contentDesc = "Cinta",
+                pctTag = "home_horoscope_love_pct",
+                modifier = Modifier.weight(1f),
+                icon = { HoroscopeLoveIcon(modifier = Modifier.size(if (compact) 10.dp else 12.dp)) },
+            )
+            HoroscopeMetricItem(
+                percent = metrics.careerPercent,
+                compact = compact,
+                contentDesc = "Karier",
+                pctTag = "home_horoscope_career_pct",
+                modifier = Modifier.weight(1f),
+                icon = { HoroscopeCareerIcon(modifier = Modifier.size(if (compact) 10.dp else 12.dp)) },
+            )
+            HoroscopeMetricItem(
+                percent = metrics.moneyPercent,
+                compact = compact,
+                contentDesc = "Uang",
+                pctTag = "home_horoscope_money_pct",
+                modifier = Modifier.weight(1f),
+                icon = { HoroscopeMoneyIcon(modifier = Modifier.size(if (compact) 10.dp else 12.dp)) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun HoroscopeMetricItem(
+    percent: Int,
+    compact: Boolean,
+    contentDesc: String,
+    pctTag: String,
+    modifier: Modifier = Modifier,
+    icon: @Composable () -> Unit,
+) {
+    Column(modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+            modifier = Modifier.semantics { contentDescription = "$contentDesc $percent persen" },
+        ) {
+            icon()
+            Text(
+                text = "$percent%",
+                style = TextStyle(
+                    fontFamily = DmSansFontFamily,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = if (compact) 10.5.sp else 11.5.sp,
+                    lineHeight = 12.sp,
+                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                ),
+                color = Color.White,
+                maxLines = 1,
+                modifier = Modifier.testTag(pctTag),
+            )
+        }
+        Spacer(modifier = Modifier.height(if (compact) 3.dp else 4.dp))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .clip(RoundedCornerShape(3.dp))
+                .background(Color(0x26FFFFFF)),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth((percent.coerceIn(0, 100) / 100f))
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(3.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(Color(0xFFB0328F), Color(0xFFFF63BD)),
+                        ),
+                    ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HoroscopeLoveIcon(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val sx = size.width / 24f
+        val sy = size.height / 24f
+        val path = Path().apply {
+            moveTo(12f * sx, 21f * sy)
+            cubicTo(7f * sx, 17.6f * sy, 4f * sx, 13.5f * sy, 4f * sx, 10f * sy)
+            cubicTo(4f * sx, 7.2f * sy, 6.2f * sx, 5f * sy, 9f * sx, 5f * sy)
+            cubicTo(10.5f * sx, 5f * sy, 11.5f * sx, 6f * sy, 12f * sx, 7.2f * sy)
+            cubicTo(12.5f * sx, 6f * sy, 13.5f * sx, 5f * sy, 15f * sx, 5f * sy)
+            cubicTo(17.8f * sx, 5f * sy, 20f * sx, 7.2f * sy, 20f * sx, 10f * sy)
+            cubicTo(20f * sx, 13.5f * sy, 17f * sx, 17.6f * sy, 12f * sx, 21f * sy)
+            close()
+        }
+        drawPath(path = path, color = Color(0xFFFF5FB8))
+    }
+}
+
+@Composable
+private fun HoroscopeCareerIcon(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val sx = size.width / 24f
+        val sy = size.height / 24f
+        val tint = Color(0xFFFF9BD6)
+        val stroke = Stroke(width = 2.2f * sx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(3f * sx, 8f * sy),
+            size = ComposeSize(18f * sx, 12f * sy),
+            cornerRadius = CornerRadius(2f * sx, 2f * sy),
+            style = stroke,
+        )
+        val handle = Path().apply {
+            moveTo(9f * sx, 8f * sy)
+            lineTo(9f * sx, 5f * sy)
+            lineTo(15f * sx, 5f * sy)
+            lineTo(15f * sx, 8f * sy)
+        }
+        drawPath(path = handle, color = tint, style = stroke)
+    }
+}
+
+@Composable
+private fun HoroscopeMoneyIcon(modifier: Modifier = Modifier) {
+    Canvas(modifier = modifier) {
+        val sx = size.width / 24f
+        val sy = size.height / 24f
+        val tint = Color(0xFFFFD36B)
+        val stroke = Stroke(width = 2.2f * sx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        drawCircle(
+            color = tint,
+            radius = 8.5f * sx,
+            center = Offset(12f * sx, 12f * sy),
+            style = stroke,
+        )
+        drawLine(tint, Offset(12f * sx, 7.5f * sy), Offset(12f * sx, 16.5f * sy), 2.0f * sx, StrokeCap.Round)
+        val sPath = Path().apply {
+            moveTo(14.5f * sx, 10f * sy)
+            cubicTo(14.5f * sx, 9f * sy, 13.5f * sx, 8.4f * sy, 12f * sx, 8.4f * sy)
+            cubicTo(10.5f * sx, 8.4f * sy, 9.5f * sx, 9f * sy, 9.5f * sx, 10f * sy)
+            cubicTo(9.5f * sx, 11f * sy, 10.5f * sx, 11.4f * sy, 12f * sx, 11.6f * sy)
+            cubicTo(13.5f * sx, 11.8f * sy, 14.5f * sx, 12.2f * sy, 14.5f * sx, 13.2f * sy)
+            cubicTo(14.5f * sx, 14.2f * sy, 13.5f * sx, 14.8f * sy, 12f * sx, 14.8f * sy)
+            cubicTo(10.5f * sx, 14.8f * sy, 9.5f * sx, 14.2f * sy, 9.5f * sx, 13.2f * sy)
+        }
+        drawPath(path = sPath, color = tint, style = stroke)
+    }
+}
+
+@Composable
 private fun RightImageSliderCard(
+    pauseBackgroundUpdates: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { 2 })
-    val cardShape = RoundedCornerShape(16.dp)
+    var isTouching by remember { mutableStateOf(false) }
+
+    LaunchedEffect(
+        lifecycleOwner,
+        pauseBackgroundUpdates,
+        isTouching,
+        pagerState.isScrollInProgress,
+        pagerState.currentPage,
+    ) {
+        if (pauseBackgroundUpdates || isTouching || pagerState.isScrollInProgress) {
+            return@LaunchedEffect
+        }
+        if (AppMotion.isReduceMotionEnabled(context)) {
+            return@LaunchedEffect
+        }
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            delay(6_500L)
+            if (!AppMotion.isReduceMotionEnabled(context) && !isTouching && !pagerState.isScrollInProgress) {
+                val nextPage = (pagerState.currentPage + 1) % 2
+                pagerState.animateScrollToPage(
+                    page = nextPage,
+                    animationSpec = AppMotion.tweenSpec(context, 450),
+                )
+            }
+        }
+    }
+
+    val cardShape = RoundedCornerShape(18.dp)
     val sideRequest0 = remember(context) {
         ImageRequest.Builder(context)
             .data(R.drawable.gambar_samping_1)
-            .size(Size(420, 746))
+            .size(Size.ORIGINAL)
             .dispatcher(Dispatchers.IO)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .crossfade(false)
@@ -977,7 +1433,7 @@ private fun RightImageSliderCard(
     val sideRequest1 = remember(context) {
         ImageRequest.Builder(context)
             .data(R.drawable.gambar_samping_2)
-            .size(Size(420, 746))
+            .size(Size.ORIGINAL)
             .dispatcher(Dispatchers.IO)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .crossfade(false)
@@ -993,18 +1449,30 @@ private fun RightImageSliderCard(
                 spotColor = HomePinkGlow,
             )
             .clip(cardShape)
-            .border(1.5.dp, HomePinkAccent, cardShape)
+            .background(Color(0xFF1A0716))
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        isTouching = event.changes.any { it.pressed }
+                    }
+                }
+            }
             .testTag("home_right_slider_pager"),
     ) {
         HorizontalPager(
             state = pagerState,
             beyondViewportPageCount = 1,
+            flingBehavior = PagerDefaults.flingBehavior(
+                state = pagerState,
+                snapPositionalThreshold = 0.18f,
+            ),
             modifier = Modifier.fillMaxSize(),
         ) { page ->
             AsyncImage(
                 model = if (page == 0) sideRequest0 else sideRequest1,
                 contentDescription = "Slider kanan ${page + 1}",
-                contentScale = ContentScale.Crop,
+                contentScale = ContentScale.FillBounds,
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -1012,9 +1480,23 @@ private fun RightImageSliderCard(
         PagerDotIndicator(
             pageCount = 2,
             currentPage = pagerState.currentPage,
+            tagPrefix = "home_right_slider",
+            onSelectPage = { targetPage ->
+                scope.launch {
+                    val spec = AppMotion.tweenSpec<Float>(context, 320)
+                    pagerState.animateScrollToPage(targetPage, animationSpec = spec)
+                }
+            },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 6.dp),
+                .padding(bottom = 4.dp),
+        )
+
+        // Overlay border pink di atas gambar agar rasio 9:16 gambar tetap persis tanpa terpotong
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .border(1.5.dp, HomePinkAccent, cardShape),
         )
     }
 }
@@ -1023,46 +1505,47 @@ private fun RightImageSliderCard(
 private fun PagerDotIndicator(
     pageCount: Int,
     currentPage: Int,
+    tagPrefix: String,
+    onSelectPage: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val animSpec = remember(context) { AppMotion.tweenSpec<Float>(context, 200) }
-    val selectedFraction by animateFloatAsState(
-        targetValue = currentPage.toFloat(),
-        animationSpec = animSpec,
-        label = "pager_dot_fraction",
-    )
+    val widthSpec = remember(context) { AppMotion.tweenSpec<Dp>(context, 240) }
 
-    // Gambar indikator di Canvas agar tidak memicu relayout saat HorizontalPager digeser
-    val dotHeight = 6.dp
-    val dotDiameter = 6.dp
-    val pillLength = 18.dp
-    val gap = 5.dp
-    val totalWidth = pillLength + dotDiameter * (pageCount - 1) + gap * (pageCount - 1)
-
-    Canvas(
-        modifier = modifier
-            .width(totalWidth)
-            .height(dotHeight),
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier.padding(vertical = 3.dp, horizontal = 6.dp),
     ) {
-        val diameterPx = dotDiameter.toPx()
-        val pillPx = pillLength.toPx()
-        val gapPx = gap.toPx()
-        val radiusPx = diameterPx / 2f
-        val inactiveColor = Color.White.copy(alpha = 0.50f)
-
-        var x = 0f
         for (index in 0 until pageCount) {
-            val weight = (1f - kotlin.math.abs(selectedFraction - index)).coerceIn(0f, 1f)
-            val widthPx = diameterPx + (pillPx - diameterPx) * weight
-            val dotColor = if (weight > 0.5f) HomePinkAccent else inactiveColor
-            drawRoundRect(
-                color = dotColor,
-                topLeft = Offset(x, 0f),
-                size = ComposeSize(widthPx, diameterPx),
-                cornerRadius = CornerRadius(radiusPx, radiusPx),
+            val isSelected = index == currentPage
+            val width by androidx.compose.animation.core.animateDpAsState(
+                targetValue = if (isSelected) 20.dp else 6.dp,
+                animationSpec = widthSpec,
+                label = "dot_width_$index",
             )
-            x += widthPx + gapPx
+            val color = if (isSelected) HomePinkAccent else Color.White.copy(alpha = 0.55f)
+            val interactionSource = remember { MutableInteractionSource() }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .clickable(
+                        interactionSource = interactionSource,
+                        indication = null,
+                        onClick = { onSelectPage(index) },
+                    )
+                    .padding(vertical = 4.dp)
+                    .semantics { contentDescription = "Slide ${index + 1}" }
+                    .testTag("${tagPrefix}_dot_$index"),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(width)
+                        .height(6.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(color),
+                )
+            }
         }
     }
 }

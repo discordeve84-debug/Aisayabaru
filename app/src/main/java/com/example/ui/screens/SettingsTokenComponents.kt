@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -48,17 +49,24 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.home.ZodiacSign
 import com.example.ui.components.CrimsonTextFontFamily
 import com.example.ui.components.DmSansFontFamily
 import kotlin.math.roundToInt
@@ -97,6 +105,20 @@ internal object SettingsPalette {
     val RoleplayInputBg = Color(0xE6090F18)
     val RoleplayInputFocusBorder = Color(0xFF5FB4FF)
     val RoleplaySubBlue = Color(0xFFA9C4DC)
+
+    // Kartu horoskop: ungu (#chor)
+    val HoroscopeCardBg = Color(0xDB1A0F28)
+    val HoroscopeCardBorder = Color(0xFF5B3A86)
+    val HoroscopeIconPurple = Color(0xFFC9A2FF)
+    val HoroscopeTagText = Color(0xFFCDB8E8)
+    val HoroscopeTileBg = Color(0xCC0E0818)
+    val HoroscopeGlyphPurple = Color(0xFFD9C4F5)
+    val HoroscopeLabelPurple = Color(0xFFB9A3D6)
+    val HoroscopeSelectedBorder = Color(0xFFC9A2FF)
+    val HoroscopeSelectedTop = Color(0xFF7A3FC4)
+    val HoroscopeSelectedBottom = Color(0xFF4A1F86)
+    val HoroscopeSelectedGlow = Color(0x669B5CFF)
+    val HoroscopeInfoText = Color(0xFFBFA9DB)
 }
 
 object SettingsTokenBarMath {
@@ -638,3 +660,197 @@ internal fun TerminalGlyphIcon(
         drawLine(tint, Offset(13f * sx, 15f * sy), Offset(17f * sx, 15f * sy), strokeWidth, StrokeCap.Round)
     }
 }
+
+@Composable
+internal fun StarGlyphIcon(
+    tint: Color,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        val sx = size.width / 24f
+        val sy = size.height / 24f
+        val path = Path().apply {
+            moveTo(12f * sx, 3f * sy)
+            lineTo(14.4f * sx, 8.5f * sy)
+            lineTo(20.4f * sx, 9.1f * sy)
+            lineTo(15.9f * sx, 13.1f * sy)
+            lineTo(17.2f * sx, 19f * sy)
+            lineTo(12f * sx, 16f * sy)
+            lineTo(6.8f * sx, 19f * sy)
+            lineTo(8.1f * sx, 13.1f * sy)
+            lineTo(3.6f * sx, 9.1f * sy)
+            lineTo(9.6f * sx, 8.5f * sy)
+            close()
+        }
+        drawPath(
+            path = path,
+            color = tint,
+            style = Stroke(width = 1.9f * sx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+        )
+    }
+}
+
+@Composable
+internal fun SettingsHoroscopeCard(
+    selectedZodiacId: String?,
+    onSelectZodiac: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val selectedSign = remember(selectedZodiacId) { ZodiacSign.fromIdOrNull(selectedZodiacId) }
+    val zodiacRows = remember { ZodiacSign.entries.chunked(4) }
+
+    SettingsGlassCard(
+        containerColor = SettingsPalette.HoroscopeCardBg,
+        borderColor = SettingsPalette.HoroscopeCardBorder,
+        modifier = modifier.testTag("settings_horoscope_card"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 10.dp),
+        ) {
+            StarGlyphIcon(
+                tint = SettingsPalette.HoroscopeIconPurple,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(9.dp))
+            Text(
+                text = "Horoskop",
+                fontFamily = DmSansFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 14.5.sp,
+                color = SettingsPalette.TextPrimary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(1.dp, SettingsPalette.HoroscopeCardBorder, RoundedCornerShape(10.dp))
+                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                    .testTag("settings_horoscope_badge"),
+            ) {
+                Text(
+                    text = if (selectedSign != null) {
+                        "${selectedSign.displayName} \u00B7 ${selectedSign.dateRange}"
+                    } else {
+                        "Belum dipilih"
+                    },
+                    fontFamily = DmSansFontFamily,
+                    fontWeight = FontWeight.Normal,
+                    fontSize = 10.sp,
+                    color = SettingsPalette.HoroscopeTagText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            zodiacRows.forEach { rowSigns ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    rowSigns.forEach { sign ->
+                        val isSelected = sign == selectedSign
+                        val tileShape = RoundedCornerShape(14.dp)
+                        val tileModifier = Modifier
+                            .weight(1f)
+                            .height(68.dp)
+                            .then(
+                                if (isSelected) {
+                                    Modifier.shadow(
+                                        elevation = 10.dp,
+                                        shape = tileShape,
+                                        spotColor = SettingsPalette.HoroscopeSelectedGlow,
+                                        ambientColor = SettingsPalette.HoroscopeSelectedGlow,
+                                    )
+                                } else {
+                                    Modifier
+                                },
+                            )
+                            .clip(tileShape)
+                            .then(
+                                if (isSelected) {
+                                    Modifier.background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                SettingsPalette.HoroscopeSelectedTop,
+                                                SettingsPalette.HoroscopeSelectedBottom,
+                                            ),
+                                        ),
+                                    )
+                                } else {
+                                    Modifier.background(SettingsPalette.HoroscopeTileBg)
+                                },
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (isSelected) {
+                                    SettingsPalette.HoroscopeSelectedBorder
+                                } else {
+                                    SettingsPalette.HoroscopeCardBorder
+                                },
+                                shape = tileShape,
+                            )
+                            .semantics {
+                                selected = isSelected
+                                contentDescription = sign.displayName
+                            }
+                            .clickable { onSelectZodiac(sign.id) }
+                            .testTag("settings_zodiac_${sign.id}")
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                            modifier = tileModifier,
+                        ) {
+                            Text(
+                                text = sign.glyph,
+                                style = TextStyle(
+                                    fontFamily = FontFamily.SansSerif,
+                                    fontSize = 24.sp,
+                                    lineHeight = 24.sp,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                ),
+                                color = if (isSelected) Color.White else SettingsPalette.HoroscopeGlyphPurple,
+                                textAlign = TextAlign.Center,
+                            )
+                            Spacer(modifier = Modifier.height(3.dp))
+                            Text(
+                                text = sign.displayName,
+                                style = TextStyle(
+                                    fontFamily = DmSansFontFamily,
+                                    fontSize = 10.5.sp,
+                                    platformStyle = PlatformTextStyle(includeFontPadding = false),
+                                ),
+                                color = if (isSelected) Color.White else SettingsPalette.HoroscopeLabelPurple,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+        Text(
+            text = "Pilihan ini tampil di menu Home beserta 3 persentase hariannya.",
+            fontFamily = DmSansFontFamily,
+            fontSize = 12.sp,
+            lineHeight = 17.sp,
+            color = SettingsPalette.HoroscopeInfoText,
+        )
+    }
+}
+

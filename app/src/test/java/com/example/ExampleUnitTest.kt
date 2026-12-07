@@ -843,13 +843,13 @@ class ExampleUnitTest {
     fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 3.7.8 (debug)
-        assertEquals(31, BuildConfig.VERSION_CODE)
-        assertEquals("3.7.8-debug", BuildConfig.VERSION_NAME)
+        // Version 3.7.9 (debug)
+        assertEquals(32, BuildConfig.VERSION_CODE)
+        assertEquals("3.7.9-debug", BuildConfig.VERSION_NAME)
 
         // Drawer URL includes version query param and passes bridge whitelist
         val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
-        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=3.7.8-debug", drawerUrl)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=3.7.9-debug", drawerUrl)
         assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
         // Width follows min(84vw, 360dp)
@@ -938,7 +938,7 @@ class ExampleUnitTest {
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.ROLEPLAY_STATS_URL))
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.GITHUB_URL))
         assertEquals("file:///android_asset/menu/github.html", webCfg.GITHUB_URL)
-        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("3.7.8-debug")))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("3.7.9-debug")))
         assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))
@@ -1436,5 +1436,50 @@ class ExampleUnitTest {
         val mergedJb = merged.first { it.nama == "togg53192-cmd/jailbreaks" }
         assertEquals(true, mergedJb.isLocal)
         assertEquals(true, mergedJb.catatan.contains("Dipasang lokal & di apk"))
+    }
+
+    @Test
+    fun horoscopeDailyCalculationCovers12SignsRange40To99AndDayRollover() {
+        assertEquals(12, com.example.data.home.ZodiacSign.entries.size)
+        assertEquals(
+            listOf(
+                "aries", "taurus", "gemini", "cancer", "leo", "virgo",
+                "libra", "scorpio", "sagittarius", "capricorn", "aquarius", "pisces",
+            ),
+            com.example.data.home.ZodiacSign.entries.map { it.id },
+        )
+        assertEquals(null, com.example.data.home.ZodiacSign.fromIdOrNull(null))
+        assertEquals(null, com.example.data.home.ZodiacSign.fromIdOrNull(""))
+        assertEquals(null, com.example.data.home.ZodiacSign.fromIdOrNull("ophiuchus"))
+        assertEquals(
+            com.example.data.home.ZodiacSign.LEO,
+            com.example.data.home.ZodiacSign.fromIdOrNull("  Leo "),
+        )
+
+        val today = java.time.LocalDate.of(2026, 12, 6)
+        val tomorrow = java.time.LocalDate.of(2026, 12, 7)
+
+        com.example.data.home.ZodiacSign.entries.forEach { sign ->
+            val first = com.example.data.home.HoroscopeCalculator.calculateDaily(sign, today)
+            val second = com.example.data.home.HoroscopeCalculator.calculateDaily(sign, today)
+            assertEquals(first, second)
+            assertEquals(true, first.lovePercent in 40..99)
+            assertEquals(true, first.careerPercent in 40..99)
+            assertEquals(true, first.moneyPercent in 40..99)
+            assertEquals(true, sign.glyph.endsWith("\uFE0E"))
+        }
+
+        // Across 12 signs, next day changes percentages cleanly
+        val anyChangedTomorrow = com.example.data.home.ZodiacSign.entries.any { sign ->
+            val d1 = com.example.data.home.HoroscopeCalculator.calculateDaily(sign, today)
+            val d2 = com.example.data.home.HoroscopeCalculator.calculateDaily(sign, tomorrow)
+            d1.lovePercent != d2.lovePercent ||
+                d1.careerPercent != d2.careerPercent ||
+                d1.moneyPercent != d2.moneyPercent
+        }
+        assertEquals(true, anyChangedTomorrow)
+
+        // Default AppSettings leaves horoscope unselected (null) in Settings while Home displays Leo visually
+        assertEquals(null, com.example.data.settings.AppSettings().selectedZodiacId)
     }
 }

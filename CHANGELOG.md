@@ -1,5 +1,6 @@
 # Changelog
 
+- 3.7.9: fitur Horoskop (12 zodiak di Pengaturan, default Leo & 3 persentase harian di Home, ketuk buka Pengaturan > Horoskop), Home non-scroll proporsional, slider PNG resolusi asli dengan titik & auto-advance, serta pembaruan latar kedua
 - 3.7.8: optimasi animasi dan preload WebView Navigation Drawer agar buka tutup lebih halus tanpa lag
 - 3.7.7: menu GitHub (repo lokal & non-lokal terpasang di apk), balasan singkat tanpa tanda bintang di Chat & Roleplay
 - 3.7.3: drawer pas 1 layar dan tidak bisa digulir, wajah karakter tetap terlihat di bagian atas

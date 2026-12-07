@@ -186,6 +186,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     var suppressNextBackgroundAutoStop by rememberSaveable { mutableStateOf(false) }
 
     var isDrawerOpen by rememberSaveable { mutableStateOf(false) }
+    var scrollSettingsToHoroscope by rememberSaveable { mutableStateOf(false) }
     val securityWebController = remember { MenuWebViewController() }
     val statsWebController = remember { MenuWebViewController() }
     val roleplayStatsWebController = remember { MenuWebViewController() }
@@ -558,6 +559,10 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                 onCheckStatus = { viewModel.checkRouterStatus() },
                                 onStartChat = { navigateToTab(Routes.CHAT) },
                                 onOpenLastUsedMenu = openLastUsedMenu,
+                                onOpenHoroscopeSettings = {
+                                    scrollSettingsToHoroscope = true
+                                    navigateToTab(Routes.SETTINGS)
+                                },
                                 onSaveCountdown = { cardIndex, name, year, month, day, hour, minute, repeatYearly ->
                                     viewModel.saveCountdown(cardIndex, name, year, month, day, hour, minute, repeatYearly)
                                 },
@@ -692,6 +697,9 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             onOpenGithub = { navController.navigate(Routes.GITHUB) },
                             todayRoleplayUsedTokens = todayRoleplayUsedTokens,
                             onRoleplayDailyTokenLimitChange = { viewModel.updateDraftRoleplayDailyTokenLimit(it) },
+                            onSelectHoroscope = { viewModel.selectHoroscope(it) },
+                            scrollToHoroscope = scrollSettingsToHoroscope,
+                            onConsumedScrollToHoroscope = { scrollSettingsToHoroscope = false },
                         )
                     }
 

@@ -1512,6 +1512,14 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun selectHoroscope(signId: String) {
+        val sign = com.example.data.home.ZodiacSign.fromIdOrNull(signId) ?: return
+        viewModelScope.launch {
+            settingsRepository.saveHoroscopeSign(sign.id)
+            _snackbarEvents.tryEmit("Horoskop: ${sign.displayName}")
+        }
+    }
+
     fun updateDraftServerUrl(value: String) {
         _settingsDraft.update { it.copy(serverUrl = value, testFeedback = null) }
         serverUrlSaveJob?.cancel()

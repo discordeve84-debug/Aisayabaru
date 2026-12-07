@@ -2,6 +2,7 @@ package com.example
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -192,16 +193,17 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `drawer asset exists and version matches 3_7_8`() {
+    fun `drawer asset exists and version matches 3_7_9`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(31, BuildConfig.VERSION_CODE)
-        assertEquals("3.7.8-debug", BuildConfig.VERSION_NAME)
+        assertEquals(32, BuildConfig.VERSION_CODE)
+        assertEquals("3.7.9-debug", BuildConfig.VERSION_NAME)
 
         val appDrawables = listOf(
             R.drawable.header_1,
             R.drawable.header_2,
             R.drawable.gambar_samping_1,
             R.drawable.gambar_samping_2,
+            R.drawable.drawer_bg,
             R.drawable.latar_halaman,
         )
         appDrawables.forEach { resId ->
@@ -304,7 +306,7 @@ class ExampleRobolectricTest {
             currentVersionName = BuildConfig.VERSION_NAME,
         )
         assertEquals(true, upgradeClear)
-        assertEquals("3.7.8-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
+        assertEquals("3.7.9-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
 
         val postUpgradeClear = com.example.ui.components.DrawerWebViewCacheManager.clearCacheIfVersionChanged(
             context = context,
@@ -560,5 +562,29 @@ class ExampleRobolectricTest {
             "Pertama selesai!",
             com.example.data.chat.bersihkanDanRapikanBalasan(parsedSse.text, parsedSse.finishReason),
         )
+    }
+
+    @Test
+    fun `settingsRepository saves and clears nothing unexpectedly for horoscope selection`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val repo = com.example.data.settings.SettingsRepository(context)
+        kotlinx.coroutines.runBlocking {
+            val initial = repo.settingsFlow.first()
+            // Initially null or valid sign if re-run
+            assertEquals(
+                true,
+                initial.selectedZodiacId == null ||
+                    com.example.data.home.ZodiacSign.fromIdOrNull(initial.selectedZodiacId) != null,
+            )
+
+            repo.saveHoroscopeSign("scorpio")
+            val afterSave = repo.settingsFlow.first()
+            assertEquals("scorpio", afterSave.selectedZodiacId)
+
+            // Unknown id is ignored safely without corrupting stored selection
+            repo.saveHoroscopeSign("unknown_sign")
+            val afterInvalid = repo.settingsFlow.first()
+            assertEquals("scorpio", afterInvalid.selectedZodiacId)
+        }
     }
 }
