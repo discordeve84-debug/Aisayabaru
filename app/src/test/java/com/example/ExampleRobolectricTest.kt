@@ -3,6 +3,7 @@ package com.example
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -193,10 +194,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `drawer and home slide assets exist and version matches 3_8_1`() {
+    fun `drawer and home slide assets exist and version matches 4_0_0`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(34, BuildConfig.VERSION_CODE)
-        assertEquals("3.8.1-debug", BuildConfig.VERSION_NAME)
+        assertEquals(37, BuildConfig.VERSION_CODE)
+        assertEquals("4.0.0-debug", BuildConfig.VERSION_NAME)
 
         val appDrawables = listOf(
             R.drawable.header_1,
@@ -205,6 +206,9 @@ class ExampleRobolectricTest {
             R.drawable.gambar_samping_2,
             R.drawable.drawer_bg,
             R.drawable.latar_halaman,
+            R.drawable.latar_bikini,
+            R.drawable.latar_witch,
+            R.drawable.latar_christmas,
         )
         appDrawables.forEach { resId ->
             assertEquals(true, context.resources.getDrawable(resId, null) != null)
@@ -214,15 +218,16 @@ class ExampleRobolectricTest {
         assertEquals(true, menuAssets.contains("navigation_drawer.html"))
         assertEquals(true, menuAssets.contains("home_banner_slide.html"))
         assertEquals(true, menuAssets.contains("home_side_slide.html"))
+        assertEquals(true, menuAssets.contains("theme.html"))
 
         val bannerHtml = context.assets.open("menu/home_banner_slide.html").bufferedReader().use { it.readText() }
         assertEquals(true, bannerHtml.contains("id=\"s1\""))
-        assertEquals(true, bannerHtml.contains("data:image/png;base64"))
+        assertEquals(true, bannerHtml.contains("data:image/webp;base64"))
         assertEquals(true, bannerHtml.contains("window.SlideControl=Slider("))
 
         val sideHtml = context.assets.open("menu/home_side_slide.html").bufferedReader().use { it.readText() }
         assertEquals(true, sideHtml.contains("id=\"s2\""))
-        assertEquals(true, sideHtml.contains("data:image/png;base64"))
+        assertEquals(true, sideHtml.contains("data:image/webp;base64"))
         assertEquals(true, sideHtml.contains("window.SlideControl=Slider("))
 
         val drawerHtml = context.assets.open("menu/navigation_drawer.html").bufferedReader().use { it.readText() }
@@ -233,6 +238,8 @@ class ExampleRobolectricTest {
         assertEquals(true, drawerHtml.contains("data:image/webp;base64"))
         assertEquals(true, drawerHtml.contains("Android.onMenuSelected"))
         assertEquals(true, drawerHtml.contains("Android.closeDrawer"))
+        assertEquals(true, drawerHtml.contains("Android.onThemeSelected"))
+        assertEquals(true, drawerHtml.contains("id:'theme'"))
         assertEquals(true, drawerHtml.contains("Drawer.setToken") || drawerHtml.contains("setToken:function"))
         assertEquals(true, drawerHtml.contains("setActiveMenu"))
         assertEquals(true, drawerHtml.contains("setSafeInsets"))
@@ -319,7 +326,7 @@ class ExampleRobolectricTest {
             currentVersionName = BuildConfig.VERSION_NAME,
         )
         assertEquals(true, upgradeClear)
-        assertEquals("3.8.1-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
+        assertEquals("4.0.0-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
 
         val postUpgradeClear = com.example.ui.components.DrawerWebViewCacheManager.clearCacheIfVersionChanged(
             context = context,
@@ -598,6 +605,66 @@ class ExampleRobolectricTest {
             repo.saveHoroscopeSign("unknown_sign")
             val afterInvalid = repo.settingsFlow.first()
             assertEquals("scorpio", afterInvalid.selectedZodiacId)
+
+            repo.saveThemeMode(com.example.data.settings.AppThemeMode.BIKINI)
+            assertEquals(com.example.data.settings.AppThemeMode.BIKINI, repo.settingsFlow.first().themeMode)
+            repo.saveThemeMode(com.example.data.settings.AppThemeMode.NORMAL)
+            assertEquals(com.example.data.settings.AppThemeMode.NORMAL, repo.settingsFlow.first().themeMode)
+        }
+    }
+
+    @Test
+    fun `viewModel theme selection persists BIKINI without transient reversion and restores on cold start`() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        kotlinx.coroutines.runBlocking {
+            val vm1 = com.example.ui.AiSayaViewModel(app)
+            val observedThemes = mutableListOf<com.example.data.settings.AppThemeMode>()
+            val collectJob = launch(kotlinx.coroutines.Dispatchers.Main) {
+                vm1.settings.collect { settings ->
+                    if (observedThemes.lastOrNull() != settings.themeMode) {
+                        observedThemes.add(settings.themeMode)
+                    }
+                }
+            }
+            try {
+                vm1.setThemeModeById("bikini")
+                assertEquals(
+                    com.example.data.settings.AppThemeMode.BIKINI,
+                    vm1.settings.value.themeMode,
+                )
+                kotlinx.coroutines.delay(400L)
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                assertEquals(
+                    com.example.data.settings.AppThemeMode.BIKINI,
+                    vm1.settings.value.themeMode,
+                )
+                assertEquals(
+                    false,
+                    observedThemes.dropWhile { it == com.example.data.settings.AppThemeMode.NORMAL }
+                        .contains(com.example.data.settings.AppThemeMode.NORMAL),
+                )
+            } finally {
+                collectJob.cancel()
+            }
+
+            // Fresh ViewModel simulates re-opening app / screen cold start
+            val vm2 = com.example.ui.AiSayaViewModel(app)
+            assertEquals(
+                com.example.data.settings.AppThemeMode.BIKINI,
+                vm2.settings.value.themeMode,
+            )
+
+            // Restore NORMAL and verify clean switch back
+            vm2.setThemeModeById("normal")
+            kotlinx.coroutines.delay(300L)
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(
+                com.example.data.settings.AppThemeMode.NORMAL,
+                vm2.settings.value.themeMode,
+            )
+
+            val themeHtml = app.assets.open("menu/theme.html").bufferedReader().use { it.readText() }
+            assertEquals(true, themeHtml.contains("if(!quiet){try{if(window.Android&&Android.onThemeSelected)"))
         }
     }
 }

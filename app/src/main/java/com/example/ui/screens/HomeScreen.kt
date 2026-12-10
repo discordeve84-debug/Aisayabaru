@@ -97,6 +97,7 @@ import com.example.data.home.HoroscopeCalculator
 import com.example.data.home.ZodiacSign
 import com.example.data.security.MenuWebViewConfig
 import com.example.data.settings.AppSettings
+import com.example.data.settings.AppThemeMode
 import com.example.data.settings.CountdownItemConfig
 import com.example.data.settings.LastUsedMenu
 import com.example.ui.RouterStatus
@@ -125,6 +126,9 @@ object HomeImagePreloader {
             R.drawable.drawer_bg to Size(540, 960),
             R.drawable.latar_pengaturan_tanpa_gelap to Size(540, 959),
             R.drawable.latar_halaman to Size(540, 1200),
+            R.drawable.latar_bikini to Size(540, 960),
+            R.drawable.latar_witch to Size(540, 960),
+            R.drawable.latar_christmas to Size(540, 960),
         )
         targets.forEach { (resId, targetSize) ->
             loader.enqueue(
@@ -191,6 +195,8 @@ fun HomeScreen(
 
     var editingCardIndex by remember { mutableStateOf<Int?>(null) }
 
+    val isThemedWallpaper = settings.themeMode != AppThemeMode.NORMAL
+
     Box(
         contentAlignment = Alignment.TopCenter,
         modifier = Modifier
@@ -200,7 +206,12 @@ fun HomeScreen(
     ) {
         // Latar menu utama background-kedua (center/cover + gradient overlay)
         Image(
-            painter = painterResource(id = R.drawable.drawer_bg),
+            painter = painterResource(
+                id = com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                    settings.themeMode,
+                    R.drawable.drawer_bg,
+                ),
+            ),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alignment = Alignment.Center,
@@ -211,11 +222,18 @@ fun HomeScreen(
                 .fillMaxSize()
                 .drawBehind {
                     drawRect(
-                        brush = Brush.verticalGradient(
-                            0.00f to HomeBgLinearTop,
-                            0.60f to HomeBgLinearMid,
-                            1.00f to HomeBgLinearBottom,
-                        ),
+                        brush = if (isThemedWallpaper) {
+                            Brush.verticalGradient(
+                                0.00f to Color(0x4D12060F),
+                                1.00f to Color(0x8512060F),
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                0.00f to HomeBgLinearTop,
+                                0.60f to HomeBgLinearMid,
+                                1.00f to HomeBgLinearBottom,
+                            )
+                        },
                     )
                 },
         )
@@ -377,6 +395,7 @@ fun HomeScreen(
                 // 2. Banner slider 16:9 berbasis HTML tanpa crop, diskalakan proporsional bila layar pendek
                 SwipeableHeaderCard(
                     controller = bannerSlideController,
+                    themeMode = settings.themeMode,
                     pauseBackgroundUpdates = pauseBackgroundUpdates,
                     modifier = Modifier
                         .width(scaledWidth)
@@ -469,6 +488,7 @@ fun HomeScreen(
                     }
                     RightImageSliderCard(
                         controller = sideSlideController,
+                        themeMode = settings.themeMode,
                         pauseBackgroundUpdates = pauseBackgroundUpdates,
                         modifier = Modifier
                             .width(rightColWidth)
@@ -539,6 +559,7 @@ fun HomeScreen(
 @Composable
 private fun SwipeableHeaderCard(
     controller: MenuWebViewController,
+    themeMode: AppThemeMode,
     pauseBackgroundUpdates: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -558,9 +579,14 @@ private fun SwipeableHeaderCard(
             .background(Color(0xFF1A0716))
             .testTag("home_header_pager"),
     ) {
+        val bannerTargetUrl = MenuWebViewConfig.resolveHomeBannerSlideUrl(
+            androidx.compose.ui.platform.LocalContext.current,
+            themeMode,
+        )
         HtmlSlideWebView(
             controller = controller,
-            targetUrl = MenuWebViewConfig.HOME_BANNER_SLIDE_URL,
+            targetUrl = bannerTargetUrl,
+            themeMode = themeMode,
             cornerRadius = cornerRadius,
             paused = pauseBackgroundUpdates,
             contentDesc = "Slider ilustrasi header",
@@ -569,13 +595,15 @@ private fun SwipeableHeaderCard(
                 .testTag("home_header_webview"),
         )
 
-        // Sapaan tanpa kotak latar, pasif (tidak menangkap sentuhan)
-        GreetingBannerText(
-            pauseBackgroundUpdates = pauseBackgroundUpdates,
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .padding(top = 8.dp, end = 11.dp),
-        )
+        // Sapaan tanpa kotak latar, pasif (disembunyikan pada theme bikini)
+        if (themeMode != AppThemeMode.BIKINI) {
+            GreetingBannerText(
+                pauseBackgroundUpdates = pauseBackgroundUpdates,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 8.dp, end = 11.dp),
+            )
+        }
 
         // Overlay border pink di atas WebView agar rasio 16:9 gambar tetap persis tanpa terpotong
         Box(
@@ -839,6 +867,7 @@ private fun LastUsedMenu.compactChipLabel(): String = when (this) {
     LastUsedMenu.STATS -> "Statistik"
     LastUsedMenu.ROLEPLAY_STATS -> "Token RP"
     LastUsedMenu.SECURITY -> "Security"
+    LastUsedMenu.THEME -> "Theme"
     LastUsedMenu.HERMES -> "Hermes"
     LastUsedMenu.DASHBOARD -> "Dashboard"
     LastUsedMenu.OPENCODE -> "OpenCode"
@@ -1314,6 +1343,7 @@ private fun HoroscopeMoneyIcon(modifier: Modifier = Modifier) {
 @Composable
 private fun RightImageSliderCard(
     controller: MenuWebViewController,
+    themeMode: AppThemeMode,
     pauseBackgroundUpdates: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -1332,9 +1362,14 @@ private fun RightImageSliderCard(
             .background(Color(0xFF1A0716))
             .testTag("home_right_slider_pager"),
     ) {
+        val sideTargetUrl = MenuWebViewConfig.resolveHomeSideSlideUrl(
+            androidx.compose.ui.platform.LocalContext.current,
+            themeMode,
+        )
         HtmlSlideWebView(
             controller = controller,
-            targetUrl = MenuWebViewConfig.HOME_SIDE_SLIDE_URL,
+            targetUrl = sideTargetUrl,
+            themeMode = themeMode,
             cornerRadius = cornerRadius,
             paused = pauseBackgroundUpdates,
             contentDesc = "Slider ilustrasi kanan",
@@ -1357,6 +1392,7 @@ private fun RightImageSliderCard(
 private fun HtmlSlideWebView(
     controller: MenuWebViewController,
     targetUrl: String,
+    themeMode: AppThemeMode,
     cornerRadius: Dp,
     paused: Boolean,
     contentDesc: String,
@@ -1390,6 +1426,12 @@ private fun HtmlSlideWebView(
     }
 
     val effectivePaused = paused || !isStarted || AppMotion.isReduceMotionEnabled(context)
+
+    LaunchedEffect(controller, pageReady, themeMode) {
+        if (pageReady) {
+            controller.syncTheme(themeMode.id)
+        }
+    }
 
     LaunchedEffect(controller, pageReady, effectivePaused) {
         if (pageReady) {
@@ -1430,9 +1472,7 @@ private fun HtmlSlideWebView(
             wv.contentDescription = contentDesc
             wv.clipToOutline = true
             wv.invalidateOutline()
-            if (!wv.url.isNullOrEmpty() && wv.url != targetUrl) {
-                wv.loadUrl(targetUrl)
-            }
+            controller.ensureUrl(targetUrl)
         },
         modifier = modifier,
     )

@@ -14,6 +14,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.R
 import com.example.data.chat.ChatAnalysisProfile
 import com.example.data.home.ZodiacSign
+import com.example.data.network.NineRouterApiClient
 import com.example.data.personality.PersonalityTrait
 import com.example.data.personality.SpeechStyle
 import com.example.data.roleplay.RoleplayWritingProfile
@@ -52,6 +53,23 @@ enum class LocationMode(val id: String, val label: String) {
     }
 }
 
+enum class AppThemeMode(val id: String, val label: String) {
+    NORMAL("normal", "Normal"),
+    BIKINI("bikini", "Bikini"),
+    WITCH("witch", "Penyihir"),
+    CHRISTMAS("christmas", "Natal"),
+    ;
+
+    companion object {
+        fun fromId(raw: String?): AppThemeMode = when (raw?.trim()?.lowercase()) {
+            "bikini" -> BIKINI
+            "witch", "penyihir" -> WITCH
+            "christmas", "natal" -> CHRISTMAS
+            else -> NORMAL
+        }
+    }
+}
+
 enum class LastUsedMenu(
     val id: String,
     val displayName: String,
@@ -63,6 +81,7 @@ enum class LastUsedMenu(
     STATS("stats", "Statistik token", R.drawable.tombol_statistik),
     ROLEPLAY_STATS("roleplay_stats", "Statistik token roleplay", R.drawable.tombol_statistik),
     SECURITY("security", "Security", R.drawable.tombol_security),
+    THEME("theme", "Theme", R.drawable.tombol_pengaturan),
     HERMES("hermes", "File Hermes", R.drawable.tombol_folder),
     DASHBOARD("dashboard", "Dashboard 9Router", R.drawable.tombol_dashboard),
     OPENCODE("opencode", "OpenCode Web", R.drawable.tombol_kode),
@@ -149,13 +168,13 @@ data class AppSettings(
     val roleplayWritingProfile: RoleplayWritingProfile = RoleplayWritingProfile.HYDROGEN_NARRATIVE,
     val chatAnalysisProfile: ChatAnalysisProfile = ChatAnalysisProfile.HYDROGEN_ANALYTICAL,
     val selectedZodiacId: String? = null,
+    val themeMode: AppThemeMode = AppThemeMode.NORMAL,
 ) {
     fun effectiveRoleplayProfile(): RoleplayWritingProfile =
         if (roleplayProfileEnabled) roleplayWritingProfile else RoleplayWritingProfile.STANDARD
     companion object {
         const val DEFAULT_SERVER_URL = "http://127.0.0.1:20128/v1"
         const val DEFAULT_MODEL_NAME = "gemini/gemini-4-hydrogen"
-        const val DASHBOARD_URL = "http://127.0.0.1:20128/dashboard"
         const val OPENCODE_URL = "http://127.0.0.1:4096"
         const val DEFAULT_DAILY_TOKEN_LIMIT = 100_000L
 
@@ -187,6 +206,15 @@ class SettingsRepository(
     private val context: Context,
     private val cryptoManager: CryptoManager = CryptoManager(),
 ) {
+    fun readThemeModeSync(): AppThemeMode? {
+        val raw = ThemeStorage.readStoredRaw(context) ?: return null
+        return AppThemeMode.fromId(raw)
+    }
+
+    fun writeThemeModeSync(mode: AppThemeMode) {
+        ThemeStorage.setThemeCommit(context, mode.id)
+    }
+
     private object Keys {
         val SERVER_URL = stringPreferencesKey("server_url")
         val ENCRYPTED_API_KEY = stringPreferencesKey("encrypted_api_key")
@@ -231,6 +259,7 @@ class SettingsRepository(
         val ROLEPLAY_WRITING_PROFILE = stringPreferencesKey("roleplay_writing_profile")
         val CHAT_ANALYSIS_PROFILE = stringPreferencesKey("chat_analysis_profile")
         val SELECTED_ZODIAC_ID = stringPreferencesKey("selected_zodiac_id")
+        val APP_THEME_MODE = stringPreferencesKey("app_theme_mode")
     }
 
     val settingsFlow: Flow<AppSettings> = context.settingsDataStore.data.map { prefs ->
@@ -300,8 +329,21 @@ class SettingsRepository(
             ChatAnalysisProfile.fromId(rawChatProfile)
         }
 
+        val rawStoredUrl = prefs[Keys.SERVER_URL]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_SERVER_URL
+        val normalizedStoredUrl = NineRouterApiClient.parseAndNormalizeEndpoint(rawStoredUrl)?.endpoint ?: rawStoredUrl
+
+        val syncTheme = readThemeModeSync()
+        val rawStoredThemeMode = prefs[Keys.APP_THEME_MODE]
+        val resolvedThemeMode = when {
+            syncTheme != null -> syncTheme
+            rawStoredThemeMode != null -> AppThemeMode.fromId(rawStoredThemeMode).also { mode ->
+                writeThemeModeSync(mode)
+            }
+            else -> AppThemeMode.NORMAL
+        }
+
         AppSettings(
-            serverUrl = prefs[Keys.SERVER_URL]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_SERVER_URL,
+            serverUrl = normalizedStoredUrl,
             apiKey = decryptedKey,
             modelName = prefs[Keys.MODEL_NAME]?.takeIf { it.isNotBlank() } ?: AppSettings.DEFAULT_MODEL_NAME,
             hermesTreeUri = prefs[Keys.HERMES_TREE_URI],
@@ -327,6 +369,7 @@ class SettingsRepository(
             roleplayWritingProfile = parsedRoleplayProfile,
             chatAnalysisProfile = parsedChatProfile,
             selectedZodiacId = ZodiacSign.fromIdOrNull(prefs[Keys.SELECTED_ZODIAC_ID])?.id,
+            themeMode = resolvedThemeMode,
         )
     }
 
@@ -340,7 +383,8 @@ class SettingsRepository(
         apiKey: String,
         modelName: String,
     ) {
-        val cleanUrl = serverUrl.trim().ifBlank { AppSettings.DEFAULT_SERVER_URL }
+        val trimmedUrl = serverUrl.trim().ifBlank { AppSettings.DEFAULT_SERVER_URL }
+        val cleanUrl = NineRouterApiClient.parseAndNormalizeEndpoint(trimmedUrl)?.endpoint ?: trimmedUrl
         val cleanModel = modelName.trim().ifBlank { AppSettings.DEFAULT_MODEL_NAME }
         val encrypted = if (apiKey.isNotEmpty()) cryptoManager.encrypt(apiKey) else ""
 
@@ -372,7 +416,8 @@ class SettingsRepository(
     }
 
     suspend fun saveServerUrl(serverUrl: String) {
-        val cleanUrl = serverUrl.trim().ifBlank { AppSettings.DEFAULT_SERVER_URL }
+        val trimmedUrl = serverUrl.trim().ifBlank { AppSettings.DEFAULT_SERVER_URL }
+        val cleanUrl = NineRouterApiClient.parseAndNormalizeEndpoint(trimmedUrl)?.endpoint ?: trimmedUrl
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.SERVER_URL] = cleanUrl
         }
@@ -472,6 +517,13 @@ class SettingsRepository(
         val sign = ZodiacSign.fromIdOrNull(signId) ?: return
         context.settingsDataStore.edit { prefs ->
             prefs[Keys.SELECTED_ZODIAC_ID] = sign.id
+        }
+    }
+
+    suspend fun saveThemeMode(mode: AppThemeMode) {
+        writeThemeModeSync(mode)
+        context.settingsDataStore.edit { prefs ->
+            prefs[Keys.APP_THEME_MODE] = mode.id
         }
     }
 
@@ -644,6 +696,9 @@ class SettingsRepository(
     }
 
     companion object {
+        private const val THEME_SYNC_PREFS_NAME = "ai_saya_theme_prefs"
+        private const val KEY_THEME_MODE_SYNC = "app_theme_mode"
+
         fun shouldResetCorruptedNewYear(name: String?, month: Int?): Boolean {
             if (month == null) return false
             val cleanName = name?.trim().orEmpty()

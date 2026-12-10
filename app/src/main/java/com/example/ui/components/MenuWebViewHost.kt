@@ -12,6 +12,8 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.example.data.security.MenuWebViewConfig
+import com.example.data.settings.ThemeStorage
+import com.example.data.settings.findActivity
 
 class MenuAndroidJsBridge(
     private val onOpenDrawer: () -> Unit = {},
@@ -27,6 +29,10 @@ class MenuAndroidJsBridge(
     private val onCheckGithubUpdates: () -> Unit = {},
     private val onGoBack: () -> Unit = {},
     private val onNavigate: (String) -> Unit = {},
+    private val onOpenDashboard: (String) -> Unit = {},
+    private val onThemeSelected: (String) -> Unit = {},
+    private val onGetTheme: () -> String = { ThemeStorage.MODE_NORMAL },
+    private val onSetThemeAndExit: (String) -> Unit = {},
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -90,6 +96,24 @@ class MenuAndroidJsBridge(
     fun navigate(route: String) {
         mainHandler.post { onNavigate(route) }
     }
+
+    @JavascriptInterface
+    fun openDashboard(endpoint: String?) {
+        mainHandler.post { onOpenDashboard(endpoint.orEmpty()) }
+    }
+
+    @JavascriptInterface
+    fun onThemeSelected(mode: String?) {
+        mainHandler.post { onThemeSelected(mode.orEmpty()) }
+    }
+
+    @JavascriptInterface
+    fun getTheme(): String = runCatching { onGetTheme() }.getOrDefault(ThemeStorage.MODE_NORMAL)
+
+    @JavascriptInterface
+    fun setThemeAndExit(mode: String?) {
+        onSetThemeAndExit(mode.orEmpty())
+    }
 }
 
 class MenuWebViewController {
@@ -101,6 +125,7 @@ class MenuWebViewController {
     private var isDrawerBusy: Boolean = false
     private var onPageReadyCallback: (() -> Unit)? = null
     private val pendingScripts = mutableListOf<String>()
+    private var desiredThemeId: String? = null
 
     var onOpenDrawerAction: () -> Unit = {}
     var onStartScanAction: () -> Unit = {}
@@ -115,6 +140,27 @@ class MenuWebViewController {
     var onCheckGithubUpdatesAction: () -> Unit = {}
     var onGoBackAction: () -> Unit = {}
     var onNavigateAction: (String) -> Unit = {}
+    var onOpenDashboardAction: (String) -> Unit = {}
+    var onThemeSelectedAction: (String) -> Unit = {}
+
+    private fun buildSyncThemeScript(modeId: String): String {
+        val quoted = org.json.JSONObject.quote(modeId)
+        return "if(window.Theme&&Theme.get&&Theme.set){if(Theme.get()!==$quoted)Theme.set($quoted);}else if(window.setTheme){window.setTheme($quoted);}"
+    }
+
+    fun syncTheme(modeId: String) {
+        val applyOnMain = Runnable {
+            desiredThemeId = modeId
+            val wv = webView ?: return@Runnable
+            if (!isPageReady || isDrawerBusy) return@Runnable
+            wv.evaluateJavascript(buildSyncThemeScript(modeId), null)
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            applyOnMain.run()
+        } else {
+            mainHandler.post(applyOnMain)
+        }
+    }
 
     fun setOnPageReadyListener(listener: (() -> Unit)?) {
         onPageReadyCallback = listener
@@ -156,6 +202,18 @@ class MenuWebViewController {
         }
     }
 
+    fun ensureUrl(targetUrl: String) {
+        require(MenuWebViewConfig.isAllowedBridgeUrl(targetUrl)) {
+            "URL WebView menu tidak diizinkan: $targetUrl"
+        }
+        val wv = webView ?: return
+        if (loadedUrl != targetUrl) {
+            isPageReady = false
+            loadedUrl = targetUrl
+            wv.loadUrl(targetUrl)
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     fun obtainWebView(
         context: Context,
@@ -176,6 +234,8 @@ class MenuWebViewController {
             return existing
         }
 
+        val appContext = context.applicationContext
+        val hostActivity = context.findActivity()
         val bridge = MenuAndroidJsBridge(
             onOpenDrawer = { onOpenDrawerAction() },
             onStartScan = { onStartScanAction() },
@@ -190,6 +250,19 @@ class MenuWebViewController {
             onCheckGithubUpdates = { onCheckGithubUpdatesAction() },
             onGoBack = { onGoBackAction() },
             onNavigate = { route -> onNavigateAction(route) },
+            onOpenDashboard = { endpoint -> onOpenDashboardAction(endpoint) },
+            onThemeSelected = { mode -> onThemeSelectedAction(mode) },
+            onGetTheme = { ThemeStorage.getTheme(appContext) },
+            onSetThemeAndExit = { rawMode ->
+                val cleanMode = ThemeStorage.setThemeCommit(appContext, rawMode)
+                mainHandler.post {
+                    onThemeSelectedAction(cleanMode)
+                    (hostActivity ?: context.findActivity())?.finishAndRemoveTask()
+                    mainHandler.postDelayed({
+                        android.os.Process.killProcess(android.os.Process.myPid())
+                    }, 300L)
+                }
+            },
         )
         attachedBridge = bridge
 
@@ -253,16 +326,22 @@ class MenuWebViewController {
 
     private fun flushPendingScripts() {
         val wv = webView ?: return
-        if (!isPageReady || isDrawerBusy || pendingScripts.isEmpty()) return
+        val themeToApply = desiredThemeId
+        if (!isPageReady || isDrawerBusy || (pendingScripts.isEmpty() && themeToApply == null)) return
         val toRun = pendingScripts.toList()
         pendingScripts.clear()
-        wv.post {
-            if (isDrawerBusy || !isPageReady) {
+        mainHandler.post {
+            val currentWv = webView ?: return@post
+            if (currentWv !== wv || isDrawerBusy || !isPageReady) {
                 pendingScripts.addAll(0, toRun)
                 return@post
             }
+            val latestTheme = desiredThemeId
+            if (latestTheme != null) {
+                currentWv.evaluateJavascript(buildSyncThemeScript(latestTheme), null)
+            }
             toRun.forEach { script ->
-                wv.evaluateJavascript(script, null)
+                currentWv.evaluateJavascript(script, null)
             }
         }
     }
@@ -270,6 +349,8 @@ class MenuWebViewController {
     fun destroy() {
         mainHandler.removeCallbacksAndMessages(null)
         pendingScripts.clear()
+        desiredThemeId = null
+        onPageReadyCallback = null
         isPageReady = false
         val wv = webView
         webView = null

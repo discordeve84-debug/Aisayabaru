@@ -59,6 +59,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.settings.AppSettings
 import com.example.data.settings.LastUsedMenu
+import com.example.data.settings.ThemeStorage
 import com.example.termux.TermuxController
 import com.example.ui.AiSayaViewModel
 import com.example.ui.components.DrawerDestination
@@ -77,6 +78,7 @@ import com.example.ui.screens.RoleplayTokenStatsScreen
 import com.example.ui.screens.SecurityScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.StartupVideoSplashScreen
+import com.example.ui.screens.ThemeScreen
 import com.example.ui.screens.TokenStatsScreen
 import com.example.ui.theme.AiSayaTheme
 import com.example.ui.theme.AppMotion
@@ -92,6 +94,7 @@ object Routes {
     const val HOME = "home"
     const val CHAT = "chat"
     const val SECURITY = "security"
+    const val THEME = "theme"
     const val SETTINGS = "settings"
     const val DEBUG = "debug"
     const val GITHUB = "github"
@@ -115,6 +118,8 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
+        // Read native theme mode synchronously before any WebView initializes
+        ThemeStorage.getThemeMode(this)
         setContent {
             AiSayaTheme {
                 AiSayaApp()
@@ -156,6 +161,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val hermesSearch by viewModel.hermesSearch.collectAsStateWithLifecycle()
     val folderStack by viewModel.folderStack.collectAsStateWithLifecycle()
     val settingsDraft by viewModel.settingsDraft.collectAsStateWithLifecycle()
+    val isCheckingDashboard by viewModel.isCheckingDashboard.collectAsStateWithLifecycle()
     val todayUsedTokens by viewModel.todayUsedTokens.collectAsStateWithLifecycle()
     val todayRoleplayUsedTokens by viewModel.todayRoleplayUsedTokens.collectAsStateWithLifecycle()
     val termuxPermissionDenied by viewModel.termuxPermissionDenied.collectAsStateWithLifecycle()
@@ -188,6 +194,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     var isDrawerOpen by rememberSaveable { mutableStateOf(false) }
     var scrollSettingsToHoroscope by rememberSaveable { mutableStateOf(false) }
     val securityWebController = remember { MenuWebViewController() }
+    val themeWebController = remember { MenuWebViewController() }
     val statsWebController = remember { MenuWebViewController() }
     val roleplayStatsWebController = remember { MenuWebViewController() }
     val githubWebController = remember { MenuWebViewController() }
@@ -197,9 +204,21 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
+    LaunchedEffect(settings.themeMode) {
+        val modeId = settings.themeMode.id
+        themeWebController.syncTheme(modeId)
+        securityWebController.syncTheme(modeId)
+        statsWebController.syncTheme(modeId)
+        roleplayStatsWebController.syncTheme(modeId)
+        githubWebController.syncTheme(modeId)
+        homeBannerSlideWebController.syncTheme(modeId)
+        homeSideSlideWebController.syncTheme(modeId)
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             securityWebController.destroy()
+            themeWebController.destroy()
             statsWebController.destroy()
             roleplayStatsWebController.destroy()
             githubWebController.destroy()
@@ -239,10 +258,15 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         }
     }
 
+    var activeSnackbarJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
     LaunchedEffect(Unit) {
         viewModel.snackbarEvents.collect { msg ->
+            activeSnackbarJob?.cancel()
             snackbarHostState.currentSnackbarData?.dismiss()
-            snackbarHostState.showSnackbar(msg)
+            activeSnackbarJob = scope.launch {
+                snackbarHostState.showSnackbar(msg)
+            }
         }
     }
 
@@ -380,6 +404,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                 viewModel.recordLastUsedMenu(LastUsedMenu.ROLEPLAY_STATS)
             }
             Routes.SECURITY -> viewModel.recordLastUsedMenu(LastUsedMenu.SECURITY)
+            Routes.THEME -> viewModel.recordLastUsedMenu(LastUsedMenu.THEME)
             Routes.SETTINGS -> {
                 viewModel.syncSettingsDraftFromStored()
                 viewModel.recordLastUsedMenu(LastUsedMenu.SETTINGS)
@@ -435,9 +460,18 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         showHermesSheet = true
     }
 
-    val openDashboard: () -> Unit = {
-        viewModel.recordLastUsedMenu(LastUsedMenu.DASHBOARD)
-        openBrowserUrl(AppSettings.DASHBOARD_URL, "Tidak dapat membuka Dashboard 9Router")
+    LaunchedEffect(Unit) {
+        viewModel.openUrlEvents.collect { url ->
+            if (snackbarHostState.currentSnackbarData?.visuals?.message == "Memeriksa endpoint") {
+                activeSnackbarJob?.cancel()
+                snackbarHostState.currentSnackbarData?.dismiss()
+            }
+            openBrowserUrl(url, "Tidak dapat membuka Dashboard 9Router")
+        }
+    }
+
+    val openDashboard: (String) -> Unit = { endpoint ->
+        viewModel.openDashboard(endpoint)
     }
 
     val openOpenCodeWeb: () -> Unit = {
@@ -453,8 +487,9 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
             LastUsedMenu.STATS -> navigateToTab(Routes.STATS)
             LastUsedMenu.ROLEPLAY_STATS -> navigateToTab(Routes.ROLEPLAY_STATS)
             LastUsedMenu.SECURITY -> navigateToTab(Routes.SECURITY)
+            LastUsedMenu.THEME -> navigateToTab(Routes.THEME)
             LastUsedMenu.HERMES -> openHermesSheet(true)
-            LastUsedMenu.DASHBOARD -> openDashboard()
+            LastUsedMenu.DASHBOARD -> openDashboard(settings.serverUrl)
             LastUsedMenu.OPENCODE -> openOpenCodeWeb()
             LastUsedMenu.SETTINGS -> navigateToTab(Routes.SETTINGS)
         }
@@ -474,6 +509,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         roleplayUsedTokens = todayRoleplayUsedTokens,
         dailyTokenLimit = settings.dailyTokenLimit,
         roleplayDailyTokenLimit = settings.roleplayDailyTokenLimit,
+        themeMode = settings.themeMode,
         onCloseDrawer = { isDrawerOpen = false },
         onSelectDestination = { destination ->
             isDrawerOpen = false
@@ -485,14 +521,16 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                 DrawerDestination.STATS -> navigateToTab(Routes.STATS)
                 DrawerDestination.ROLEPLAY_STATS -> navigateToTab(Routes.ROLEPLAY_STATS)
                 DrawerDestination.SECURITY -> navigateToTab(Routes.SECURITY)
+                DrawerDestination.THEME -> navigateToTab(Routes.THEME)
                 DrawerDestination.HERMES -> openHermesSheet(true)
-                DrawerDestination.DASHBOARD -> openDashboard()
+                DrawerDestination.DASHBOARD -> openDashboard(settings.serverUrl)
                 DrawerDestination.OPENCODE -> openOpenCodeWeb()
                 DrawerDestination.SETTINGS -> navigateToTab(Routes.SETTINGS)
             }
         },
         onDrawerBusyChanged = { busy ->
             securityWebController.setDrawerBusy(busy)
+            themeWebController.setDrawerBusy(busy)
             statsWebController.setDrawerBusy(busy)
             roleplayStatsWebController.setDrawerBusy(busy)
             githubWebController.setDrawerBusy(busy)
@@ -584,6 +622,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             kafkaExpressionId = settings.kafkaExpressionId,
                             personalityTrait = settings.personalityTrait,
                             speechStyle = settings.personalitySpeechStyle,
+                            themeMode = settings.themeMode,
                             routerStatus = routerStatus,
                             messages = messages,
                             sessions = sessions,
@@ -640,6 +679,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                     composable(Routes.SECURITY) {
                         SecurityScreen(
                             controller = securityWebController,
+                            themeMode = settings.themeMode,
                             lastScanMeta = lastWebScanMeta,
                             isScanInterrupted = isWebScanInterrupted,
                             onMenuClick = openDrawer,
@@ -657,6 +697,16 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                     snackbarHostState.showSnackbar(msg)
                                 }
                             },
+                        )
+                    }
+
+                    composable(Routes.THEME) {
+                        ThemeScreen(
+                            controller = themeWebController,
+                            themeMode = settings.themeMode,
+                            onMenuClick = openDrawer,
+                            onBackClick = { navController.popBackStack() },
+                            onThemeSelected = { mode -> viewModel.setThemeModeById(mode) },
                         )
                     }
 
@@ -699,7 +749,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             onPickHermesFolder = openHermesFolderSelector,
                             onAutoStopOnCloseChange = { viewModel.setAutoStopOnClose(it) },
                             onSaveAndTestConnection = { viewModel.saveAndTestSettings() },
-                            onOpenDashboard = openDashboard,
+                            onOpenDashboard = { openDashboard(settingsDraft.serverUrl) },
                             onOpenOpenCodeWeb = openOpenCodeWeb,
                             onOpenDebugLogs = { navController.navigate(Routes.DEBUG) },
                             onOpenGithub = { navController.navigate(Routes.GITHUB) },
@@ -708,12 +758,14 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             onSelectHoroscope = { viewModel.selectHoroscope(it) },
                             scrollToHoroscope = scrollSettingsToHoroscope,
                             onConsumedScrollToHoroscope = { scrollSettingsToHoroscope = false },
+                            isCheckingDashboard = isCheckingDashboard,
                         )
                     }
 
                     composable(Routes.STATS) {
                         TokenStatsScreen(
                             controller = statsWebController,
+                            themeMode = settings.themeMode,
                             dailyTokenLimit = settings.dailyTokenLimit,
                             usageUpdatedEvents = viewModel.usageUpdatedEvents,
                             onFetchWebStats = { tab, offset ->
@@ -726,6 +778,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                     composable(Routes.ROLEPLAY_STATS) {
                         RoleplayTokenStatsScreen(
                             controller = roleplayStatsWebController,
+                            themeMode = settings.themeMode,
                             dailyTokenLimit = settings.roleplayDailyTokenLimit,
                             usageUpdatedEvents = viewModel.usageUpdatedEvents,
                             onFetchRoleplayWebStats = { tab, offset ->
@@ -743,6 +796,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             hasRunCommandPermission = TermuxController.hasRunCommandPermission(context),
                             isServiceRunning = isServiceRunning,
                             isWatchdogActive = isWatchdogActive,
+                            themeMode = settings.themeMode,
                             onBackClick = { navController.popBackStack() },
                             onRestartTermux = { viewModel.triggerManualRestart() },
                             onCheckStatus = { viewModel.checkRouterStatus() },
@@ -767,6 +821,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                     composable(Routes.GITHUB) {
                         GithubScreen(
                             controller = githubWebController,
+                            themeMode = settings.themeMode,
                             onBackClick = { navController.popBackStack() },
                             onFetchInstalledGithubJson = { viewModel.getInstalledGithubJson() },
                             onFetchGithubInfoJson = { viewModel.getGithubInfoJson() },
@@ -797,6 +852,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             activeTrait = settings.personalityTrait,
                             activeSpeechStyle = settings.personalitySpeechStyle,
                             kafkaExpressionId = settings.kafkaExpressionId,
+                            themeMode = settings.themeMode,
                             onApplyPersonality = { trait, style ->
                                 viewModel.applyPersonality(trait, style)
                             },
@@ -813,6 +869,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             inputText = roleplayInput,
                             isSending = isRoleplaySending,
                             routerStatus = routerStatus,
+                            themeMode = settings.themeMode,
                             onMenuClick = openDrawer,
                             onOpenSettings = { navigateToTab(Routes.SETTINGS) },
                             onSelectMode = { mode -> viewModel.selectRoleplayMode(mode) },

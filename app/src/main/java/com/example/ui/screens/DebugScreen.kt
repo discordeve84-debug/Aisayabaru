@@ -45,7 +45,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -53,7 +57,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.size.Size
 import com.example.BuildConfig
+import com.example.R
+import com.example.data.settings.AppThemeMode
 import com.example.termux.TermuxLogEntry
 import com.example.termux.TermuxLogLevel
 import com.example.termux.TermuxLogger
@@ -100,12 +110,27 @@ fun DebugScreen(
     onClearLogs: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onShowMessage: (String) -> Unit,
+    themeMode: AppThemeMode = AppThemeMode.NORMAL,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBackClick)
 
+    val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var selectedFilter by remember { mutableStateOf(DebugLogFilter.ALL) }
+    val themedBgRes = com.example.data.settings.ThemeStorage.themedWallpaperOrNull(themeMode)
+    val themedBgRequest = remember(context, themedBgRes) {
+        if (themedBgRes == null) {
+            null
+        } else {
+            ImageRequest.Builder(context)
+                .data(themedBgRes)
+                .size(Size(540, 1200))
+                .memoryCachePolicy(CachePolicy.ENABLED)
+                .crossfade(false)
+                .build()
+        }
+    }
 
     val filteredLogs = remember(logs, selectedFilter) {
         val base = when (selectedFilter) {
@@ -133,10 +158,33 @@ fun DebugScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        GothicAtmosphereBackdrop(
-            wingMode = WingOrnamentMode.TOP_RIGHT_ONLY,
-            modifier = Modifier.fillMaxSize(),
-        )
+        if (themedBgRequest != null) {
+            AsyncImage(
+                model = themedBgRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("debug_background_image"),
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            0.00f to Color(0x9412060F),
+                            0.40f to Color(0xC712060F),
+                            1.00f to Color(0xE012060F),
+                        ),
+                    ),
+            )
+        } else {
+            GothicAtmosphereBackdrop(
+                wingMode = WingOrnamentMode.TOP_RIGHT_ONLY,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         Column(
             modifier = Modifier

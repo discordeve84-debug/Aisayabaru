@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.data.github.GithubRepository
 import com.example.data.security.MenuWebViewConfig
+import com.example.data.settings.AppThemeMode
 import com.example.ui.components.MenuWebViewController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -40,6 +41,7 @@ fun GithubScreen(
     onCheckGithubUpdates: () -> Unit,
     onOpenExternalGithubUrl: (String) -> Unit,
     onShowMessage: (String) -> Unit,
+    themeMode: AppThemeMode = AppThemeMode.NORMAL,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBackClick)
@@ -83,6 +85,12 @@ fun GithubScreen(
         }
     }
 
+    LaunchedEffect(pageReady, themeMode) {
+        if (pageReady) {
+            controller.syncTheme(themeMode.id)
+        }
+    }
+
     LaunchedEffect(pageReady) {
         if (pageReady) {
             scope.launch {
@@ -93,6 +101,10 @@ fun GithubScreen(
                 )
             }
         }
+    }
+
+    val githubTargetUrl = remember(context, themeMode) {
+        MenuWebViewConfig.resolveGithubUrl(context, themeMode)
     }
 
     Box(
@@ -106,7 +118,7 @@ fun GithubScreen(
             factory = { ctx ->
                 controller.obtainWebView(
                     context = ctx,
-                    targetUrl = MenuWebViewConfig.GITHUB_URL,
+                    targetUrl = githubTargetUrl,
                 ).apply {
                     layoutParams = ViewGroup.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT,
@@ -114,10 +126,8 @@ fun GithubScreen(
                     )
                 }
             },
-            update = { wv ->
-                if (wv.url != MenuWebViewConfig.GITHUB_URL) {
-                    wv.loadUrl(MenuWebViewConfig.GITHUB_URL)
-                }
+            update = { _ ->
+                controller.ensureUrl(githubTargetUrl)
             },
             modifier = Modifier
                 .fillMaxSize()

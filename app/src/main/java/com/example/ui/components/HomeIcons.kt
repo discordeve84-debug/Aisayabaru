@@ -168,6 +168,16 @@ object HomeIcons {
         )
     }
 
+    val Theme: ImageVector by lazy {
+        strokeIcon(
+            "HomeTheme",
+            listOf(
+                "M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.8 1.8-1.7 0-.5-.2-.9-.5-1.2-.3-.3-.5-.7-.5-1.2 0-1 .8-1.7 1.8-1.7H16a5 5 0 0 0 5-5c0-4-4-7.2-9-7.2Z",
+                "M7.5 11h.1M10 7.5h.1M14 7.5h.1",
+            ),
+        )
+    }
+
     fun forMenu(menu: LastUsedMenu): ImageVector = when (menu) {
         LastUsedMenu.CHAT -> Chat
         LastUsedMenu.PERSONALITY -> Personality
@@ -175,6 +185,7 @@ object HomeIcons {
         LastUsedMenu.STATS -> Statistik
         LastUsedMenu.ROLEPLAY_STATS -> Statistik
         LastUsedMenu.SECURITY -> Security
+        LastUsedMenu.THEME -> Theme
         LastUsedMenu.HERMES -> Folder
         LastUsedMenu.DASHBOARD -> Dashboard
         LastUsedMenu.OPENCODE -> Kode

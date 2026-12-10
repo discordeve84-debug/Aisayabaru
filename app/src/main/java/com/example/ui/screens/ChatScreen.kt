@@ -111,6 +111,7 @@ import com.example.data.local.MessageAttachmentBadge
 import com.example.data.model.KafkaModelSheet
 import com.example.data.personality.PersonalityTrait
 import com.example.data.personality.SpeechStyle
+import com.example.data.settings.AppThemeMode
 import com.example.ui.PendingAttachmentUi
 import com.example.ui.RouterStatus
 import com.example.ui.components.DarkOutlinedPillButton
@@ -219,6 +220,7 @@ fun ChatScreen(
     onShowMessage: (String) -> Unit,
     chatAnalysisProfile: ChatAnalysisProfile = ChatAnalysisProfile.HYDROGEN_ANALYTICAL,
     onToggleChatAnalysisProfile: () -> Unit = {},
+    themeMode: AppThemeMode = AppThemeMode.NORMAL,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -227,6 +229,7 @@ fun ChatScreen(
     var showAgentSheet by remember { mutableStateOf(false) }
     var showLimitConfirmDialog by remember { mutableStateOf(false) }
     val avatarRes = KafkaModelSheet.expressionDrawable(kafkaExpressionId)
+    val isThemedWallpaper = themeMode != AppThemeMode.NORMAL
 
     LaunchedEffect(messages.size, isSending) {
         val total = messages.size + if (isSending) 1 else 0
@@ -240,25 +243,40 @@ fun ChatScreen(
             .fillMaxSize()
             .background(ReplicaChatBg),
     ) {
-        // Edge-to-edge wallpaper matching background_gambar_kamu & menu-chat-kafka-replica
+        // Edge-to-edge wallpaper matching menu-chat-kafka-replica and active theme
         Image(
-            painter = painterResource(id = R.drawable.latar_halaman),
+            painter = painterResource(
+                id = com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                    themeMode,
+                    R.drawable.latar_halaman,
+                ),
+            ),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alignment = BiasAlignment(horizontalBias = 0f, verticalBias = -0.24f),
+            alignment = if (isThemedWallpaper) Alignment.Center else BiasAlignment(horizontalBias = 0f, verticalBias = -0.24f),
             modifier = Modifier.fillMaxSize(),
         )
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
-                        0.00f to Color(0x610C030D), // rgba(12,3,13,.38)
-                        0.48f to Color(0x730C030D), // rgba(12,3,13,.45)
-                        1.00f to Color(0xAD08020A), // rgba(8,2,10,.68)
-                    ),
+                    if (isThemedWallpaper) {
+                        Brush.verticalGradient(
+                            0.00f to Color(0x3D0C030D), // rgba(12,3,13,.24)
+                            0.55f to Color(0x7A0C030D), // rgba(12,3,13,.48)
+                            1.00f to Color(0xAD08020A), // rgba(8,2,10,.68)
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            0.00f to Color(0x610C030D), // rgba(12,3,13,.38)
+                            0.48f to Color(0x730C030D), // rgba(12,3,13,.45)
+                            1.00f to Color(0xAD08020A), // rgba(8,2,10,.68)
+                        )
+                    },
                 )
-                .background(Color(0x2108020A)), // rgba(8,2,10,.13)
+                .then(
+                    if (isThemedWallpaper) Modifier else Modifier.background(Color(0x2108020A)),
+                ),
         )
 
         Column(

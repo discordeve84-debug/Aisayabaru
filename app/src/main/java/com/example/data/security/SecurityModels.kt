@@ -69,15 +69,22 @@ data class SecurityCategoryOutcome(
 
 object MenuWebViewConfig {
     const val ALLOWED_PREFIX = "file:///android_asset/menu/"
+    const val ALLOWED_NORMAL_PREFIX = "file:///android_asset/Normal/"
+    const val ALLOWED_BIKINI_PREFIX = "file:///android_asset/Bikini/"
+    const val NORMAL_BUNDLE_URL = "file:///android_asset/Normal.html"
+    const val BIKINI_BUNDLE_URL = "file:///android_asset/Bikini_1.html"
     const val DRAWER_BASE_URL = "file:///android_asset/menu/navigation_drawer.html"
     const val SECURITY_URL = "file:///android_asset/menu/security.html?embed=1&transparan=1"
     const val STATS_URL = "file:///android_asset/menu/statistik_token.html?embed=1&transparan=1"
     const val ROLEPLAY_STATS_URL =
         "file:///android_asset/menu/statistik_token_roleplay.html?embed=1&transparan=1"
     const val GITHUB_URL = "file:///android_asset/menu/github.html"
+    const val THEME_URL = "file:///android_asset/menu/theme.html"
     const val HOME_BANNER_SLIDE_URL = "file:///android_asset/menu/home_banner_slide.html"
     const val HOME_SIDE_SLIDE_URL = "file:///android_asset/menu/home_side_slide.html"
     const val JAVA_SCRIPT_ENABLED = true
+
+    private val assetExistenceCache = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
     fun drawerUrl(versionName: String): String = "$DRAWER_BASE_URL?v=$versionName"
     const val ALLOW_FILE_ACCESS = true
@@ -91,8 +98,153 @@ object MenuWebViewConfig {
     const val TEXT_ZOOM = 100
     const val INITIAL_SCALE = 0
 
-    fun isAllowedBridgeUrl(url: String?): Boolean =
-        !url.isNullOrBlank() && url.startsWith(ALLOWED_PREFIX)
+    fun isAllowedBridgeUrl(url: String?): Boolean {
+        if (url.isNullOrBlank()) return false
+        return url.startsWith(ALLOWED_PREFIX) ||
+            url.startsWith(ALLOWED_NORMAL_PREFIX) ||
+            url.startsWith(ALLOWED_BIKINI_PREFIX) ||
+            url == NORMAL_BUNDLE_URL ||
+            url.startsWith("$NORMAL_BUNDLE_URL?") ||
+            url == BIKINI_BUNDLE_URL ||
+            url.startsWith("$BIKINI_BUNDLE_URL?")
+    }
+
+    private fun assetExists(context: android.content.Context, assetPath: String): Boolean {
+        return assetExistenceCache.getOrPut(assetPath) {
+            runCatching {
+                context.assets.open(assetPath).use { true }
+            }.getOrDefault(false)
+        }
+    }
+
+    fun resolveMenuAssetPath(
+        context: android.content.Context,
+        menuFileName: String,
+        themeMode: com.example.data.settings.AppThemeMode,
+    ): String {
+        val cleanName = menuFileName.trimStart('/')
+        val stem = cleanName.substringBeforeLast('.')
+        val ext = cleanName.substringAfterLast('.', "html")
+        val candidates = when (themeMode) {
+            com.example.data.settings.AppThemeMode.BIKINI -> listOf(
+                "Bikini/$cleanName",
+                "Bikini/Menu/$cleanName",
+                "menu/${stem}_bikini.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.WITCH -> listOf(
+                "Penyihir/$cleanName",
+                "Witch/$cleanName",
+                "menu/${stem}_witch.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.CHRISTMAS -> listOf(
+                "Natal/$cleanName",
+                "Christmas/$cleanName",
+                "menu/${stem}_christmas.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.NORMAL -> listOf(
+                "Normal/$cleanName",
+                "Normal/Menu/$cleanName",
+                "menu/$cleanName",
+            )
+        }
+        return candidates.firstOrNull { assetExists(context, it) } ?: "menu/$cleanName"
+    }
+
+    fun resolveMenuUrl(
+        context: android.content.Context,
+        menuFileName: String,
+        themeMode: com.example.data.settings.AppThemeMode,
+        extraQuery: String? = null,
+    ): String {
+        val assetPath = resolveMenuAssetPath(context, menuFileName, themeMode)
+        val queryParts = buildList {
+            if (!extraQuery.isNullOrBlank()) {
+                add(extraQuery.trimStart('?', '&'))
+            }
+            add("theme=${themeMode.id}")
+        }
+        return "file:///android_asset/$assetPath?${queryParts.joinToString("&")}"
+    }
+
+    fun resolveDrawerUrl(
+        context: android.content.Context,
+        versionName: String,
+        themeMode: com.example.data.settings.AppThemeMode,
+    ): String = resolveMenuUrl(
+        context = context,
+        menuFileName = "navigation_drawer.html",
+        themeMode = themeMode,
+        extraQuery = "v=$versionName",
+    )
+
+    fun resolveSecurityUrl(
+        context: android.content.Context,
+        themeMode: com.example.data.settings.AppThemeMode,
+    ): String = resolveMenuUrl(
+        context = context,
+        menuFileName = "security.html",
+        themeMode = themeMode,
+        extraQuery = "embed=1&transparan=1",
+    )
+
+    fun resolveStatsUrl(
+        context: android.content.Context,
+        themeMode: com.example.data.settings.AppThemeMode,
+    ): String = resolveMenuUrl(
+        context = context,
+        menuFileName = "statistik_token.html",
+        themeMode = themeMode,
+        extraQuery = "embed=1&transparan=1",
+    )
+
+    fun resolveRoleplayStatsUrl(
+        context: android.content.Context,
+        themeMode: com.example.data.settings.AppThemeMode,
+    ): String = resolveMenuUrl(
+        context = context,
+        menuFileName = "statistik_token_roleplay.html",
+        themeMode = themeMode,
+        extraQuery = "embed=1&transparan=1",
+    )
+
+    fun resolveGithubUrl(
+        context: android.content.Context,
+        themeMode: com.example.data.settings.AppThemeMode,
+    ): String = resolveMenuUrl(
+        context = context,
+        menuFileName = "github.html",
+        themeMode = themeMode,
+    )
+
+    fun resolveThemeUrl(
+        context: android.content.Context,
+        themeMode: com.example.data.settings.AppThemeMode,
+    ): String = resolveMenuUrl(
+        context = context,
+        menuFileName = "theme.html",
+        themeMode = themeMode,
+    )
+
+    fun resolveHomeBannerSlideUrl(
+        context: android.content.Context,
+        themeMode: com.example.data.settings.AppThemeMode,
+    ): String = resolveMenuUrl(
+        context = context,
+        menuFileName = "home_banner_slide.html",
+        themeMode = themeMode,
+    )
+
+    fun resolveHomeSideSlideUrl(
+        context: android.content.Context,
+        themeMode: com.example.data.settings.AppThemeMode,
+    ): String = resolveMenuUrl(
+        context = context,
+        menuFileName = "home_side_slide.html",
+        themeMode = themeMode,
+    )
 }
 
 data class SecurityCheckResult(

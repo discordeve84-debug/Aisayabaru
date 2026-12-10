@@ -160,6 +160,7 @@ fun SettingsScreen(
     onSelectHoroscope: (String) -> Unit = {},
     scrollToHoroscope: Boolean = false,
     onConsumedScrollToHoroscope: () -> Unit = {},
+    isCheckingDashboard: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -173,7 +174,7 @@ fun SettingsScreen(
         BuildConfig.VERSION_NAME.takeIf { it.isNotBlank() } ?: runCatching {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "3.8.1" }
+        }.getOrNull().orEmpty().ifBlank { "4.0.0" }
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -219,10 +220,16 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(SettingsPalette.BgDark),
     ) {
-        // Fixed background (does not scroll): background-kedua (58% top / cover) matching HTML overlay
-        val bgRequest = remember(context) {
+        val isThemedWallpaper = settings.themeMode != com.example.data.settings.AppThemeMode.NORMAL
+        // Fixed background (does not scroll): matching HTML #bg overlay per active theme
+        val bgRequest = remember(context, settings.themeMode) {
             ImageRequest.Builder(context)
-                .data(R.drawable.drawer_bg)
+                .data(
+                    com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                        settings.themeMode,
+                        R.drawable.drawer_bg,
+                    ),
+                )
                 .size(Size(540, 960))
                 .memoryCachePolicy(CachePolicy.ENABLED)
                 .crossfade(false)
@@ -232,18 +239,26 @@ fun SettingsScreen(
             model = bgRequest,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alignment = BiasAlignment(horizontalBias = 0.16f, verticalBias = -1f),
+            alignment = if (isThemedWallpaper) Alignment.Center else BiasAlignment(horizontalBias = 0.16f, verticalBias = -1f),
             modifier = Modifier.fillMaxSize(),
         )
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(
-                    Brush.verticalGradient(
-                        0.00f to Color(0xA312060F),
-                        0.35f to Color(0xD612060F),
-                        1.00f to Color(0xEB12060F),
-                    ),
+                    if (isThemedWallpaper) {
+                        Brush.verticalGradient(
+                            0.00f to Color(0x9412060F), // rgba(18,6,15,.58)
+                            0.40f to Color(0xC712060F), // rgba(18,6,15,.78)
+                            1.00f to Color(0xE012060F), // rgba(18,6,15,.88)
+                        )
+                    } else {
+                        Brush.verticalGradient(
+                            0.00f to Color(0xA312060F),
+                            0.35f to Color(0xD612060F),
+                            1.00f to Color(0xEB12060F),
+                        )
+                    },
                 ),
         )
 
@@ -288,9 +303,9 @@ fun SettingsScreen(
                     modifier = Modifier.bringIntoViewRequester(horoscopeBringIntoView),
                 )
 
-                // 4. Bagian "Chat biasa (9Router)" & kolom 9Router / Hermes
-                SettingsSectionHeader("Chat biasa (9Router)")
-                SettingsFieldLabel("Alamat 9Router")
+                // 4. Bagian "9Router" & kolom 9Router / Hermes
+                SettingsSectionHeader("9Router")
+                SettingsFieldLabel("Endpoint")
                 SettingsRoundedInput(
                     value = draft.serverUrl,
                     onValueChange = onServerUrlChange,
@@ -435,14 +450,23 @@ fun SettingsScreen(
                     )
 
                     SettingsDarkPillButton(
-                        text = "Dashboard 9Router",
+                        text = if (isCheckingDashboard) "Memeriksa endpoint" else "Dashboard 9Router",
+                        enabled = !isCheckingDashboard,
                         onClick = onOpenDashboard,
                         testTag = "settings_dashboard_button",
                         leadingIcon = {
-                            DashboardBarsIcon(
-                                tint = SettingsPalette.TextPrimary,
-                                modifier = Modifier.size(20.dp),
-                            )
+                            if (isCheckingDashboard) {
+                                CircularProgressIndicator(
+                                    color = SettingsPalette.InputFocusBorder,
+                                    strokeWidth = 2.dp,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            } else {
+                                DashboardBarsIcon(
+                                    tint = SettingsPalette.TextPrimary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
                         },
                     )
 

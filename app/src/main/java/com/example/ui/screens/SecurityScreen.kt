@@ -40,10 +40,13 @@ import coil.compose.AsyncImage
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import com.example.R
 import com.example.data.security.LastSecurityScanMeta
 import com.example.data.security.MenuWebViewConfig
 import com.example.data.security.SecurityHistoryRepository
+import com.example.data.settings.AppThemeMode
 import com.example.ui.components.CrimsonTextFontFamily
 import com.example.ui.components.LoveMenuButton
 import com.example.ui.components.MenuWebViewController
@@ -60,6 +63,7 @@ fun SecurityScreen(
     onLeaveScreen: () -> Unit,
     onClearInterrupted: () -> Unit,
     onShowMessage: (String) -> Unit,
+    themeMode: AppThemeMode = AppThemeMode.NORMAL,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -99,9 +103,20 @@ fun SecurityScreen(
         }
     }
 
-    val bgRequest = remember(context) {
+    LaunchedEffect(pageReady, themeMode) {
+        if (pageReady) {
+            controller.syncTheme(themeMode.id)
+        }
+    }
+
+    val bgRequest = remember(context, themeMode) {
         ImageRequest.Builder(context)
-            .data(R.drawable.latar_halaman)
+            .data(
+                com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                    themeMode,
+                    R.drawable.latar_halaman,
+                ),
+            )
             .size(Size(540, 1200))
             .memoryCachePolicy(CachePolicy.ENABLED)
             .crossfade(false)
@@ -117,10 +132,21 @@ fun SecurityScreen(
             model = bgRequest,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alignment = BiasAlignment(horizontalBias = 0.16f, verticalBias = -1f),
+            alignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("security_background_image"),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.00f to Color(0x5712060F), // rgba(18,6,15,.34)
+                        0.45f to Color(0x8512060F), // rgba(18,6,15,.52)
+                        1.00f to Color(0xB812060F), // rgba(18,6,15,.72)
+                    ),
+                ),
         )
 
         Column(
@@ -160,11 +186,14 @@ fun SecurityScreen(
                 )
             }
 
+            val securityTargetUrl = remember(context, themeMode) {
+                MenuWebViewConfig.resolveSecurityUrl(context, themeMode)
+            }
             AndroidView(
                 factory = { ctx ->
                     controller.obtainWebView(
                         context = ctx,
-                        targetUrl = MenuWebViewConfig.SECURITY_URL,
+                        targetUrl = securityTargetUrl,
                     ).apply {
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -172,10 +201,8 @@ fun SecurityScreen(
                         )
                     }
                 },
-                update = { wv ->
-                    if (wv.url != MenuWebViewConfig.SECURITY_URL) {
-                        wv.loadUrl(MenuWebViewConfig.SECURITY_URL)
-                    }
+                update = { _ ->
+                    controller.ensureUrl(securityTargetUrl)
                 },
                 modifier = Modifier
                     .fillMaxWidth()

@@ -43,6 +43,7 @@ import coil.request.ImageRequest
 import coil.size.Size
 import com.example.R
 import com.example.data.security.MenuWebViewConfig
+import com.example.data.settings.AppThemeMode
 import com.example.ui.components.CrimsonTextFontFamily
 import com.example.ui.components.LoveMenuButton
 import com.example.ui.components.MenuWebViewController
@@ -57,6 +58,7 @@ fun TokenStatsScreen(
     usageUpdatedEvents: SharedFlow<Unit>,
     onFetchWebStats: suspend (String, Int) -> Pair<JSONObject, Long>,
     onMenuClick: () -> Unit,
+    themeMode: AppThemeMode = AppThemeMode.NORMAL,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -109,9 +111,20 @@ fun TokenStatsScreen(
         }
     }
 
-    val bgRequest = remember(context) {
+    LaunchedEffect(pageReady, themeMode) {
+        if (pageReady) {
+            controller.syncTheme(themeMode.id)
+        }
+    }
+
+    val bgRequest = remember(context, themeMode) {
         ImageRequest.Builder(context)
-            .data(R.drawable.latar_halaman)
+            .data(
+                com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                    themeMode,
+                    R.drawable.latar_halaman,
+                ),
+            )
             .size(Size(540, 1200))
             .memoryCachePolicy(CachePolicy.ENABLED)
             .crossfade(false)
@@ -127,10 +140,21 @@ fun TokenStatsScreen(
             model = bgRequest,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alignment = BiasAlignment(horizontalBias = 0.16f, verticalBias = -1f),
+            alignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("stats_background_image"),
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.00f to Color(0x5712060F), // rgba(18,6,15,.34)
+                        0.45f to Color(0x8512060F), // rgba(18,6,15,.52)
+                        1.00f to Color(0xB812060F), // rgba(18,6,15,.72)
+                    ),
+                ),
         )
 
         Column(
@@ -170,11 +194,14 @@ fun TokenStatsScreen(
                 )
             }
 
+            val statsTargetUrl = remember(context, themeMode) {
+                MenuWebViewConfig.resolveStatsUrl(context, themeMode)
+            }
             AndroidView(
                 factory = { ctx ->
                     controller.obtainWebView(
                         context = ctx,
-                        targetUrl = MenuWebViewConfig.STATS_URL,
+                        targetUrl = statsTargetUrl,
                     ).apply {
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -182,10 +209,8 @@ fun TokenStatsScreen(
                         )
                     }
                 },
-                update = { wv ->
-                    if (wv.url != MenuWebViewConfig.STATS_URL) {
-                        wv.loadUrl(MenuWebViewConfig.STATS_URL)
-                    }
+                update = { _ ->
+                    controller.ensureUrl(statsTargetUrl)
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -211,11 +236,13 @@ fun RoleplayTokenStatsScreen(
     usageUpdatedEvents: SharedFlow<Unit>,
     onFetchRoleplayWebStats: suspend (String, Int) -> Pair<JSONObject, Long>,
     onMenuClick: () -> Unit,
+    themeMode: AppThemeMode = AppThemeMode.NORMAL,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var pageReady by remember { mutableStateOf(false) }
+    val isThemedWallpaper = themeMode != AppThemeMode.NORMAL
 
     val dispatchRoleplayStatsRequest: (String, Int) -> Unit =
         remember(controller, onFetchRoleplayWebStats, scope) {
@@ -262,9 +289,20 @@ fun RoleplayTokenStatsScreen(
         }
     }
 
-    val bgRequest = remember(context) {
+    LaunchedEffect(pageReady, themeMode) {
+        if (pageReady) {
+            controller.syncTheme(themeMode.id)
+        }
+    }
+
+    val bgRequest = remember(context, themeMode) {
         ImageRequest.Builder(context)
-            .data(R.drawable.latar_halaman)
+            .data(
+                com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                    themeMode,
+                    R.drawable.latar_halaman,
+                ),
+            )
             .size(Size(540, 1200))
             .memoryCachePolicy(CachePolicy.ENABLED)
             .crossfade(false)
@@ -274,13 +312,13 @@ fun RoleplayTokenStatsScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(RoleplayStatsBgDark),
+            .background(if (isThemedWallpaper) SettingsPalette.BgDark else RoleplayStatsBgDark),
     ) {
         AsyncImage(
             model = bgRequest,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alignment = BiasAlignment(horizontalBias = 0.16f, verticalBias = -1f),
+            alignment = if (isThemedWallpaper) Alignment.Center else BiasAlignment(horizontalBias = 0.16f, verticalBias = -1f),
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("roleplay_stats_background_image"),
@@ -290,11 +328,19 @@ fun RoleplayTokenStatsScreen(
                 .fillMaxSize()
                 .drawBehind {
                     drawRect(
-                        brush = Brush.verticalGradient(
-                            0.00f to RoleplayStatsBgTop,
-                            0.35f to RoleplayStatsBgMid,
-                            1.00f to RoleplayStatsBgBottom,
-                        ),
+                        brush = if (isThemedWallpaper) {
+                            Brush.verticalGradient(
+                                0.00f to Color(0x9412060F), // rgba(18,6,15,.58)
+                                0.40f to Color(0xC712060F), // rgba(18,6,15,.78)
+                                1.00f to Color(0xE012060F), // rgba(18,6,15,.88)
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                0.00f to RoleplayStatsBgTop,
+                                0.35f to RoleplayStatsBgMid,
+                                1.00f to RoleplayStatsBgBottom,
+                            )
+                        },
                     )
                 },
         )
@@ -336,11 +382,14 @@ fun RoleplayTokenStatsScreen(
                 )
             }
 
+            val roleplayStatsTargetUrl = remember(context, themeMode) {
+                MenuWebViewConfig.resolveRoleplayStatsUrl(context, themeMode)
+            }
             AndroidView(
                 factory = { ctx ->
                     controller.obtainWebView(
                         context = ctx,
-                        targetUrl = MenuWebViewConfig.ROLEPLAY_STATS_URL,
+                        targetUrl = roleplayStatsTargetUrl,
                     ).apply {
                         layoutParams = ViewGroup.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -348,10 +397,8 @@ fun RoleplayTokenStatsScreen(
                         )
                     }
                 },
-                update = { wv ->
-                    if (wv.url != MenuWebViewConfig.ROLEPLAY_STATS_URL) {
-                        wv.loadUrl(MenuWebViewConfig.ROLEPLAY_STATS_URL)
-                    }
+                update = { _ ->
+                    controller.ensureUrl(roleplayStatsTargetUrl)
                 },
                 modifier = Modifier
                     .fillMaxWidth()

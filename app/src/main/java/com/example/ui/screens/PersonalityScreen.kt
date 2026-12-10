@@ -59,6 +59,7 @@ import com.example.R
 import com.example.data.model.KafkaModelSheet
 import com.example.data.personality.PersonalityTrait
 import com.example.data.personality.SpeechStyle
+import com.example.data.settings.AppThemeMode
 import com.example.ui.components.GothicAtmosphereBackdrop
 import com.example.ui.components.LoveMenuButton
 import com.example.ui.components.MagentaPillButton
@@ -81,36 +82,52 @@ fun PersonalityScreen(
     onApplyPersonality: (PersonalityTrait, SpeechStyle) -> Unit,
     onResetToNeutral: () -> Unit,
     onMenuClick: () -> Unit,
+    themeMode: AppThemeMode = AppThemeMode.NORMAL,
     modifier: Modifier = Modifier,
 ) {
     val avatarRes = KafkaModelSheet.expressionDrawable(kafkaExpressionId)
     var draftTrait by remember(activeTrait) { mutableStateOf(activeTrait) }
     var draftStyle by remember(activeTrait, activeSpeechStyle) { mutableStateOf(activeSpeechStyle) }
     val traits = remember { PersonalityTrait.selectableTraits }
+    val isThemedWallpaper = themeMode != AppThemeMode.NORMAL
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color(0xFF0D040B)),
     ) {
-        // Unified high-res background with dark gradient overlay matching Layout 3
+        // Unified high-res background with gradient overlay matching active theme
         Box(modifier = Modifier.fillMaxSize()) {
             Image(
-                painter = painterResource(id = R.drawable.latar_halaman),
+                painter = painterResource(
+                    id = com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                        themeMode,
+                        R.drawable.latar_halaman,
+                    ),
+                ),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
+                alignment = Alignment.Center,
                 modifier = Modifier.fillMaxSize(),
             )
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0x570C020C), // rgba(12,2,12,.34)
-                                Color(0x9E080109), // rgba(8,1,9,.62)
-                            ),
-                        ),
+                        if (isThemedWallpaper) {
+                            Brush.verticalGradient(
+                                0.00f to Color(0x5712060F), // rgba(18,6,15,.34)
+                                0.45f to Color(0x8512060F), // rgba(18,6,15,.52)
+                                1.00f to Color(0xB812060F), // rgba(18,6,15,.72)
+                            )
+                        } else {
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0x570C020C), // rgba(12,2,12,.34)
+                                    Color(0x9E080109), // rgba(8,1,9,.62)
+                                ),
+                            )
+                        },
                     ),
             )
         }

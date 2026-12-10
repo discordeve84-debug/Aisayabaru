@@ -3,6 +3,7 @@ package com.example
 import com.example.data.files.HermesFileCategory
 import com.example.data.files.HermesFileRepository
 import com.example.data.network.NineRouterApiClient
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -26,6 +27,114 @@ class ExampleUnitTest {
             "http://127.0.0.1:20128/v1",
             NineRouterApiClient.normalizeBaseUrl("  http://127.0.0.1:20128/v1/ "),
         )
+        assertEquals(
+            "http://127.0.0.1:20128/v1",
+            NineRouterApiClient.normalizeBaseUrl("localhost:20128"),
+        )
+        assertEquals(
+            "http://127.0.0.1:20128/v1",
+            NineRouterApiClient.normalizeBaseUrl("http://localhost:20128/v1/"),
+        )
+    }
+
+    @Test
+    fun parseAndNormalizeEndpointAndDashboardUrlFollowsV382Rules() {
+        val fromLocalhost = NineRouterApiClient.parseAndNormalizeEndpoint("  localhost:20128 ")
+        assertEquals("http://127.0.0.1:20128/v1", fromLocalhost?.endpoint)
+        assertEquals("http://127.0.0.1:20128/dashboard", fromLocalhost?.dashboardUrl)
+
+        val fromHostNoV1 = NineRouterApiClient.parseAndNormalizeEndpoint("http://127.0.0.1:20128/")
+        assertEquals("http://127.0.0.1:20128/v1", fromHostNoV1?.endpoint)
+        assertEquals("http://127.0.0.1:20128/dashboard", fromHostNoV1?.dashboardUrl)
+
+        val fromHttpsCustomPath = NineRouterApiClient.parseAndNormalizeEndpoint("https://ai.example.com/proxy/v1/")
+        assertEquals("https://ai.example.com/proxy/v1", fromHttpsCustomPath?.endpoint)
+        assertEquals("https://ai.example.com/proxy/dashboard", fromHttpsCustomPath?.dashboardUrl)
+
+        assertEquals(null, NineRouterApiClient.parseAndNormalizeEndpoint(""))
+        assertEquals(null, NineRouterApiClient.parseAndNormalizeEndpoint("ftp://127.0.0.1:20128/v1"))
+        assertEquals(null, NineRouterApiClient.parseAndNormalizeEndpoint("javascript:alert(1)"))
+        assertEquals(null, NineRouterApiClient.parseAndNormalizeEndpoint("http://user:pass@127.0.0.1:20128/v1"))
+    }
+
+    @Test
+    fun probeEndpointForDashboardHandles200And401And500AndUnreachable() {
+        val client = NineRouterApiClient()
+        kotlinx.coroutines.runBlocking {
+            // 200 OK
+            java.net.ServerSocket(0).use { server ->
+                val port = server.localPort
+                val thread = Thread {
+                    server.accept().use { sock ->
+                        val reader = sock.getInputStream().bufferedReader()
+                        var authHeader = ""
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            if (line.isEmpty()) break
+                            if (line.startsWith("Authorization:", ignoreCase = true)) {
+                                authHeader = line
+                            }
+                        }
+                        val body = """{"data":[{"id":"m1"}]}"""
+                        val resp = "HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body"
+                        sock.getOutputStream().write(resp.toByteArray())
+                        sock.getOutputStream().flush()
+                        assertEquals(true, authHeader.contains("Bearer secret-key"))
+                    }
+                }
+                thread.start()
+                val res = client.probeEndpointForDashboard("http://127.0.0.1:$port/v1", "secret-key", timeoutMs = 2000L)
+                thread.join(2000L)
+                assertEquals(com.example.data.network.DashboardEndpointProbeResult.Ok, res)
+            }
+
+            // 401 Unauthorized
+            java.net.ServerSocket(0).use { server ->
+                val port = server.localPort
+                val thread = Thread {
+                    server.accept().use { sock ->
+                        val reader = sock.getInputStream().bufferedReader()
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            if (line.isEmpty()) break
+                        }
+                        val resp = "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        sock.getOutputStream().write(resp.toByteArray())
+                        sock.getOutputStream().flush()
+                    }
+                }
+                thread.start()
+                val res = client.probeEndpointForDashboard("http://127.0.0.1:$port/v1", "bad-key", timeoutMs = 2000L)
+                thread.join(2000L)
+                assertEquals(com.example.data.network.DashboardEndpointProbeResult.Unauthorized(401), res)
+            }
+
+            // 404 Wrong endpoint
+            java.net.ServerSocket(0).use { server ->
+                val port = server.localPort
+                val thread = Thread {
+                    server.accept().use { sock ->
+                        val reader = sock.getInputStream().bufferedReader()
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            if (line.isEmpty()) break
+                        }
+                        val resp = "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                        sock.getOutputStream().write(resp.toByteArray())
+                        sock.getOutputStream().flush()
+                    }
+                }
+                thread.start()
+                val res = client.probeEndpointForDashboard("http://127.0.0.1:$port/v1", "", timeoutMs = 2000L)
+                thread.join(2000L)
+                assertEquals(com.example.data.network.DashboardEndpointProbeResult.WrongEndpoint(404), res)
+            }
+
+            // Unreachable closed port
+            val closedPort = java.net.ServerSocket(0).use { it.localPort }
+            val unreachable = client.probeEndpointForDashboard("http://127.0.0.1:$closedPort/v1", "", timeoutMs = 1500L)
+            assertEquals(com.example.data.network.DashboardEndpointProbeResult.Unreachable, unreachable)
+        }
     }
 
     @Test
@@ -54,7 +163,10 @@ class ExampleUnitTest {
         assertEquals("2", com.example.termux.TermuxController.ARG_START)
         assertEquals("3", com.example.termux.TermuxController.ARG_STOP)
         assertEquals("com.android.chrome", com.example.util.BrowserLauncher.CHROME_PACKAGE)
-        assertEquals("http://127.0.0.1:20128/dashboard", com.example.data.settings.AppSettings.DASHBOARD_URL)
+        assertEquals(
+            "http://127.0.0.1:20128/dashboard",
+            NineRouterApiClient.parseAndNormalizeEndpoint(com.example.data.settings.AppSettings.DEFAULT_SERVER_URL)?.dashboardUrl,
+        )
         assertEquals("http://127.0.0.1:4096", com.example.data.settings.AppSettings.OPENCODE_URL)
     }
 
@@ -843,13 +955,13 @@ class ExampleUnitTest {
     fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 3.8.1 (debug)
-        assertEquals(34, BuildConfig.VERSION_CODE)
-        assertEquals("3.8.1-debug", BuildConfig.VERSION_NAME)
+        // Version 4.0.0 (debug)
+        assertEquals(37, BuildConfig.VERSION_CODE)
+        assertEquals("4.0.0-debug", BuildConfig.VERSION_NAME)
 
         // Drawer URL includes version query param and passes bridge whitelist
         val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
-        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=3.8.1-debug", drawerUrl)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.0.0-debug", drawerUrl)
         assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
         // Width follows min(84vw, 360dp)
@@ -866,6 +978,7 @@ class ExampleUnitTest {
         assertEquals(com.example.ui.components.DrawerDestination.STATS, com.example.ui.components.DrawerDestination.fromMenuId("statistik"))
         assertEquals(com.example.ui.components.DrawerDestination.ROLEPLAY_STATS, com.example.ui.components.DrawerDestination.fromMenuId("statrp"))
         assertEquals(com.example.ui.components.DrawerDestination.SECURITY, com.example.ui.components.DrawerDestination.fromMenuId("security"))
+        assertEquals(com.example.ui.components.DrawerDestination.THEME, com.example.ui.components.DrawerDestination.fromMenuId("theme"))
         assertEquals(com.example.ui.components.DrawerDestination.HERMES, com.example.ui.components.DrawerDestination.fromMenuId("hermes"))
         assertEquals(com.example.ui.components.DrawerDestination.HERMES, com.example.ui.components.DrawerDestination.fromMenuId("file"))
         assertEquals(com.example.ui.components.DrawerDestination.DASHBOARD, com.example.ui.components.DrawerDestination.fromMenuId("router"))
@@ -881,6 +994,7 @@ class ExampleUnitTest {
         assertEquals("stat", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.STATS))
         assertEquals("statrp", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.ROLEPLAY_STATS))
         assertEquals("security", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.SECURITY))
+        assertEquals("theme", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.THEME))
         assertEquals("settings", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.SETTINGS))
         assertEquals("settings", com.example.ui.components.DrawerDestination.activeMenuIdForRoute(Routes.DEBUG))
 
@@ -891,6 +1005,7 @@ class ExampleUnitTest {
         assertEquals(Routes.STATS, cfg.routeForDestination(com.example.ui.components.DrawerDestination.STATS))
         assertEquals(Routes.ROLEPLAY_STATS, cfg.routeForDestination(com.example.ui.components.DrawerDestination.ROLEPLAY_STATS))
         assertEquals(Routes.SECURITY, cfg.routeForDestination(com.example.ui.components.DrawerDestination.SECURITY))
+        assertEquals(Routes.THEME, cfg.routeForDestination(com.example.ui.components.DrawerDestination.THEME))
         assertEquals(Routes.SETTINGS, cfg.routeForDestination(com.example.ui.components.DrawerDestination.SETTINGS))
         assertEquals(null, cfg.routeForDestination(com.example.ui.components.DrawerDestination.HERMES))
         assertEquals(null, cfg.routeForDestination(com.example.ui.components.DrawerDestination.DASHBOARD))
@@ -934,6 +1049,8 @@ class ExampleUnitTest {
         assertEquals(true, webCfg.ROLEPLAY_STATS_URL.contains("embed=1"))
         assertEquals(true, webCfg.ROLEPLAY_STATS_URL.contains("transparan=1"))
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.SECURITY_URL))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.THEME_URL))
+        assertEquals("file:///android_asset/menu/theme.html", webCfg.THEME_URL)
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.STATS_URL))
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.ROLEPLAY_STATS_URL))
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.GITHUB_URL))
@@ -942,7 +1059,7 @@ class ExampleUnitTest {
         assertEquals("file:///android_asset/menu/home_banner_slide.html", webCfg.HOME_BANNER_SLIDE_URL)
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.HOME_SIDE_SLIDE_URL))
         assertEquals("file:///android_asset/menu/home_side_slide.html", webCfg.HOME_SIDE_SLIDE_URL)
-        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("3.8.1-debug")))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.0.0-debug")))
         assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))
@@ -1485,5 +1602,143 @@ class ExampleUnitTest {
 
         // Default AppSettings leaves horoscope unselected (null) in Settings while Home displays Leo visually
         assertEquals(null, com.example.data.settings.AppSettings().selectedZodiacId)
+    }
+
+    @Test
+    fun appThemeModeDefaultsNormalAndNormalizesInputsCleanly() {
+        assertEquals(
+            com.example.data.settings.AppThemeMode.NORMAL,
+            com.example.data.settings.AppSettings().themeMode,
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.NORMAL,
+            com.example.data.settings.AppThemeMode.fromId(null),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.NORMAL,
+            com.example.data.settings.AppThemeMode.fromId("unknown"),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.BIKINI,
+            com.example.data.settings.AppThemeMode.fromId("  BiKiNi "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.WITCH,
+            com.example.data.settings.AppThemeMode.fromId("  WiTcH "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.WITCH,
+            com.example.data.settings.AppThemeMode.fromId("penyihir"),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.CHRISTMAS,
+            com.example.data.settings.AppThemeMode.fromId("  ChRiStMaS "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.CHRISTMAS,
+            com.example.data.settings.AppThemeMode.fromId("natal"),
+        )
+        assertEquals(
+            com.example.data.settings.LastUsedMenu.THEME,
+            com.example.data.settings.LastUsedMenu.fromId("theme"),
+        )
+        assertEquals(
+            "file:///android_asset/menu/theme.html",
+            com.example.data.security.MenuWebViewConfig.THEME_URL,
+        )
+        assertEquals(
+            "file:///android_asset/menu/home_banner_slide.html",
+            com.example.data.security.MenuWebViewConfig.HOME_BANNER_SLIDE_URL,
+        )
+        assertEquals(
+            "file:///android_asset/menu/home_side_slide.html",
+            com.example.data.security.MenuWebViewConfig.HOME_SIDE_SLIDE_URL,
+        )
+        assertEquals("normal", com.example.data.settings.ThemeStorage.normalizeMode(null))
+        assertEquals("normal", com.example.data.settings.ThemeStorage.normalizeMode("dark"))
+        assertEquals("bikini", com.example.data.settings.ThemeStorage.normalizeMode("  BiKiNi "))
+        assertEquals("witch", com.example.data.settings.ThemeStorage.normalizeMode("  WITCH "))
+        assertEquals("witch", com.example.data.settings.ThemeStorage.normalizeMode("penyihir"))
+        assertEquals("christmas", com.example.data.settings.ThemeStorage.normalizeMode("  Christmas "))
+        assertEquals("christmas", com.example.data.settings.ThemeStorage.normalizeMode("natal"))
+        assertEquals(
+            R.drawable.latar_bikini,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.BIKINI,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_witch,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.WITCH,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_christmas,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.CHRISTMAS,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_halaman,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.NORMAL,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            null,
+            com.example.data.settings.ThemeStorage.themedWallpaperOrNull(
+                com.example.data.settings.AppThemeMode.NORMAL,
+            ),
+        )
+        assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl("file:///android_asset/Normal/Menu/security.html"))
+        assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl("file:///android_asset/Bikini/Menu/security.html?theme=bikini"))
+        assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl("file:///android_asset/Normal.html"))
+        assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl("file:///android_asset/Bikini_1.html"))
+    }
+
+    @Test
+    fun immediateThemeOverridePreventsStaleStoredModeReversion() {
+        kotlinx.coroutines.runBlocking {
+            val storedFlow = kotlinx.coroutines.flow.MutableStateFlow(
+                com.example.data.settings.AppSettings(
+                    themeMode = com.example.data.settings.AppThemeMode.NORMAL,
+                ),
+            )
+            val immediateFlow = kotlinx.coroutines.flow.MutableStateFlow<com.example.data.settings.AppThemeMode?>(null)
+            val combined = kotlinx.coroutines.flow.combine(storedFlow, immediateFlow) { stored, immediate ->
+                if (immediate != null && stored.themeMode != immediate) {
+                    stored.copy(themeMode = immediate)
+                } else {
+                    stored
+                }
+            }
+
+            // Simulate user choosing Bikini on ThemeScreen before DataStore finishes writing
+            immediateFlow.value = com.example.data.settings.AppThemeMode.BIKINI
+            assertEquals(
+                com.example.data.settings.AppThemeMode.BIKINI,
+                combined.first().themeMode,
+            )
+
+            // Once DataStore persists Bikini and immediate override clears, Bikini stays active
+            storedFlow.value = storedFlow.value.copy(themeMode = com.example.data.settings.AppThemeMode.BIKINI)
+            immediateFlow.value = null
+            assertEquals(
+                com.example.data.settings.AppThemeMode.BIKINI,
+                combined.first().themeMode,
+            )
+
+            // Switching back to Normal overrides stale stored Bikini immediately
+            immediateFlow.value = com.example.data.settings.AppThemeMode.NORMAL
+            assertEquals(
+                com.example.data.settings.AppThemeMode.NORMAL,
+                combined.first().themeMode,
+            )
+        }
     }
 }

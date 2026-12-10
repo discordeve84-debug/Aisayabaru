@@ -66,6 +66,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.example.BuildConfig
 import com.example.Routes
 import com.example.data.security.MenuWebViewConfig
+import com.example.data.settings.AppThemeMode
+import com.example.data.settings.ThemeStorage
+import com.example.data.settings.findActivity
 import com.example.ui.theme.AppMotion
 import org.json.JSONObject
 import kotlin.math.roundToInt
@@ -78,6 +81,7 @@ enum class DrawerDestination(val key: String, val label: String) {
     STATS("stat", "Statistik token"),
     ROLEPLAY_STATS("statrp", "Statistik token roleplay"),
     SECURITY("security", "Security"),
+    THEME("theme", "Theme"),
     HERMES("hermes", "File Hermes"),
     DASHBOARD("router", "Dashboard 9Router"),
     OPENCODE("opencode", "OpenCode Web"),
@@ -94,6 +98,7 @@ enum class DrawerDestination(val key: String, val label: String) {
                 "stat", "statistik" -> STATS
                 "statrp", "statistik_roleplay", "statistik token roleplay" -> ROLEPLAY_STATS
                 "security" -> SECURITY
+                "theme" -> THEME
                 "hermes", "file" -> HERMES
                 "router" -> DASHBOARD
                 "opencode" -> OPENCODE
@@ -109,6 +114,7 @@ enum class DrawerDestination(val key: String, val label: String) {
             Routes.STATS -> STATS.key
             Routes.ROLEPLAY_STATS -> ROLEPLAY_STATS.key
             Routes.SECURITY -> SECURITY.key
+            Routes.THEME -> THEME.key
             Routes.SETTINGS, Routes.DEBUG, Routes.GITHUB -> SETTINGS.key
             else -> HOME.key
         }
@@ -135,6 +141,7 @@ object DrawerLayoutConfig {
         DrawerDestination.STATS -> Routes.STATS
         DrawerDestination.ROLEPLAY_STATS -> Routes.ROLEPLAY_STATS
         DrawerDestination.SECURITY -> Routes.SECURITY
+        DrawerDestination.THEME -> Routes.THEME
         DrawerDestination.SETTINGS -> Routes.SETTINGS
         DrawerDestination.HERMES,
         DrawerDestination.DASHBOARD,
@@ -171,6 +178,9 @@ object DrawerWebViewCacheManager {
 class DrawerAndroidJsBridge(
     private val onMenuSelectedCallback: (String, String) -> Unit,
     private val onCloseDrawerCallback: () -> Unit,
+    private val onThemeSelectedCallback: (String) -> Unit = {},
+    private val onGetThemeCallback: () -> String = { ThemeStorage.MODE_NORMAL },
+    private val onSetThemeAndExitCallback: (String) -> Unit = {},
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -187,6 +197,21 @@ class DrawerAndroidJsBridge(
             onCloseDrawerCallback()
         }
     }
+
+    @JavascriptInterface
+    fun onThemeSelected(mode: String?) {
+        mainHandler.post {
+            onThemeSelectedCallback(mode.orEmpty())
+        }
+    }
+
+    @JavascriptInterface
+    fun getTheme(): String = runCatching { onGetThemeCallback() }.getOrDefault(ThemeStorage.MODE_NORMAL)
+
+    @JavascriptInterface
+    fun setThemeAndExit(mode: String?) {
+        onSetThemeAndExitCallback(mode.orEmpty())
+    }
 }
 
 class DrawerWebViewController {
@@ -202,9 +227,11 @@ class DrawerWebViewController {
     private var lastSyncedActiveMenuId: String? = null
     private var lastSyncedToken: Pair<Long, Long>? = null
     private var lastSyncedRoleplayToken: Pair<Long, Long>? = null
+    private var lastSyncedThemeId: String? = null
 
     var onMenuSelectedAction: (String, String) -> Unit = { _, _ -> }
     var onCloseDrawerAction: () -> Unit = {}
+    var onThemeSelectedAction: (String) -> Unit = {}
 
     fun setInteractive(interactive: Boolean) {
         isInteractive = interactive
@@ -247,6 +274,7 @@ class DrawerWebViewController {
         lastSyncedActiveMenuId = null
         lastSyncedToken = null
         lastSyncedRoleplayToken = null
+        lastSyncedThemeId = null
     }
 
     fun syncSafeInsets(topDp: Int, bottomDp: Int) {
@@ -280,12 +308,21 @@ class DrawerWebViewController {
         evaluateJs("if(window.setActiveMenu){window.setActiveMenu(${JSONObject.quote(menuId)});}")
     }
 
+    fun syncTheme(modeId: String) {
+        lastSyncedThemeId = modeId
+        val quoted = JSONObject.quote(modeId)
+        evaluateJs(
+            "if(window.Theme&&Theme.get&&Theme.set){if(Theme.get()!==$quoted)Theme.set($quoted);}else if(window.setTheme){window.setTheme($quoted);}",
+        )
+    }
+
     fun preload(
         context: Context,
         versionName: String = BuildConfig.VERSION_NAME,
+        themeMode: AppThemeMode = ThemeStorage.getThemeMode(context),
     ) {
         if (webView == null) {
-            obtainWebView(context = context, versionName = versionName)
+            obtainWebView(context = context, versionName = versionName, themeMode = themeMode)
         }
     }
 
@@ -293,8 +330,9 @@ class DrawerWebViewController {
     fun obtainWebView(
         context: Context,
         versionName: String = BuildConfig.VERSION_NAME,
+        themeMode: AppThemeMode = ThemeStorage.getThemeMode(context),
     ): WebView {
-        val targetUrl = MenuWebViewConfig.drawerUrl(versionName)
+        val targetUrl = MenuWebViewConfig.resolveDrawerUrl(context, versionName, themeMode)
         require(MenuWebViewConfig.isAllowedBridgeUrl(targetUrl)) {
             "URL WebView drawer tidak diizinkan: $targetUrl"
         }
@@ -312,6 +350,8 @@ class DrawerWebViewController {
             return existing
         }
 
+        val appContext = context.applicationContext
+        val hostActivity = context.findActivity()
         val bridge = DrawerAndroidJsBridge(
             onMenuSelectedCallback = { id, target ->
                 val dest = DrawerDestination.fromMenuId(id)
@@ -321,6 +361,22 @@ class DrawerWebViewController {
                 onMenuSelectedAction(id, target)
             },
             onCloseDrawerCallback = { onCloseDrawerAction() },
+            onThemeSelectedCallback = { mode ->
+                lastSyncedThemeId = mode
+                onThemeSelectedAction(mode)
+            },
+            onGetThemeCallback = { ThemeStorage.getTheme(appContext) },
+            onSetThemeAndExitCallback = { rawMode ->
+                val cleanMode = ThemeStorage.setThemeCommit(appContext, rawMode)
+                mainHandler.post {
+                    lastSyncedThemeId = cleanMode
+                    onThemeSelectedAction(cleanMode)
+                    (hostActivity ?: context.findActivity())?.finishAndRemoveTask()
+                    mainHandler.postDelayed({
+                        android.os.Process.killProcess(android.os.Process.myPid())
+                    }, 300L)
+                }
+            },
         )
         attachedBridge = bridge
 
@@ -511,6 +567,8 @@ fun EdgeToEdgeDrawerHost(
     onCloseDrawer: () -> Unit,
     onSelectDestination: (DrawerDestination) -> Unit,
     modifier: Modifier = Modifier,
+    themeMode: AppThemeMode = AppThemeMode.NORMAL,
+    onThemeSelected: (String) -> Unit = {},
     roleplayUsedTokens: Long = 0L,
     roleplayDailyTokenLimit: Long = dailyTokenLimit,
     onDrawerBusyChanged: (Boolean) -> Unit = {},
@@ -525,9 +583,11 @@ fun EdgeToEdgeDrawerHost(
 
     val currentOnClose by rememberUpdatedState(onCloseDrawer)
     val currentOnSelect by rememberUpdatedState(onSelectDestination)
+    val currentOnThemeSelected by rememberUpdatedState(onThemeSelected)
 
     DisposableEffect(drawerController) {
         drawerController.onCloseDrawerAction = { currentOnClose() }
+        drawerController.onThemeSelectedAction = { mode -> currentOnThemeSelected(mode) }
         drawerController.onMenuSelectedAction = { id, _ ->
             DrawerDestination.fromMenuId(id)?.let { destination ->
                 currentOnSelect(destination)
@@ -561,6 +621,12 @@ fun EdgeToEdgeDrawerHost(
     LaunchedEffect(pageReady, activeMenuId) {
         if (pageReady) {
             drawerController.syncActiveMenu(activeMenuId)
+        }
+    }
+
+    LaunchedEffect(pageReady, themeMode) {
+        if (pageReady) {
+            drawerController.syncTheme(themeMode.id)
         }
     }
 
@@ -638,6 +704,7 @@ fun EdgeToEdgeDrawerHost(
                         drawerController.obtainWebView(
                             context = ctx,
                             versionName = BuildConfig.VERSION_NAME,
+                            themeMode = themeMode,
                         ).apply {
                             layoutParams = ViewGroup.LayoutParams(
                                 ViewGroup.LayoutParams.MATCH_PARENT,

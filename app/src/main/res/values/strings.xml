@@ -14,7 +14,7 @@
     <string name="btn_cancel">Batal</string>
     <string name="hint_write_message">Tulis pesan…</string>
     <string name="settings_title">Pengaturan</string>
-    <string name="label_server_url">Alamat 9Router</string>
+    <string name="label_server_url">Endpoint</string>
     <string name="label_api_key">API key</string>
     <string name="label_model_name">Nama model</string>
     <string name="label_hermes_folder">Folder Hermes</string>

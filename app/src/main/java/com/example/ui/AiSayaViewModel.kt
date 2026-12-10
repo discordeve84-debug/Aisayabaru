@@ -32,6 +32,8 @@ import com.example.data.local.TokenUsageRepository
 import com.example.data.location.LocationFetchError
 import com.example.data.location.LocationFetchResult
 import com.example.data.location.LocationHelper
+import android.widget.Toast
+import com.example.data.network.DashboardEndpointProbeResult
 import com.example.data.network.NineRouterApiClient
 import com.example.data.network.OutgoingChatMessage
 import com.example.data.personality.PersonalityPromptBuilder
@@ -80,6 +82,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 
 sealed class RouterStatus {
     data object Checking : RouterStatus()
@@ -140,8 +145,29 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         apiClient = apiClient,
     )
 
-    val settings: StateFlow<AppSettings> = settingsRepository.settingsFlow
-        .stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+    private val initialThemeMode =
+        settingsRepository.readThemeModeSync() ?: com.example.data.settings.AppThemeMode.NORMAL
+    private val themeSaveMutex = Mutex()
+    private val _immediateThemeMode =
+        MutableStateFlow<com.example.data.settings.AppThemeMode?>(initialThemeMode)
+
+    private val storedSettings: StateFlow<AppSettings> = settingsRepository.settingsFlow
+        .stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            AppSettings(themeMode = initialThemeMode),
+        )
+
+    val settings: StateFlow<AppSettings> = combine(
+        storedSettings,
+        _immediateThemeMode,
+    ) { stored, immediate ->
+        if (immediate != null && stored.themeMode != immediate) {
+            stored.copy(themeMode = immediate)
+        } else {
+            stored
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings(themeMode = initialThemeMode))
 
     private val _todayBounds = MutableStateFlow(TokenStatsCalculator.todayBoundsMillis())
     val todayUsedTokens: StateFlow<Long> = _todayBounds
@@ -300,6 +326,12 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
 
     private val _snackbarEvents = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val snackbarEvents: SharedFlow<String> = _snackbarEvents.asSharedFlow()
+
+    private val _openUrlEvents = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val openUrlEvents: SharedFlow<String> = _openUrlEvents.asSharedFlow()
+
+    private val _isCheckingDashboard = MutableStateFlow(false)
+    val isCheckingDashboard: StateFlow<Boolean> = _isCheckingDashboard.asStateFlow()
 
     private val _usageUpdatedEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
     val usageUpdatedEvents: SharedFlow<Unit> = _usageUpdatedEvents.asSharedFlow()
@@ -1520,6 +1552,25 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun setThemeMode(mode: com.example.data.settings.AppThemeMode) {
+        _immediateThemeMode.value = mode
+        settingsRepository.writeThemeModeSync(mode)
+        viewModelScope.launch {
+            themeSaveMutex.withLock {
+                val target = _immediateThemeMode.value ?: mode
+                settingsRepository.saveThemeMode(target)
+                withTimeoutOrNull(2000L) {
+                    storedSettings.first { it.themeMode == target }
+                }
+                _immediateThemeMode.compareAndSet(target, null)
+            }
+        }
+    }
+
+    fun setThemeModeById(rawId: String?) {
+        setThemeMode(com.example.data.settings.AppThemeMode.fromId(rawId))
+    }
+
     fun updateDraftServerUrl(value: String) {
         _settingsDraft.update { it.copy(serverUrl = value, testFeedback = null) }
         serverUrlSaveJob?.cancel()
@@ -1547,11 +1598,86 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
         }
     }
 
+    fun openDashboard(endpoint: String) {
+        if (_isCheckingDashboard.value) return
+        val parsed = NineRouterApiClient.parseAndNormalizeEndpoint(endpoint)
+        if (parsed == null) {
+            _snackbarEvents.tryEmit(ENDPOINT_INVALID_MESSAGE)
+            return
+        }
+
+        val currentDraft = _settingsDraft.value
+        val trimmedInput = endpoint.trim()
+        val apiKey = if (currentDraft.serverUrl.trim() == trimmedInput) {
+            currentDraft.apiKey
+        } else {
+            settings.value.apiKey
+        }
+
+        if (currentDraft.serverUrl.trim() == trimmedInput && currentDraft.serverUrl != parsed.endpoint) {
+            _settingsDraft.update { it.copy(serverUrl = parsed.endpoint) }
+        }
+        if (settings.value.serverUrl != parsed.endpoint) {
+            serverUrlSaveJob?.cancel()
+            viewModelScope.launch {
+                settingsRepository.saveServerUrl(parsed.endpoint)
+            }
+        }
+
+        _isCheckingDashboard.value = true
+        _snackbarEvents.tryEmit("Memeriksa endpoint")
+
+        viewModelScope.launch {
+            try {
+                when (val probe = apiClient.probeEndpointForDashboard(parsed.endpoint, apiKey)) {
+                    DashboardEndpointProbeResult.Ok -> {
+                        recordLastUsedMenu(LastUsedMenu.DASHBOARD)
+                        _openUrlEvents.tryEmit(parsed.dashboardUrl)
+                    }
+                    is DashboardEndpointProbeResult.Unauthorized -> {
+                        recordLastUsedMenu(LastUsedMenu.DASHBOARD)
+                        val msg = "API key ditolak, periksa API key"
+                        _snackbarEvents.tryEmit(msg)
+                        Toast.makeText(getApplication(), msg, Toast.LENGTH_LONG).show()
+                        _openUrlEvents.tryEmit(parsed.dashboardUrl)
+                    }
+                    is DashboardEndpointProbeResult.WrongEndpoint -> {
+                        _snackbarEvents.tryEmit("Endpoint salah (HTTP ${probe.httpCode})")
+                    }
+                    DashboardEndpointProbeResult.Unreachable -> {
+                        _snackbarEvents.tryEmit("9Router tidak merespons di ${parsed.endpoint}")
+                    }
+                }
+            } finally {
+                _isCheckingDashboard.value = false
+            }
+        }
+    }
+
     fun fetchModelsForSettings() {
         val draft = _settingsDraft.value
+        val rawEndpoint = draft.serverUrl.trim().ifBlank { AppSettings.DEFAULT_SERVER_URL }
+        val parsed = NineRouterApiClient.parseAndNormalizeEndpoint(rawEndpoint)
+        if (parsed == null) {
+            _settingsDraft.update {
+                it.copy(
+                    isFetchingModels = false,
+                    testSuccess = false,
+                    testFeedback = ENDPOINT_INVALID_MESSAGE,
+                )
+            }
+            _snackbarEvents.tryEmit(ENDPOINT_INVALID_MESSAGE)
+            return
+        }
+        val normalizedUrl = parsed.endpoint
+        if (draft.serverUrl != normalizedUrl) {
+            _settingsDraft.update { it.copy(serverUrl = normalizedUrl) }
+        }
         viewModelScope.launch {
+            serverUrlSaveJob?.cancel()
+            settingsRepository.saveServerUrl(normalizedUrl)
             _settingsDraft.update { it.copy(isFetchingModels = true, testFeedback = null) }
-            val result = apiClient.fetchModels(draft.serverUrl, draft.apiKey)
+            val result = apiClient.fetchModels(normalizedUrl, draft.apiKey)
             result.fold(
                 onSuccess = { models ->
                     if (models.isEmpty()) {
@@ -1606,9 +1732,27 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             ?: settings.value.dailyTokenLimit
         val parsedRoleplayLimit = draft.roleplayDailyLimitInput.toLongOrNull()?.takeIf { it > 0L }
             ?: settings.value.roleplayDailyTokenLimit
-        viewModelScope.launch {
+        val rawEndpoint = draft.serverUrl.trim().ifBlank { AppSettings.DEFAULT_SERVER_URL }
+        val parsedEndpoint = NineRouterApiClient.parseAndNormalizeEndpoint(rawEndpoint)
+        if (parsedEndpoint == null) {
             _settingsDraft.update {
                 it.copy(
+                    dailyLimitInput = parsedLimit.toString(),
+                    roleplayDailyLimitInput = parsedRoleplayLimit.toString(),
+                    isTestingConnection = false,
+                    testSuccess = false,
+                    testFeedback = ENDPOINT_INVALID_MESSAGE,
+                )
+            }
+            _snackbarEvents.tryEmit(ENDPOINT_INVALID_MESSAGE)
+            return
+        }
+        val normalizedUrl = parsedEndpoint.endpoint
+        viewModelScope.launch {
+            serverUrlSaveJob?.cancel()
+            _settingsDraft.update {
+                it.copy(
+                    serverUrl = normalizedUrl,
                     dailyLimitInput = parsedLimit.toString(),
                     roleplayDailyLimitInput = parsedRoleplayLimit.toString(),
                     isTestingConnection = true,
@@ -1618,12 +1762,12 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             settingsRepository.saveDailyTokenLimit(parsedLimit)
             settingsRepository.saveRoleplayDailyTokenLimit(parsedRoleplayLimit)
             settingsRepository.saveConnectionSettings(
-                serverUrl = draft.serverUrl,
+                serverUrl = normalizedUrl,
                 apiKey = draft.apiKey,
                 modelName = draft.modelName,
             )
 
-            val result = apiClient.fetchModels(draft.serverUrl, draft.apiKey)
+            val result = apiClient.fetchModels(normalizedUrl, draft.apiKey)
             result.fold(
                 onSuccess = { models ->
                     val successMsg = "Tersimpan & terhubung ke 9Router (${models.size} model tersedia)."
@@ -2242,5 +2386,10 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                 else -> _snackbarEvents.tryEmit("Daftar repo dimuat ulang")
             }
         }
+    }
+
+    companion object {
+        const val ENDPOINT_INVALID_MESSAGE =
+            "Endpoint tidak valid. Contoh: http://127.0.0.1:20128/v1"
     }
 }

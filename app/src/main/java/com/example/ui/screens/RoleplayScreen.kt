@@ -105,6 +105,7 @@ import com.example.data.chat.bersihkanBintang
 import com.example.data.local.RoleplayMessageEntity
 import com.example.data.roleplay.RoleplayMode
 import com.example.data.roleplay.RoleplayWritingProfile
+import com.example.data.settings.AppThemeMode
 import com.example.ui.RouterStatus
 import com.example.ui.components.LoveMenuButton
 import com.example.ui.theme.PlayfairDisplayFontFamily
@@ -144,6 +145,7 @@ fun RoleplayScreen(
     roleplayProfileEnabled: Boolean = false,
     roleplayWritingProfile: RoleplayWritingProfile = RoleplayWritingProfile.HYDROGEN_NARRATIVE,
     onUpdateRoleplayProfile: (Boolean, RoleplayWritingProfile) -> Unit = { _, _ -> },
+    themeMode: AppThemeMode = AppThemeMode.NORMAL,
 ) {
     if (selectedMode == null) {
         RoleplayModeSelectScreen(
@@ -153,6 +155,7 @@ fun RoleplayScreen(
             roleplayProfileEnabled = roleplayProfileEnabled,
             roleplayWritingProfile = roleplayWritingProfile,
             onUpdateRoleplayProfile = onUpdateRoleplayProfile,
+            themeMode = themeMode,
             modifier = modifier,
         )
     } else {
@@ -189,13 +192,20 @@ private fun RoleplayModeSelectScreen(
     roleplayProfileEnabled: Boolean,
     roleplayWritingProfile: RoleplayWritingProfile,
     onUpdateRoleplayProfile: (Boolean, RoleplayWritingProfile) -> Unit,
+    themeMode: AppThemeMode,
     modifier: Modifier = Modifier,
 ) {
     var showProfileDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val bgRequest = remember(context) {
+    val isThemedWallpaper = themeMode != AppThemeMode.NORMAL
+    val bgRequest = remember(context, themeMode) {
         ImageRequest.Builder(context)
-            .data(R.drawable.latar_pengaturan_tanpa_gelap)
+            .data(
+                com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                    themeMode,
+                    R.drawable.latar_pengaturan_tanpa_gelap,
+                ),
+            )
             .size(Size(940, 1672))
             .dispatcher(Dispatchers.IO)
             .memoryCachePolicy(CachePolicy.ENABLED)
@@ -212,12 +222,12 @@ private fun RoleplayModeSelectScreen(
     ) {
         val heroSpacerHeight = (maxHeight * 0.185f).coerceIn(112.dp, 196.dp)
 
-        // Full-screen Kafka gothic cathedral artwork (matching the mockup's top hero + lower ambient peek)
+        // Full-screen Kafka gothic cathedral artwork or bikini wallpaper per active theme
         AsyncImage(
             model = bgRequest,
             contentDescription = "Latar Roleplay Kafka",
             contentScale = ContentScale.Crop,
-            alignment = Alignment.TopCenter,
+            alignment = if (isThemedWallpaper) Alignment.Center else Alignment.TopCenter,
             modifier = Modifier.fillMaxSize(),
         )
 

@@ -11,6 +11,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.URI
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 data class OutgoingChatMessage(
@@ -43,6 +45,18 @@ sealed class UnauthProbeResult {
     data class Accessible(val modelCount: Int) : UnauthProbeResult()
     data class Protected(val httpCode: Int) : UnauthProbeResult()
     data class ServerUnreachable(val reason: String) : UnauthProbeResult()
+}
+
+data class NormalizedEndpoint(
+    val endpoint: String,
+    val dashboardUrl: String,
+)
+
+sealed class DashboardEndpointProbeResult {
+    data object Ok : DashboardEndpointProbeResult()
+    data class Unauthorized(val httpCode: Int) : DashboardEndpointProbeResult()
+    data class WrongEndpoint(val httpCode: Int) : DashboardEndpointProbeResult()
+    data object Unreachable : DashboardEndpointProbeResult()
 }
 
 class NineRouterApiClient {
@@ -225,10 +239,83 @@ class NineRouterApiClient {
         }
     }
 
+    suspend fun probeEndpointForDashboard(
+        normalizedEndpoint: String,
+        apiKey: String,
+        timeoutMs: Long = 5_000L,
+    ): DashboardEndpointProbeResult = withContext(Dispatchers.IO) {
+        val modelsUrl = "${normalizedEndpoint.trimEnd('/')}/models"
+        val probeClient = client.newBuilder()
+            .connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .writeTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .build()
+        try {
+            val requestBuilder = Request.Builder()
+                .url(modelsUrl)
+                .get()
+                .header("Accept", "application/json")
+            if (apiKey.isNotBlank()) {
+                requestBuilder.header("Authorization", "Bearer $apiKey")
+            }
+            probeClient.newCall(requestBuilder.build()).execute().use { response ->
+                when (response.code) {
+                    200 -> DashboardEndpointProbeResult.Ok
+                    401, 403 -> DashboardEndpointProbeResult.Unauthorized(response.code)
+                    else -> DashboardEndpointProbeResult.WrongEndpoint(response.code)
+                }
+            }
+        } catch (_: Throwable) {
+            DashboardEndpointProbeResult.Unreachable
+        }
+    }
+
     class CancellationSignalException : Exception("Permintaan dibatalkan")
 
     companion object {
+        private val SCHEME_PREFIX_REGEX = Regex("^[a-zA-Z][a-zA-Z0-9+.-]*://")
+
+        fun parseAndNormalizeEndpoint(rawUrl: String): NormalizedEndpoint? {
+            val trimmed = rawUrl.trim()
+            if (trimmed.isEmpty()) return null
+            val withScheme = if (SCHEME_PREFIX_REGEX.containsMatchIn(trimmed)) {
+                trimmed
+            } else {
+                "http://$trimmed"
+            }
+            val parsed = try {
+                URI(withScheme)
+            } catch (_: Throwable) {
+                return null
+            }
+            val scheme = parsed.scheme?.lowercase(Locale.ROOT) ?: return null
+            if (scheme != "http" && scheme != "https") return null
+            if (!parsed.rawUserInfo.isNullOrEmpty() || !parsed.userInfo.isNullOrEmpty()) return null
+            val rawHost = parsed.host?.takeIf { it.isNotBlank() } ?: return null
+            if (parsed.port != -1 && parsed.port !in 1..65535) return null
+
+            val normalizedHost = if (rawHost.equals("localhost", ignoreCase = true)) {
+                "127.0.0.1"
+            } else {
+                rawHost
+            }
+            val portSuffix = if (parsed.port != -1) ":${parsed.port}" else ""
+            val rawPath = parsed.rawPath.orEmpty().trimEnd('/')
+            val basePath = if (rawPath.endsWith("/v1")) {
+                rawPath.removeSuffix("/v1").trimEnd('/')
+            } else {
+                rawPath
+            }
+            val base = "$scheme://$normalizedHost$portSuffix$basePath"
+            return NormalizedEndpoint(
+                endpoint = "$base/v1",
+                dashboardUrl = "$base/dashboard",
+            )
+        }
+
         fun normalizeBaseUrl(rawUrl: String): String {
+            parseAndNormalizeEndpoint(rawUrl)?.let { return it.endpoint }
             return rawUrl.trim().trimEnd('/')
         }
 
