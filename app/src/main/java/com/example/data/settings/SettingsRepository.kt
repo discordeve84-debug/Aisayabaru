@@ -58,6 +58,8 @@ enum class AppThemeMode(val id: String, val label: String) {
     BIKINI("bikini", "Bikini"),
     WITCH("witch", "Penyihir"),
     CHRISTMAS("christmas", "Natal"),
+    DRAGON("dragon", "Naga"),
+    COW("cow", "Sapi"),
     ;
 
     companion object {
@@ -65,6 +67,8 @@ enum class AppThemeMode(val id: String, val label: String) {
             "bikini" -> BIKINI
             "witch", "penyihir" -> WITCH
             "christmas", "natal" -> CHRISTMAS
+            "dragon", "naga" -> DRAGON
+            "cow", "sapi" -> COW
             else -> NORMAL
         }
     }

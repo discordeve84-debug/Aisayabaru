@@ -955,13 +955,13 @@ class ExampleUnitTest {
     fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 4.0.0 (debug)
-        assertEquals(37, BuildConfig.VERSION_CODE)
-        assertEquals("4.0.0-debug", BuildConfig.VERSION_NAME)
+        // Version 4.0.1 (debug)
+        assertEquals(38, BuildConfig.VERSION_CODE)
+        assertEquals("4.0.1-debug", BuildConfig.VERSION_NAME)
 
         // Drawer URL includes version query param and passes bridge whitelist
         val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
-        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.0.0-debug", drawerUrl)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.0.1-debug", drawerUrl)
         assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
         // Width follows min(84vw, 360dp)
@@ -1059,7 +1059,7 @@ class ExampleUnitTest {
         assertEquals("file:///android_asset/menu/home_banner_slide.html", webCfg.HOME_BANNER_SLIDE_URL)
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.HOME_SIDE_SLIDE_URL))
         assertEquals("file:///android_asset/menu/home_side_slide.html", webCfg.HOME_SIDE_SLIDE_URL)
-        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.0.0-debug")))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.0.1-debug")))
         assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))
@@ -1639,6 +1639,22 @@ class ExampleUnitTest {
             com.example.data.settings.AppThemeMode.fromId("natal"),
         )
         assertEquals(
+            com.example.data.settings.AppThemeMode.DRAGON,
+            com.example.data.settings.AppThemeMode.fromId("  DrAgOn "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.DRAGON,
+            com.example.data.settings.AppThemeMode.fromId("naga"),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.COW,
+            com.example.data.settings.AppThemeMode.fromId("  CoW "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.COW,
+            com.example.data.settings.AppThemeMode.fromId("sapi"),
+        )
+        assertEquals(
             com.example.data.settings.LastUsedMenu.THEME,
             com.example.data.settings.LastUsedMenu.fromId("theme"),
         )
@@ -1661,6 +1677,10 @@ class ExampleUnitTest {
         assertEquals("witch", com.example.data.settings.ThemeStorage.normalizeMode("penyihir"))
         assertEquals("christmas", com.example.data.settings.ThemeStorage.normalizeMode("  Christmas "))
         assertEquals("christmas", com.example.data.settings.ThemeStorage.normalizeMode("natal"))
+        assertEquals("dragon", com.example.data.settings.ThemeStorage.normalizeMode("  DRAGON "))
+        assertEquals("dragon", com.example.data.settings.ThemeStorage.normalizeMode("naga"))
+        assertEquals("cow", com.example.data.settings.ThemeStorage.normalizeMode("  COW "))
+        assertEquals("cow", com.example.data.settings.ThemeStorage.normalizeMode("sapi"))
         assertEquals(
             R.drawable.latar_bikini,
             com.example.data.settings.ThemeStorage.wallpaperOrDefault(
@@ -1679,6 +1699,20 @@ class ExampleUnitTest {
             R.drawable.latar_christmas,
             com.example.data.settings.ThemeStorage.wallpaperOrDefault(
                 com.example.data.settings.AppThemeMode.CHRISTMAS,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_dragon,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.DRAGON,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_cow,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.COW,
                 R.drawable.latar_halaman,
             ),
         )

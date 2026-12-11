@@ -129,6 +129,8 @@ object HomeImagePreloader {
             R.drawable.latar_bikini to Size(540, 960),
             R.drawable.latar_witch to Size(540, 960),
             R.drawable.latar_christmas to Size(540, 960),
+            R.drawable.latar_dragon to Size(540, 960),
+            R.drawable.latar_cow to Size(540, 960),
         )
         targets.forEach { (resId, targetSize) ->
             loader.enqueue(

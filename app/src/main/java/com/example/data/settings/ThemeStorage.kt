@@ -11,6 +11,8 @@ object ThemeStorage {
     const val MODE_BIKINI = "bikini"
     const val MODE_WITCH = "witch"
     const val MODE_CHRISTMAS = "christmas"
+    const val MODE_DRAGON = "dragon"
+    const val MODE_COW = "cow"
 
     internal const val LEGACY_PREFS_NAME = "ai_saya_theme_prefs"
     internal const val LEGACY_KEY_THEME = "app_theme_mode"
@@ -19,6 +21,8 @@ object ThemeStorage {
         MODE_BIKINI -> MODE_BIKINI
         MODE_WITCH, "penyihir" -> MODE_WITCH
         MODE_CHRISTMAS, "natal" -> MODE_CHRISTMAS
+        MODE_DRAGON, "naga" -> MODE_DRAGON
+        MODE_COW, "sapi" -> MODE_COW
         else -> MODE_NORMAL
     }
 
@@ -60,6 +64,8 @@ object ThemeStorage {
         AppThemeMode.BIKINI -> com.example.R.drawable.latar_bikini
         AppThemeMode.WITCH -> com.example.R.drawable.latar_witch
         AppThemeMode.CHRISTMAS -> com.example.R.drawable.latar_christmas
+        AppThemeMode.DRAGON -> com.example.R.drawable.latar_dragon
+        AppThemeMode.COW -> com.example.R.drawable.latar_cow
         AppThemeMode.NORMAL -> defaultRes
     }
 
@@ -67,6 +73,8 @@ object ThemeStorage {
         AppThemeMode.BIKINI -> com.example.R.drawable.latar_bikini
         AppThemeMode.WITCH -> com.example.R.drawable.latar_witch
         AppThemeMode.CHRISTMAS -> com.example.R.drawable.latar_christmas
+        AppThemeMode.DRAGON -> com.example.R.drawable.latar_dragon
+        AppThemeMode.COW -> com.example.R.drawable.latar_cow
         AppThemeMode.NORMAL -> null
     }
 }

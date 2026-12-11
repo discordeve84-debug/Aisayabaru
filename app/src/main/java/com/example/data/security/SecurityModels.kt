@@ -144,6 +144,18 @@ object MenuWebViewConfig {
                 "menu/${stem}_christmas.$ext",
                 "menu/$cleanName",
             )
+            com.example.data.settings.AppThemeMode.DRAGON -> listOf(
+                "Naga/$cleanName",
+                "Dragon/$cleanName",
+                "menu/${stem}_dragon.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.COW -> listOf(
+                "Sapi/$cleanName",
+                "Cow/$cleanName",
+                "menu/${stem}_cow.$ext",
+                "menu/$cleanName",
+            )
             com.example.data.settings.AppThemeMode.NORMAL -> listOf(
                 "Normal/$cleanName",
                 "Normal/Menu/$cleanName",
