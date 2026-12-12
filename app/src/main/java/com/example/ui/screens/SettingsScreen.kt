@@ -3,9 +3,15 @@ package com.example.ui.screens
 import android.app.Activity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -14,6 +20,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,6 +96,7 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Size
 import com.example.ui.theme.AppMotion
+import kotlinx.coroutines.Dispatchers
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -176,7 +184,7 @@ fun SettingsScreen(
         BuildConfig.VERSION_NAME.takeIf { it.isNotBlank() } ?: runCatching {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "4.0.4" }
+        }.getOrNull().orEmpty().ifBlank { "4.0.7" }
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -222,47 +230,57 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(SettingsPalette.BgDark),
     ) {
-        val isThemedWallpaper = settings.themeMode != com.example.data.settings.AppThemeMode.NORMAL
-        // Fixed background (does not scroll): matching HTML #bg overlay per active theme
-        val bgRequest = remember(context, settings.themeMode) {
-            ImageRequest.Builder(context)
-                .data(
-                    com.example.data.settings.ThemeStorage.wallpaperOrDefault(
-                        settings.themeMode,
-                        R.drawable.drawer_bg,
-                    ),
-                )
-                .size(Size(540, 960))
-                .memoryCachePolicy(CachePolicy.ENABLED)
-                .crossfade(false)
-                .build()
-        }
-        AsyncImage(
-            model = bgRequest,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alignment = if (isThemedWallpaper) Alignment.Center else BiasAlignment(horizontalBias = 0.16f, verticalBias = -1f),
+        Crossfade(
+            targetState = settings.themeMode,
+            animationSpec = AppMotion.tweenSpec(context, AppMotion.CROSSFADE_DURATION_MS),
+            label = "settings_wallpaper_crossfade",
             modifier = Modifier.fillMaxSize(),
-        )
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    if (isThemedWallpaper) {
-                        Brush.verticalGradient(
-                            0.00f to Color(0x9412060F), // rgba(18,6,15,.58)
-                            0.40f to Color(0xC712060F), // rgba(18,6,15,.78)
-                            1.00f to Color(0xE012060F), // rgba(18,6,15,.88)
-                        )
-                    } else {
-                        Brush.verticalGradient(
-                            0.00f to Color(0xA312060F),
-                            0.35f to Color(0xD612060F),
-                            1.00f to Color(0xEB12060F),
-                        )
-                    },
-                ),
-        )
+        ) { targetTheme ->
+            val targetIsThemed = targetTheme != com.example.data.settings.AppThemeMode.NORMAL
+            // Fixed background (does not scroll): matching HTML #bg overlay per active theme
+            val bgRequest = remember(context, targetTheme) {
+                ImageRequest.Builder(context)
+                    .data(
+                        com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                            targetTheme,
+                            R.drawable.drawer_bg,
+                        ),
+                    )
+                    .size(Size(540, 960))
+                    .dispatcher(Dispatchers.IO)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .crossfade(false)
+                    .build()
+            }
+            Box(modifier = Modifier.fillMaxSize()) {
+                AsyncImage(
+                    model = bgRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = if (targetIsThemed) Alignment.Center else BiasAlignment(horizontalBias = 0.16f, verticalBias = -1f),
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            if (targetIsThemed) {
+                                Brush.verticalGradient(
+                                    0.00f to Color(0x9412060F), // rgba(18,6,15,.58)
+                                    0.40f to Color(0xC712060F), // rgba(18,6,15,.78)
+                                    1.00f to Color(0xE012060F), // rgba(18,6,15,.88)
+                                )
+                            } else {
+                                Brush.verticalGradient(
+                                    0.00f to Color(0xA312060F),
+                                    0.35f to Color(0xD612060F),
+                                    1.00f to Color(0xEB12060F),
+                                )
+                            },
+                        ),
+                )
+            }
+        }
 
         // Scrollable content (Header scrolls with content and disappears upward)
         Column(
@@ -927,6 +945,12 @@ private fun LocationSettingsSection(
     SettingsGlassCard(modifier = Modifier.testTag("settings_location_card")) {
         options.forEach { (mode, description) ->
             val isSelected = selectedMode == mode
+            val radioContext = LocalContext.current
+            val radioBorderColor by animateColorAsState(
+                targetValue = if (isSelected) SettingsPalette.InputFocusBorder else SettingsPalette.TextMuted,
+                animationSpec = AppMotion.tweenSpec(radioContext, 180),
+                label = "location_radio_border_${mode.id}",
+            )
             Row(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
@@ -947,11 +971,17 @@ private fun LocationSettingsSection(
                         .clip(CircleShape)
                         .border(
                             width = 2.5.dp,
-                            color = if (isSelected) SettingsPalette.InputFocusBorder else SettingsPalette.TextMuted,
+                            color = radioBorderColor,
                             shape = CircleShape,
                         ),
                 ) {
-                    if (isSelected) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = isSelected,
+                        enter = fadeIn(AppMotion.tweenSpec(radioContext, 160)) +
+                            scaleIn(initialScale = 0.4f, animationSpec = AppMotion.tweenSpec(radioContext, 180)),
+                        exit = fadeOut(AppMotion.tweenSpec(radioContext, 120)) +
+                            scaleOut(targetScale = 0.4f, animationSpec = AppMotion.tweenSpec(radioContext, 120)),
+                    ) {
                         Box(
                             modifier = Modifier
                                 .size(13.dp)
@@ -1091,11 +1121,23 @@ private fun SettingsPrimaryPillButton(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(999.dp)
+    val context = LocalContext.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed && !isLoading) 0.975f else 1f,
+        animationSpec = AppMotion.tweenSpec(context, AppMotion.PRESS_DURATION_MS),
+        label = "settings_primary_btn_scale",
+    )
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .shadow(
                 elevation = 14.dp,
                 shape = shape,
@@ -1109,7 +1151,12 @@ private fun SettingsPrimaryPillButton(
                 ),
             )
             .border(1.5.dp, SettingsPalette.PrimaryBorder, shape)
-            .clickable(enabled = !isLoading, onClick = onClick)
+            .clickable(
+                enabled = !isLoading,
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = onClick,
+            )
             .padding(horizontal = 16.dp)
             .testTag(testTag),
     ) {
@@ -1154,6 +1201,14 @@ private fun SettingsDarkPillButton(
     leadingIcon: (@Composable () -> Unit)? = null,
 ) {
     val shape = RoundedCornerShape(999.dp)
+    val context = LocalContext.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 0.975f else 1f,
+        animationSpec = AppMotion.tweenSpec(context, AppMotion.PRESS_DURATION_MS),
+        label = "settings_dark_btn_scale",
+    )
     Surface(
         shape = shape,
         color = SettingsPalette.PillBg,
@@ -1161,8 +1216,17 @@ private fun SettingsDarkPillButton(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clip(shape)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = onClick,
+            )
             .testTag(testTag),
     ) {
         Row(

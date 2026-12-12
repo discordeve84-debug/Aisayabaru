@@ -1,10 +1,22 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,17 +57,25 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import com.example.ui.theme.AppMotion
 import com.example.ui.theme.PlayfairDisplayFontFamily
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.size.Size
 import com.example.R
+import kotlinx.coroutines.Dispatchers
 import com.example.data.model.KafkaModelSheet
 import com.example.data.personality.PersonalityTrait
 import com.example.data.personality.SpeechStyle
@@ -85,6 +105,7 @@ fun PersonalityScreen(
     themeMode: AppThemeMode = AppThemeMode.NORMAL,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val avatarRes = KafkaModelSheet.expressionDrawable(kafkaExpressionId)
     var draftTrait by remember(activeTrait) { mutableStateOf(activeTrait) }
     var draftStyle by remember(activeTrait, activeSpeechStyle) { mutableStateOf(activeSpeechStyle) }
@@ -96,20 +117,35 @@ fun PersonalityScreen(
             .fillMaxSize()
             .background(Color(0xFF0D040B)),
     ) {
-        // Unified high-res background with gradient overlay matching active theme
+        // Unified high-res background cached on IO thread with smooth Crossfade per theme
         Box(modifier = Modifier.fillMaxSize()) {
-            Image(
-                painter = painterResource(
-                    id = com.example.data.settings.ThemeStorage.wallpaperOrDefault(
-                        themeMode,
-                        R.drawable.latar_halaman,
-                    ),
-                ),
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.Center,
-                modifier = Modifier.fillMaxSize(),
-            )
+            Crossfade(
+                targetState = themeMode,
+                animationSpec = AppMotion.tweenSpec(context, AppMotion.CROSSFADE_DURATION_MS),
+                label = "personality_wallpaper_crossfade",
+            ) { activeMode ->
+                val themed = activeMode != AppThemeMode.NORMAL
+                val bgRes = com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                    activeMode,
+                    R.drawable.latar_halaman,
+                )
+                val bgRequest = remember(context, bgRes, themed) {
+                    ImageRequest.Builder(context)
+                        .data(bgRes)
+                        .size(if (themed) Size(540, 960) else Size(540, 1200))
+                        .dispatcher(Dispatchers.IO)
+                        .memoryCachePolicy(CachePolicy.ENABLED)
+                        .crossfade(false)
+                        .build()
+                }
+                AsyncImage(
+                    model = bgRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.Center,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -318,19 +354,29 @@ fun PersonalityScreen(
                             ),
                         )
                         Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = "\"${draftTrait.previewExample(draftStyle)}\"",
-                            style = TextStyle(
-                                fontSize = 15.sp,
-                                lineHeight = 22.sp,
-                                color = Color(0xFFFFD9EF),
-                                fontFamily = if (draftStyle == SpeechStyle.ROBOT) {
-                                    FontFamily.Monospace
-                                } else {
-                                    FontFamily.Default
-                                },
-                            ),
-                        )
+                        AnimatedContent(
+                            targetState = draftTrait to draftStyle,
+                            transitionSpec = {
+                                val enterSpec = AppMotion.tweenSpec<Float>(context, 180)
+                                val exitSpec = AppMotion.tweenSpec<Float>(context, 120)
+                                fadeIn(animationSpec = enterSpec) togetherWith fadeOut(animationSpec = exitSpec)
+                            },
+                            label = "personality_preview_quote",
+                        ) { (traitState, styleState) ->
+                            Text(
+                                text = "\"${traitState.previewExample(styleState)}\"",
+                                style = TextStyle(
+                                    fontSize = 15.sp,
+                                    lineHeight = 22.sp,
+                                    color = Color(0xFFFFD9EF),
+                                    fontFamily = if (styleState == SpeechStyle.ROBOT) {
+                                        FontFamily.Monospace
+                                    } else {
+                                        FontFamily.Default
+                                    },
+                                ),
+                            )
+                        }
                     }
                 }
 
@@ -413,12 +459,29 @@ private fun PersonalityGridCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val cardShape = RoundedCornerShape(20.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.97f else 1f,
+        animationSpec = AppMotion.tweenSpec(context, AppMotion.PRESS_DURATION_MS),
+        label = "personality_card_scale",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (selected) Color(0xFFFF8FDC) else Color(0xFF5A2D52),
+        animationSpec = AppMotion.tweenSpec(context, 180),
+        label = "personality_card_border",
+    )
 
     Box(
         modifier = modifier
             .defaultMinSize(minHeight = 150.dp)
             .minimumInteractiveComponentSize()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clip(cardShape)
             .then(
                 if (selected) {
@@ -431,14 +494,18 @@ private fun PersonalityGridCard(
                                 ),
                             ),
                         )
-                        .border(1.5.dp, Color(0xFFFF8FDC), cardShape)
+                        .border(1.5.dp, borderColor, cardShape)
                 } else {
                     Modifier
                         .background(Color(0xD61F0E1C)) // rgba(31,14,28,.84)
-                        .border(1.dp, Color(0xFF5A2D52), cardShape)
+                        .border(1.dp, borderColor, cardShape)
                 },
             )
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = onClick,
+            )
             .padding(12.dp)
             .testTag("personality_card_${trait.id}"),
     ) {
@@ -483,13 +550,19 @@ private fun PersonalityGridCard(
             )
         }
 
-        // Active checkmark badge at top-right
-        if (selected) {
+        // Active checkmark badge at top-right with smooth scale + fade
+        AnimatedVisibility(
+            visible = selected,
+            enter = fadeIn(AppMotion.tweenSpec(context, 160)) +
+                scaleIn(initialScale = 0.6f, animationSpec = AppMotion.tweenSpec(context, 180)),
+            exit = fadeOut(AppMotion.tweenSpec(context, 120)) +
+                scaleOut(targetScale = 0.6f, animationSpec = AppMotion.tweenSpec(context, 120)),
+            modifier = Modifier.align(Alignment.TopEnd),
+        ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .size(22.dp)
-                    .align(Alignment.TopEnd)
                     .clip(CircleShape)
                     .background(Color(0xFFFF5CAB)),
             ) {

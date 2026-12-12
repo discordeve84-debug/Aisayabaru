@@ -8,10 +8,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -69,7 +69,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -87,6 +86,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import coil.compose.AsyncImage
 import coil.imageLoader
 import coil.request.CachePolicy
 import coil.request.ImageRequest
@@ -201,6 +201,8 @@ fun HomeScreen(
 
     val isThemedWallpaper = settings.themeMode != AppThemeMode.NORMAL
 
+    val context = LocalContext.current
+
     Box(
         contentAlignment = Alignment.TopCenter,
         modifier = Modifier
@@ -208,19 +210,33 @@ fun HomeScreen(
             .background(HomeBgFallback)
             .then(modifier),
     ) {
-        // Latar menu utama background-kedua (center/cover + gradient overlay)
-        Image(
-            painter = painterResource(
-                id = com.example.data.settings.ThemeStorage.wallpaperOrDefault(
-                    settings.themeMode,
-                    R.drawable.drawer_bg,
-                ),
-            ),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.Center,
-            modifier = Modifier.fillMaxSize(),
-        )
+        // Latar menu utama background-kedua (cached via Coil IO + smooth Crossfade saat tema berubah)
+        Crossfade(
+            targetState = settings.themeMode,
+            animationSpec = AppMotion.tweenSpec(context, AppMotion.CROSSFADE_DURATION_MS),
+            label = "home_wallpaper_crossfade",
+        ) { activeMode ->
+            val bgRes = com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                activeMode,
+                R.drawable.drawer_bg,
+            )
+            val bgRequest = remember(context, bgRes) {
+                ImageRequest.Builder(context)
+                    .data(bgRes)
+                    .size(Size(540, 960))
+                    .dispatcher(Dispatchers.IO)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .crossfade(false)
+                    .build()
+            }
+            AsyncImage(
+                model = bgRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = Alignment.Center,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -505,12 +521,23 @@ fun HomeScreen(
 
                 // 6. Tombol "Mulai chat" menempel di bawah
                 val mainBtnShape = RoundedCornerShape(21.dp)
+                val ctaInteraction = remember { MutableInteractionSource() }
+                val ctaPressed by ctaInteraction.collectIsPressedAsState()
+                val ctaScale by animateFloatAsState(
+                    targetValue = if (ctaPressed) 0.975f else 1f,
+                    animationSpec = AppMotion.tweenSpec(context, AppMotion.PRESS_DURATION_MS),
+                    label = "home_cta_scale",
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(ctaHeight)
+                        .graphicsLayer {
+                            scaleX = ctaScale
+                            scaleY = ctaScale
+                        }
                         .shadow(
                             elevation = 16.dp,
                             shape = mainBtnShape,
@@ -524,7 +551,11 @@ fun HomeScreen(
                             ),
                         )
                         .border(1.5.dp, HomePinkAccent, mainBtnShape)
-                        .clickable(onClick = onStartChat)
+                        .clickable(
+                            interactionSource = ctaInteraction,
+                            indication = null,
+                            onClick = onStartChat,
+                        )
                         .testTag("home_start_chat_button"),
                 ) {
                     Icon(
@@ -1033,16 +1064,31 @@ private fun RecentMenusCard(
         ) {
             previousMenus.forEachIndexed { index, menu ->
                 val prevShape = RoundedCornerShape(9.dp)
+                val chipInteraction = remember(menu) { MutableInteractionSource() }
+                val chipPressed by chipInteraction.collectIsPressedAsState()
+                val chipScale by animateFloatAsState(
+                    targetValue = if (chipPressed) 0.96f else 1f,
+                    animationSpec = AppMotion.tweenSpec(context, AppMotion.PRESS_DURATION_MS),
+                    label = "recent_prev_scale",
+                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(23.dp)
+                        .graphicsLayer {
+                            scaleX = chipScale
+                            scaleY = chipScale
+                        }
                         .clip(prevShape)
                         .background(Color(0xB3140613))
                         .border(1.dp, Color(0x66FF5FB8), prevShape)
-                        .clickable { onOpenMenu(menu) }
+                        .clickable(
+                            interactionSource = chipInteraction,
+                            indication = null,
+                            onClick = { onOpenMenu(menu) },
+                        )
                         .padding(horizontal = 5.dp)
                         .testTag("home_recent_prev_$index"),
                 ) {
@@ -1252,6 +1298,12 @@ private fun HoroscopeMetricItem(
             )
         }
         Spacer(modifier = Modifier.height(if (compact) 3.dp else 4.dp))
+        val context = LocalContext.current
+        val animatedFraction by animateFloatAsState(
+            targetValue = percent.coerceIn(0, 100) / 100f,
+            animationSpec = AppMotion.tweenSpec(context, AppMotion.STANDARD_DURATION_MS),
+            label = "horoscope_metric_bar",
+        )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1261,7 +1313,7 @@ private fun HoroscopeMetricItem(
         ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth((percent.coerceIn(0, 100) / 100f))
+                    .fillMaxWidth(animatedFraction)
                     .fillMaxHeight()
                     .clip(RoundedCornerShape(3.dp))
                     .background(

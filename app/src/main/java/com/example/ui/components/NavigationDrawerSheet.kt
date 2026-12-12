@@ -19,6 +19,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -126,8 +128,8 @@ enum class DrawerDestination(val key: String, val label: String) {
 object DrawerLayoutConfig {
     const val DRAWER_WIDTH_FRACTION = 0.84f
     const val DRAWER_MAX_WIDTH_DP = 360f
-    const val DRAWER_ANIMATION_DURATION_MS = 250
-    val DrawerEasing = CubicBezierEasing(0.2f, 0.8f, 0.2f, 1.0f)
+    const val DRAWER_ANIMATION_DURATION_MS = 280
+    val DrawerEasing = CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f)
 
     val DrawerScrimColor = Color.Black.copy(alpha = 0.60f)
     val LoveButtonPink = Color(0xFFFF3FB8)
@@ -384,11 +386,16 @@ class DrawerWebViewController {
         if (existing != null) {
             (existing.parent as? ViewGroup)?.removeView(existing)
             if (loadedUrl != targetUrl) {
-                isPageReady = false
-                loadedUrl = targetUrl
-                resetSyncedCache()
-                DrawerWebViewCacheManager.clearCacheIfVersionChanged(context, existing, versionName)
-                existing.loadUrl(targetUrl)
+                if (MenuWebViewConfig.isSameDocumentIgnoringThemeQuery(loadedUrl, targetUrl)) {
+                    loadedUrl = targetUrl
+                    syncTheme(themeMode.id)
+                } else {
+                    isPageReady = false
+                    loadedUrl = targetUrl
+                    resetSyncedCache()
+                    DrawerWebViewCacheManager.clearCacheIfVersionChanged(context, existing, versionName)
+                    existing.loadUrl(targetUrl)
+                }
             }
             return existing
         }
@@ -535,14 +542,27 @@ fun LoveMenuButton(
     modifier: Modifier = Modifier,
     contentDescription: String = "Buka menu",
 ) {
+    val context = LocalContext.current
     val heartColor = DrawerLayoutConfig.LoveButtonPink
     val basePath = remember {
         Path().apply { parsedHeartNodes.toPath(this) }
     }
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.90f else 1f,
+        animationSpec = AppMotion.tweenSpec(context, AppMotion.PRESS_DURATION_MS),
+        label = "love_menu_scale",
+    )
     IconButton(
         onClick = onClick,
+        interactionSource = interactionSource,
         modifier = modifier
             .minimumInteractiveComponentSize()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .semantics { this.contentDescription = contentDescription }
             .testTag(testTag),
     ) {

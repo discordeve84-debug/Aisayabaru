@@ -23,7 +23,7 @@ html.emb .app{padding-top:14px}html.emb .top{display:none}
 .card:first-child{margin-top:0}
 .ch{display:flex;align-items:center;gap:9px;margin-bottom:10px}.ch b{font-size:14.5px}
 .tag{margin-left:auto;font-size:10px;color:#c9a8bb;border:1px solid #6e2352;border-radius:10px;padding:2px 7px;white-space:nowrap}
-.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:50px;border-radius:25px;font-weight:700;font-size:15px;text-align:center;width:100%}
+.btn{display:flex;align-items:center;justify-content:center;gap:8px;height:50px;border-radius:25px;font-weight:700;font-size:15px;text-align:center;width:100%;transition:transform .12s cubic-bezier(.22,1,.36,1),background .2s ease}
 .btn.p{background:linear-gradient(180deg,#ff5cab,#b8127a);border:2px solid #ffb7e0;box-shadow:0 0 18px rgba(255,60,170,.55),inset 0 1px 0 rgba(255,255,255,.45);color:#fff}
 .btn.s{border:1px solid #6e2352;background:rgba(40,14,36,.7);color:#ffcfe6}
 .btn:active{transform:scale(.98)}
@@ -42,7 +42,7 @@ html.emb .app{padding-top:14px}html.emb .top{display:none}
 .tot #tv{display:block;font:700 40px/1.1 'Crimson Text',Georgia,serif;color:#fff;margin:4px 0 2px}
 .tot .u{font-size:13px;color:#c9a8bb;font-family:'DM Sans',sans-serif;font-weight:400;margin-left:4px}
 .lim{margin-top:10px}.lim .bar{position:relative;display:flex;align-items:center;height:12px;border-radius:7px;background:#2a1026;border:1px solid #5a2d52;overflow:hidden}
-.lim .bar i{display:block;height:100%;border-radius:7px;background:linear-gradient(90deg,#b8127a,#ff5cab,#ffb7e0);box-shadow:0 0 10px rgba(255,60,170,.6);transition:width .5s}
+.lim .bar i{display:block;height:100%;border-radius:7px;background:linear-gradient(90deg,#b8127a,#ff5cab,#ffb7e0);box-shadow:0 0 10px rgba(255,60,170,.6);transition:width .36s cubic-bezier(.22,1,.36,1)}
 .lim .bar.over i{background:linear-gradient(90deg,#c01040,#ff5470)}
 .lim .bar .cd{display:none;position:absolute;inset:0;z-index:2;align-items:center;justify-content:center;font-size:11.5px;font-weight:700;letter-spacing:.03em;color:#ffd8ee;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.95);pointer-events:none}
 .lim .bar.exhausted{height:24px;border-radius:12px;background:#160612;border-color:rgba(255,95,138,.82)}
@@ -71,7 +71,7 @@ table.tb{display:none;width:100%;border-collapse:collapse;font-size:12.5px}.tb t
 .es{display:none;margin-left:6px;color:#ffc24d;border:1px solid #7a5a17;border-radius:9px;padding:1px 6px;font-size:10px}
 .estim .es{display:inline-block}
 .empty{display:none;text-align:center;padding:26px 8px;color:#b895aa;font-size:13px}.nodata .empty{display:block}.nodata .hasd{display:none}
-</style><style id="theme-bikini">html[data-theme="bikini"] #bg{background:linear-gradient(180deg,rgba(18,6,15,.34),rgba(18,6,15,.52) 45%,rgba(18,6,15,.72)),var(--img-bg-statistik) center/cover no-repeat}html[data-theme="witch"] #bg,html[data-theme="christmas"] #bg,html[data-theme="dragon"] #bg,html[data-theme="cow"] #bg,html[data-theme="wedding"] #bg,html[data-theme="yukata"] #bg{background:linear-gradient(180deg,rgba(8,2,12,.35),rgba(8,2,12,.62)),var(--img-bg-statistik) center/cover no-repeat}html[data-theme="bikini"] .card,html[data-theme="witch"] .card,html[data-theme="christmas"] .card,html[data-theme="dragon"] .card,html[data-theme="cow"] .card,html[data-theme="wedding"] .card,html[data-theme="yukata"] .card{background:rgba(31,14,28,.60);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}</style>
+</style><style id="theme-bikini">html[data-theme="bikini"] #bg{background:linear-gradient(180deg,rgba(18,6,15,.34),rgba(18,6,15,.52) 45%,rgba(18,6,15,.72)),var(--img-bg-statistik) center/cover no-repeat}html[data-theme="witch"] #bg,html[data-theme="christmas"] #bg,html[data-theme="dragon"] #bg,html[data-theme="cow"] #bg,html[data-theme="wedding"] #bg,html[data-theme="yukata"] #bg{background:linear-gradient(180deg,rgba(8,2,12,.35),rgba(8,2,12,.62)),var(--img-bg-statistik) center/cover no-repeat}html[data-theme="bikini"] .card,html[data-theme="witch"] .card,html[data-theme="christmas"] .card,html[data-theme="dragon"] .card,html[data-theme="cow"] .card,html[data-theme="wedding"] .card,html[data-theme="yukata"] .card{background:rgba(31,14,28,.76)}</style>
 </head><body>
 <div id="bg"></div>
 <header class="top"><button class="m" id="hb" aria-label="Buka menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button><h1>Statistik token</h1><span class="tg" id="dtag">DATA CONTOH</span></header>

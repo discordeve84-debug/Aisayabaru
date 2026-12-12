@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -73,6 +74,8 @@ import com.example.ui.components.GothicAtmosphereBackdrop
 import com.example.ui.components.LiveConnectionIndicator
 import com.example.ui.components.MagentaPillButton
 import com.example.ui.components.WingOrnamentMode
+import com.example.ui.theme.AppMotion
+import kotlinx.coroutines.Dispatchers
 import com.example.ui.theme.MagentaAccentText
 import com.example.ui.theme.MagentaBannerBg
 import com.example.ui.theme.MagentaBg
@@ -118,20 +121,6 @@ fun DebugScreen(
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     var selectedFilter by remember { mutableStateOf(DebugLogFilter.ALL) }
-    val themedBgRes = com.example.data.settings.ThemeStorage.themedWallpaperOrNull(themeMode)
-    val themedBgRequest = remember(context, themedBgRes) {
-        if (themedBgRes == null) {
-            null
-        } else {
-            ImageRequest.Builder(context)
-                .data(themedBgRes)
-                .size(Size(540, 1200))
-                .memoryCachePolicy(CachePolicy.ENABLED)
-                .crossfade(false)
-                .build()
-        }
-    }
-
     val filteredLogs = remember(logs, selectedFilter) {
         val base = when (selectedFilter) {
             DebugLogFilter.ALL -> logs
@@ -158,32 +147,51 @@ fun DebugScreen(
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        if (themedBgRequest != null) {
-            AsyncImage(
-                model = themedBgRequest,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                alignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("debug_background_image"),
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0.00f to Color(0x9412060F),
-                            0.40f to Color(0xC712060F),
-                            1.00f to Color(0xE012060F),
-                        ),
-                    ),
-            )
-        } else {
-            GothicAtmosphereBackdrop(
-                wingMode = WingOrnamentMode.TOP_RIGHT_ONLY,
-                modifier = Modifier.fillMaxSize(),
-            )
+        Crossfade(
+            targetState = themeMode,
+            animationSpec = AppMotion.tweenSpec(context, AppMotion.CROSSFADE_DURATION_MS),
+            label = "debug_wallpaper_crossfade",
+            modifier = Modifier.fillMaxSize(),
+        ) { targetTheme ->
+            val targetThemedRes = com.example.data.settings.ThemeStorage.themedWallpaperOrNull(targetTheme)
+            if (targetThemedRes != null) {
+                val bgRequest = remember(context, targetThemedRes) {
+                    ImageRequest.Builder(context)
+                        .data(targetThemedRes)
+                        .size(Size(540, 960))
+                        .dispatcher(Dispatchers.IO)
+                        .memoryCachePolicy(CachePolicy.ENABLED)
+                        .crossfade(false)
+                        .build()
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AsyncImage(
+                        model = bgRequest,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alignment = Alignment.Center,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("debug_background_image"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    0.00f to Color(0x9412060F),
+                                    0.40f to Color(0xC712060F),
+                                    1.00f to Color(0xE012060F),
+                                ),
+                            ),
+                    )
+                }
+            } else {
+                GothicAtmosphereBackdrop(
+                    wingMode = WingOrnamentMode.TOP_RIGHT_ONLY,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
 
         Column(

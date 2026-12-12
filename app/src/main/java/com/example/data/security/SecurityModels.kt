@@ -176,6 +176,36 @@ object MenuWebViewConfig {
         return candidates.firstOrNull { assetExists(context, it) } ?: "menu/$cleanName"
     }
 
+    fun stripThemeQueryParam(url: String?): String? {
+        val raw = url?.trim() ?: return null
+        if (raw.isEmpty()) return null
+        val qIdx = raw.indexOf('?')
+        if (qIdx < 0) return raw
+        val base = raw.substring(0, qIdx)
+        val query = raw.substring(qIdx + 1)
+        if (query.isEmpty()) return base
+        val remaining = query.split('&')
+            .filter { part -> part.isNotBlank() && !part.startsWith("theme=", ignoreCase = true) }
+        return if (remaining.isEmpty()) base else "$base?${remaining.joinToString("&")}"
+    }
+
+    fun extractThemeParam(url: String?): String? {
+        val raw = url?.trim() ?: return null
+        val qIdx = raw.indexOf('?')
+        if (qIdx < 0) return null
+        val query = raw.substring(qIdx + 1)
+        return query.split('&')
+            .firstOrNull { it.startsWith("theme=", ignoreCase = true) }
+            ?.substringAfter('=')
+            ?.takeIf { it.isNotBlank() }
+    }
+
+    fun isSameDocumentIgnoringThemeQuery(urlA: String?, urlB: String?): Boolean {
+        val normA = stripThemeQueryParam(urlA) ?: return false
+        val normB = stripThemeQueryParam(urlB) ?: return false
+        return normA == normB
+    }
+
     fun resolveMenuUrl(
         context: android.content.Context,
         menuFileName: String,

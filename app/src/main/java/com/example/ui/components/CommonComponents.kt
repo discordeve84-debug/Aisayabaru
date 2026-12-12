@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -12,6 +13,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -58,6 +61,7 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -68,6 +72,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,6 +84,7 @@ import com.example.data.files.HermesFileItem
 import com.example.data.files.HermesFileRepository
 import com.example.ui.FolderBreadcrumb
 import com.example.ui.RouterStatus
+import com.example.ui.theme.AppMotion
 import com.example.ui.theme.MagentaAccentText
 import com.example.ui.theme.MagentaBannerBg
 import com.example.ui.theme.MagentaBg
@@ -112,6 +118,15 @@ fun MagentaPillButton(
     isLoading: Boolean = false,
     testTag: String? = null,
 ) {
+    val context = LocalContext.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed && enabled && !isLoading) 0.975f else 1f,
+        animationSpec = AppMotion.tweenSpec(context, AppMotion.PRESS_DURATION_MS),
+        label = "magenta_pill_scale",
+    )
+
     val gradient = if (enabled) {
         Brush.verticalGradient(
             colors = listOf(MagentaPrimaryBright, MagentaPrimary, MagentaPrimaryDeep),
@@ -125,6 +140,7 @@ fun MagentaPillButton(
     Button(
         onClick = onClick,
         enabled = enabled && !isLoading,
+        interactionSource = interactionSource,
         shape = CircleShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = Color.Transparent,
@@ -135,6 +151,10 @@ fun MagentaPillButton(
         contentPadding = PaddingValues(0.dp),
         modifier = modifier
             .heightIn(min = 50.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .clip(CircleShape)
             .background(gradient)
             .border(
@@ -184,9 +204,19 @@ fun DarkOutlinedPillButton(
     enabled: Boolean = true,
     testTag: String? = null,
 ) {
+    val context = LocalContext.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed && enabled) 0.975f else 1f,
+        animationSpec = AppMotion.tweenSpec(context, AppMotion.PRESS_DURATION_MS),
+        label = "dark_outlined_pill_scale",
+    )
+
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
+        interactionSource = interactionSource,
         shape = CircleShape,
         border = BorderStroke(1.1.dp, MagentaOutlineButtonBorder),
         colors = ButtonDefaults.outlinedButtonColors(
@@ -197,6 +227,10 @@ fun DarkOutlinedPillButton(
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
         modifier = modifier
             .heightIn(min = 48.dp)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .let { if (testTag != null) it.testTag(testTag) else it },
     ) {
         if (icon != null) {

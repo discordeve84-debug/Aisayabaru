@@ -38,13 +38,13 @@ html,body{height:100%;background:var(--bg);color:var(--text);
 
 /* ---------- scrim ---------- */
 .scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);opacity:0;pointer-events:none;
-  transition:opacity .28s ease;z-index:20}
+  transition:opacity .26s cubic-bezier(.22,1,.36,1);z-index:20}
 .scrim.show{opacity:1;pointer-events:auto}
 
 /* ---------- drawer ---------- */
 /* Semua ukuran memakai vh supaya seluruh menu muat dalam 1 layar. */
 .drawer{position:fixed;top:0;bottom:0;left:0;width:var(--drawer-w);z-index:30;
-  background:var(--panel);transform:translateX(-102%);transition:transform .32s cubic-bezier(.2,.8,.2,1);
+  background:var(--panel);transform:translateX(-102%);transition:transform .28s cubic-bezier(.22,1,.36,1);
   display:flex;flex-direction:column;overflow:hidden;
   box-shadow:0 0 40px rgba(255,47,179,.25);border-right:1px solid var(--line)}
 .drawer.open{transform:none}
@@ -60,7 +60,7 @@ html,body{height:100%;background:var(--bg);color:var(--text);
 .hero{height:calc(26vh + var(--safe-top));flex:none}
 .close{position:absolute;top:calc(var(--safe-top) + 10px);right:12px;
   width:40px;height:40px;border-radius:12px;border:1px solid var(--line);
-  background:rgba(10,2,8,.45);backdrop-filter:blur(6px);cursor:pointer;color:var(--text);font-size:20px;line-height:1}
+  background:rgba(10,2,8,.68);cursor:pointer;transition:transform .12s cubic-bezier(.22,1,.36,1),background .2s ease;color:var(--text);font-size:20px;line-height:1}
 
 .scroll{flex:1 1 0;min-height:0;overflow:hidden;display:flex;flex-direction:column;padding:0 12px 4px}
 .scroll nav{display:flex;flex-direction:column;flex:0 1 auto;min-height:0}
@@ -73,9 +73,9 @@ html,body{height:100%;background:var(--bg);color:var(--text);
 
 .item{display:flex;align-items:center;gap:14px;width:100%;height:clamp(30px,4.9vh,46px);min-height:26px;flex:0 1 auto;padding:0 16px;margin-bottom:.6vh;
   border-radius:30px;border:1px solid rgba(255,47,179,.18);
-  background:rgba(30,5,22,.5);backdrop-filter:blur(3px);color:var(--text);
+  background:rgba(30,5,22,.68);color:var(--text);
   font-weight:500;font-size:clamp(13px,1.95vh,16px);line-height:1;font-family:inherit;text-align:left;cursor:pointer;
-  position:relative;overflow:hidden;transition:transform .15s,background .2s,border-color .2s,box-shadow .2s}
+  position:relative;overflow:hidden;transition:transform .12s cubic-bezier(.22,1,.36,1),background .22s cubic-bezier(.22,1,.36,1),border-color .22s ease,box-shadow .22s ease}
 .item svg{width:clamp(18px,2.7vh,23px);height:clamp(18px,2.7vh,23px);flex:none;stroke:var(--pink-soft);fill:none;stroke-width:1.8;
   stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 4px rgba(255,47,179,.7))}
 .item .label{flex:1}
@@ -104,12 +104,12 @@ html,body{height:100%;background:var(--bg);color:var(--text);
 
 /* ---------- sisa token ---------- */
 .token{margin:1vh 0 0;padding:1vh 14px 1.3vh;border-radius:18px;
-  border:1px solid var(--line);background:rgba(20,4,15,.7);backdrop-filter:blur(4px)}
+  border:1px solid var(--line);background:rgba(20,4,15,.80)}
 .token .row{display:flex;justify-content:space-between;font-size:clamp(12px,1.8vh,14px);font-weight:500;margin-bottom:.8vh}
 .bar{position:relative;display:flex;align-items:center;height:clamp(12px,1.8vh,16px);border-radius:10px;border:1px solid var(--pink);background:rgba(255,47,179,.1);padding:2px;overflow:hidden}
 .bar i{display:block;height:100%;width:calc(var(--token) * 1%);border-radius:8px;
   background:linear-gradient(90deg,#ff5fc8,#ff2fb3,#d4189a);
-  box-shadow:0 0 12px rgba(255,47,179,.8);transition:width .5s ease}
+  box-shadow:0 0 12px rgba(255,47,179,.8);transition:width .36s cubic-bezier(.22,1,.36,1)}
 .bar .cd{display:none;position:absolute;inset:0;z-index:2;align-items:center;justify-content:center;
   font-size:10.5px;font-weight:700;letter-spacing:.03em;color:#ffd8ee;white-space:nowrap;
   text-shadow:0 1px 2px rgba(0,0,0,.95);pointer-events:none}

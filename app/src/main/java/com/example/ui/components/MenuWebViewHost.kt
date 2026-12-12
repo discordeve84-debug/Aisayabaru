@@ -208,6 +208,11 @@ class MenuWebViewController {
         }
         val wv = webView ?: return
         if (loadedUrl != targetUrl) {
+            if (MenuWebViewConfig.isSameDocumentIgnoringThemeQuery(loadedUrl, targetUrl)) {
+                loadedUrl = targetUrl
+                MenuWebViewConfig.extractThemeParam(targetUrl)?.let(::syncTheme)
+                return
+            }
             isPageReady = false
             loadedUrl = targetUrl
             wv.loadUrl(targetUrl)
@@ -227,9 +232,14 @@ class MenuWebViewController {
         if (existing != null) {
             (existing.parent as? ViewGroup)?.removeView(existing)
             if (loadedUrl != targetUrl) {
-                isPageReady = false
-                loadedUrl = targetUrl
-                existing.loadUrl(targetUrl)
+                if (MenuWebViewConfig.isSameDocumentIgnoringThemeQuery(loadedUrl, targetUrl)) {
+                    loadedUrl = targetUrl
+                    MenuWebViewConfig.extractThemeParam(targetUrl)?.let(::syncTheme)
+                } else {
+                    isPageReady = false
+                    loadedUrl = targetUrl
+                    existing.loadUrl(targetUrl)
+                }
             }
             return existing
         }

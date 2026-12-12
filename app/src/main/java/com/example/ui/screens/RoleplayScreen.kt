@@ -1,16 +1,27 @@
 package com.example.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,6 +91,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -108,6 +120,7 @@ import com.example.data.roleplay.RoleplayWritingProfile
 import com.example.data.settings.AppThemeMode
 import com.example.ui.RouterStatus
 import com.example.ui.components.LoveMenuButton
+import com.example.ui.theme.AppMotion
 import com.example.ui.theme.PlayfairDisplayFontFamily
 import com.example.ui.theme.PlusJakartaFontFamily
 import com.example.ui.theme.StatusError
@@ -147,40 +160,78 @@ fun RoleplayScreen(
     onUpdateRoleplayProfile: (Boolean, RoleplayWritingProfile) -> Unit = { _, _ -> },
     themeMode: AppThemeMode = AppThemeMode.NORMAL,
 ) {
-    if (selectedMode == null) {
-        RoleplayModeSelectScreen(
-            onMenuClick = onMenuClick,
-            onOpenSettings = onOpenSettings,
-            onSelectMode = onSelectMode,
-            roleplayProfileEnabled = roleplayProfileEnabled,
-            roleplayWritingProfile = roleplayWritingProfile,
-            onUpdateRoleplayProfile = onUpdateRoleplayProfile,
-            themeMode = themeMode,
-            modifier = modifier,
-        )
-    } else {
-        BackHandler(enabled = true) {
-            onBackToModes()
+    val context = LocalContext.current
+    val reduceMotion = AppMotion.isReduceMotionEnabled(context)
+
+    BackHandler(enabled = selectedMode != null) {
+        onBackToModes()
+    }
+
+    AnimatedContent(
+        targetState = selectedMode,
+        contentKey = { it?.id ?: "select" },
+        transitionSpec = {
+            if (reduceMotion) {
+                EnterTransition.None togetherWith ExitTransition.None
+            } else if (targetState != null && initialState == null) {
+                val enter = fadeIn(AppMotion.tweenSpec(context, AppMotion.STANDARD_DURATION_MS)) +
+                    slideInHorizontally(AppMotion.tweenSpec(context, AppMotion.STANDARD_DURATION_MS)) { it / 14 } +
+                    scaleIn(
+                        initialScale = 0.985f,
+                        animationSpec = AppMotion.tweenSpec(context, AppMotion.STANDARD_DURATION_MS),
+                    )
+                val exit = fadeOut(AppMotion.tweenSpec(context, AppMotion.FAST_EXIT_DURATION_MS)) +
+                    scaleOut(
+                        targetScale = 0.985f,
+                        animationSpec = AppMotion.tweenSpec(context, AppMotion.FAST_EXIT_DURATION_MS),
+                    )
+                enter togetherWith exit
+            } else {
+                val enter = fadeIn(AppMotion.tweenSpec(context, AppMotion.STANDARD_DURATION_MS)) +
+                    scaleIn(
+                        initialScale = 0.985f,
+                        animationSpec = AppMotion.tweenSpec(context, AppMotion.STANDARD_DURATION_MS),
+                    )
+                val exit = fadeOut(AppMotion.tweenSpec(context, AppMotion.FAST_EXIT_DURATION_MS)) +
+                    slideOutHorizontally(AppMotion.tweenSpec(context, AppMotion.FAST_EXIT_DURATION_MS)) { it / 14 }
+                enter togetherWith exit
+            }
+        },
+        label = "roleplay_mode_chat_transition",
+        modifier = modifier,
+    ) { activeMode ->
+        if (activeMode == null) {
+            RoleplayModeSelectScreen(
+                onMenuClick = onMenuClick,
+                onOpenSettings = onOpenSettings,
+                onSelectMode = onSelectMode,
+                roleplayProfileEnabled = roleplayProfileEnabled,
+                roleplayWritingProfile = roleplayWritingProfile,
+                onUpdateRoleplayProfile = onUpdateRoleplayProfile,
+                themeMode = themeMode,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            RoleplayChatScreen(
+                mode = activeMode,
+                messages = messages,
+                inputText = inputText,
+                isSending = isSending,
+                routerStatus = routerStatus,
+                onSelectMode = onSelectMode,
+                onBackToModes = onBackToModes,
+                onResetChat = onResetChat,
+                onOpenSettings = onOpenSettings,
+                onInputChange = onInputChange,
+                onSendMessage = onSendMessage,
+                onCancelSend = onCancelSend,
+                onShowMessage = onShowMessage,
+                roleplayProfileEnabled = roleplayProfileEnabled,
+                roleplayWritingProfile = roleplayWritingProfile,
+                onUpdateRoleplayProfile = onUpdateRoleplayProfile,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
-        RoleplayChatScreen(
-            mode = selectedMode,
-            messages = messages,
-            inputText = inputText,
-            isSending = isSending,
-            routerStatus = routerStatus,
-            onSelectMode = onSelectMode,
-            onBackToModes = onBackToModes,
-            onResetChat = onResetChat,
-            onOpenSettings = onOpenSettings,
-            onInputChange = onInputChange,
-            onSendMessage = onSendMessage,
-            onCancelSend = onCancelSend,
-            onShowMessage = onShowMessage,
-            roleplayProfileEnabled = roleplayProfileEnabled,
-            roleplayWritingProfile = roleplayWritingProfile,
-            onUpdateRoleplayProfile = onUpdateRoleplayProfile,
-            modifier = modifier,
-        )
     }
 }
 
@@ -198,20 +249,6 @@ private fun RoleplayModeSelectScreen(
     var showProfileDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val isThemedWallpaper = themeMode != AppThemeMode.NORMAL
-    val bgRequest = remember(context, themeMode) {
-        ImageRequest.Builder(context)
-            .data(
-                com.example.data.settings.ThemeStorage.wallpaperOrDefault(
-                    themeMode,
-                    R.drawable.latar_pengaturan_tanpa_gelap,
-                ),
-            )
-            .size(Size(940, 1672))
-            .dispatcher(Dispatchers.IO)
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .crossfade(false)
-            .build()
-    }
     val titleShadowBlurPx = with(LocalDensity.current) { 8.dp.toPx() }
 
     androidx.compose.foundation.layout.BoxWithConstraints(
@@ -222,14 +259,36 @@ private fun RoleplayModeSelectScreen(
     ) {
         val heroSpacerHeight = (maxHeight * 0.185f).coerceIn(112.dp, 196.dp)
 
-        // Full-screen Kafka gothic cathedral artwork or bikini wallpaper per active theme
-        AsyncImage(
-            model = bgRequest,
-            contentDescription = "Latar Roleplay Kafka",
-            contentScale = ContentScale.Crop,
-            alignment = if (isThemedWallpaper) Alignment.Center else Alignment.TopCenter,
+        // Full-screen Kafka gothic cathedral artwork or themed wallpaper with smooth crossfade
+        Crossfade(
+            targetState = themeMode,
+            animationSpec = AppMotion.tweenSpec(context, AppMotion.CROSSFADE_DURATION_MS),
+            label = "roleplay_wallpaper_crossfade",
             modifier = Modifier.fillMaxSize(),
-        )
+        ) { targetTheme ->
+            val targetIsThemed = targetTheme != AppThemeMode.NORMAL
+            val bgRequest = remember(context, targetTheme) {
+                ImageRequest.Builder(context)
+                    .data(
+                        com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                            targetTheme,
+                            R.drawable.latar_pengaturan_tanpa_gelap,
+                        ),
+                    )
+                    .size(if (targetIsThemed) Size(540, 960) else Size(540, 959))
+                    .dispatcher(Dispatchers.IO)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .crossfade(false)
+                    .build()
+            }
+            AsyncImage(
+                model = bgRequest,
+                contentDescription = "Latar Roleplay Kafka",
+                contentScale = ContentScale.Crop,
+                alignment = if (targetIsThemed) Alignment.Center else Alignment.TopCenter,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
 
         // Subtle dark plum gradient overlay: light at top to keep hero bright, darker behind cards so pink borders pop
         Box(
@@ -430,9 +489,21 @@ private fun RoleplayModeCard(
         blurRadius = textShadowBlurPx,
     )
 
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.975f else 1f,
+        animationSpec = AppMotion.tweenSpec(context, AppMotion.PRESS_DURATION_MS),
+        label = "roleplay_card_press_scale",
+    )
+
     Box(
         modifier = modifier
             .fillMaxWidth()
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
             .shadow(
                 elevation = 12.dp,
                 shape = cardShape,
@@ -442,7 +513,11 @@ private fun RoleplayModeCard(
             .clip(cardShape)
             .background(RoleplayCardBg)
             .border(1.dp, Color(0xFFFF78BD), cardShape)
-            .clickable(onClick = onClick)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                onClick = onClick,
+            )
             .testTag("roleplay_card_${mode.id}"),
     ) {
         // Full-bleed centered 16:9 card illustration with gentle top-bias so crowns/heads never clip
@@ -823,25 +898,29 @@ private fun RoleplayChatScreen(
                         .testTag("roleplay_message_list"),
                 ) {
                     items(messages, key = { it.id }) { msg ->
-                        when (msg.role) {
-                            "user" -> RoleplayUserBubble(content = msg.content)
-                            "error" -> RoleplayErrorBubble(
-                                content = msg.content,
-                                onOpenSettings = onOpenSettings,
-                            )
-                            else -> RoleplayCharacterBubble(
-                                content = msg.content,
-                                onCopy = {
-                                    clipboard.setText(AnnotatedString(bersihkanBintang(msg.content)))
-                                    onShowMessage("Teks disalin")
-                                },
-                            )
+                        Box(modifier = Modifier.animateItem()) {
+                            when (msg.role) {
+                                "user" -> RoleplayUserBubble(content = msg.content)
+                                "error" -> RoleplayErrorBubble(
+                                    content = msg.content,
+                                    onOpenSettings = onOpenSettings,
+                                )
+                                else -> RoleplayCharacterBubble(
+                                    content = msg.content,
+                                    onCopy = {
+                                        clipboard.setText(AnnotatedString(bersihkanBintang(msg.content)))
+                                        onShowMessage("Teks disalin")
+                                    },
+                                )
+                            }
                         }
                     }
 
                     if (isSending) {
                         item(key = "roleplay_typing") {
-                            RoleplayTypingBubble(onCancel = onCancelSend)
+                            Box(modifier = Modifier.animateItem()) {
+                                RoleplayTypingBubble(onCancel = onCancelSend)
+                            }
                         }
                     }
                 }

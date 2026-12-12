@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.view.ViewGroup
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,8 @@ import com.example.data.settings.AppThemeMode
 import com.example.ui.components.CrimsonTextFontFamily
 import com.example.ui.components.LoveMenuButton
 import com.example.ui.components.MenuWebViewController
+import com.example.ui.theme.AppMotion
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -166,34 +169,45 @@ fun TokenStatsScreen(
         }
     }
 
-    val bgRequest = remember(context, themeMode) {
-        ImageRequest.Builder(context)
-            .data(
-                com.example.data.settings.ThemeStorage.wallpaperOrDefault(
-                    themeMode,
-                    R.drawable.latar_halaman,
-                ),
-            )
-            .size(Size(540, 1200))
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .crossfade(false)
-            .build()
-    }
-
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(SettingsPalette.BgDark),
     ) {
-        AsyncImage(
-            model = bgRequest,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.Center,
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("stats_background_image"),
-        )
+        ) {
+            Crossfade(
+                targetState = themeMode,
+                animationSpec = AppMotion.tweenSpec(context, AppMotion.CROSSFADE_DURATION_MS),
+                label = "stats_wallpaper_crossfade",
+                modifier = Modifier.fillMaxSize(),
+            ) { targetTheme ->
+                val bgRequest = remember(context, targetTheme) {
+                    ImageRequest.Builder(context)
+                        .data(
+                            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                                targetTheme,
+                                R.drawable.latar_halaman,
+                            ),
+                        )
+                        .size(if (targetTheme == AppThemeMode.NORMAL) Size(540, 1200) else Size(540, 960))
+                        .dispatcher(Dispatchers.IO)
+                        .memoryCachePolicy(CachePolicy.ENABLED)
+                        .crossfade(false)
+                        .build()
+                }
+                AsyncImage(
+                    model = bgRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.Center,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -369,55 +383,69 @@ fun RoleplayTokenStatsScreen(
         }
     }
 
-    val bgRequest = remember(context, themeMode) {
-        ImageRequest.Builder(context)
-            .data(
-                com.example.data.settings.ThemeStorage.wallpaperOrDefault(
-                    themeMode,
-                    R.drawable.latar_halaman,
-                ),
-            )
-            .size(Size(540, 1200))
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .crossfade(false)
-            .build()
-    }
-
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(if (isThemedWallpaper) SettingsPalette.BgDark else RoleplayStatsBgDark),
     ) {
-        AsyncImage(
-            model = bgRequest,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alignment = if (isThemedWallpaper) Alignment.Center else BiasAlignment(horizontalBias = 0.16f, verticalBias = -1f),
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("roleplay_stats_background_image"),
-        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .drawBehind {
-                    drawRect(
-                        brush = if (isThemedWallpaper) {
-                            Brush.verticalGradient(
-                                0.00f to Color(0x9412060F), // rgba(18,6,15,.58)
-                                0.40f to Color(0xC712060F), // rgba(18,6,15,.78)
-                                1.00f to Color(0xE012060F), // rgba(18,6,15,.88)
-                            )
-                        } else {
-                            Brush.verticalGradient(
-                                0.00f to RoleplayStatsBgTop,
-                                0.35f to RoleplayStatsBgMid,
-                                1.00f to RoleplayStatsBgBottom,
-                            )
-                        },
+                .testTag("roleplay_stats_background_image"),
+        ) {
+            Crossfade(
+                targetState = themeMode,
+                animationSpec = AppMotion.tweenSpec(context, AppMotion.CROSSFADE_DURATION_MS),
+                label = "roleplay_stats_wallpaper_crossfade",
+                modifier = Modifier.fillMaxSize(),
+            ) { targetTheme ->
+                val targetIsThemed = targetTheme != AppThemeMode.NORMAL
+                val bgRequest = remember(context, targetTheme) {
+                    ImageRequest.Builder(context)
+                        .data(
+                            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                                targetTheme,
+                                R.drawable.latar_halaman,
+                            ),
+                        )
+                        .size(if (targetIsThemed) Size(540, 960) else Size(540, 1200))
+                        .dispatcher(Dispatchers.IO)
+                        .memoryCachePolicy(CachePolicy.ENABLED)
+                        .crossfade(false)
+                        .build()
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    AsyncImage(
+                        model = bgRequest,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alignment = if (targetIsThemed) Alignment.Center else BiasAlignment(horizontalBias = 0.16f, verticalBias = -1f),
+                        modifier = Modifier.fillMaxSize(),
                     )
-                },
-        )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawBehind {
+                                drawRect(
+                                    brush = if (targetIsThemed) {
+                                        Brush.verticalGradient(
+                                            0.00f to Color(0x9412060F), // rgba(18,6,15,.58)
+                                            0.40f to Color(0xC712060F), // rgba(18,6,15,.78)
+                                            1.00f to Color(0xE012060F), // rgba(18,6,15,.88)
+                                        )
+                                    } else {
+                                        Brush.verticalGradient(
+                                            0.00f to RoleplayStatsBgTop,
+                                            0.35f to RoleplayStatsBgMid,
+                                            1.00f to RoleplayStatsBgBottom,
+                                        )
+                                    },
+                                )
+                            },
+                    )
+                }
+            }
+        }
 
         Column(
             modifier = Modifier.fillMaxSize(),

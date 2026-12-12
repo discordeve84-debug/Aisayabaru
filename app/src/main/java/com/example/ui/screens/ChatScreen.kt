@@ -1,10 +1,14 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -87,8 +91,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -99,7 +105,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
+import coil.request.CachePolicy
+import coil.request.ImageRequest
+import coil.size.Size
 import com.example.R
+import com.example.ui.theme.AppMotion
+import kotlinx.coroutines.Dispatchers
 import com.example.data.agent.AgentProfile
 import com.example.data.chat.ChatAnalysisProfile
 import com.example.data.chat.bersihkanBintang
@@ -223,6 +235,7 @@ fun ChatScreen(
     themeMode: AppThemeMode = AppThemeMode.NORMAL,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val listState = rememberLazyListState()
     val clipboard = LocalClipboardManager.current
     var showHistorySheet by remember { mutableStateOf(false) }
@@ -243,19 +256,34 @@ fun ChatScreen(
             .fillMaxSize()
             .background(ReplicaChatBg),
     ) {
-        // Edge-to-edge wallpaper matching menu-chat-kafka-replica and active theme
-        Image(
-            painter = painterResource(
-                id = com.example.data.settings.ThemeStorage.wallpaperOrDefault(
-                    themeMode,
-                    R.drawable.latar_halaman,
-                ),
-            ),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alignment = if (isThemedWallpaper) Alignment.Center else BiasAlignment(horizontalBias = 0f, verticalBias = -0.24f),
-            modifier = Modifier.fillMaxSize(),
-        )
+        // Edge-to-edge wallpaper cached off main thread with smooth Crossfade on theme switch
+        Crossfade(
+            targetState = themeMode,
+            animationSpec = AppMotion.tweenSpec(context, AppMotion.CROSSFADE_DURATION_MS),
+            label = "chat_wallpaper_crossfade",
+        ) { activeMode ->
+            val themed = activeMode != AppThemeMode.NORMAL
+            val bgRes = com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                activeMode,
+                R.drawable.latar_halaman,
+            )
+            val bgRequest = remember(context, bgRes, themed) {
+                ImageRequest.Builder(context)
+                    .data(bgRes)
+                    .size(if (themed) Size(540, 960) else Size(540, 1200))
+                    .dispatcher(Dispatchers.IO)
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .crossfade(false)
+                    .build()
+            }
+            AsyncImage(
+                model = bgRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alignment = if (themed) Alignment.Center else BiasAlignment(horizontalBias = 0f, verticalBias = -0.24f),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -520,35 +548,39 @@ fun ChatScreen(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         items(messages, key = { it.id }) { msg ->
-                            when (msg.role) {
-                                "user" -> UserChatBubble(message = msg)
-                                "error" -> ErrorChatBubble(
-                                    message = msg,
-                                    avatarRes = avatarRes,
-                                    onCopy = {
-                                        clipboard.setText(AnnotatedString(msg.content))
-                                        onShowMessage("Pesan error disalin")
-                                    },
-                                )
-                                else -> AssistantChatBubble(
-                                    message = msg,
-                                    avatarRes = avatarRes,
-                                    onOpenSourceUrl = onOpenSourceUrl,
-                                    onCopy = {
-                                        clipboard.setText(AnnotatedString(bersihkanBintang(msg.content)))
-                                        onShowMessage("Teks disalin")
-                                    },
-                                )
+                            Box(modifier = Modifier.animateItem()) {
+                                when (msg.role) {
+                                    "user" -> UserChatBubble(message = msg)
+                                    "error" -> ErrorChatBubble(
+                                        message = msg,
+                                        avatarRes = avatarRes,
+                                        onCopy = {
+                                            clipboard.setText(AnnotatedString(msg.content))
+                                            onShowMessage("Pesan error disalin")
+                                        },
+                                    )
+                                    else -> AssistantChatBubble(
+                                        message = msg,
+                                        avatarRes = avatarRes,
+                                        onOpenSourceUrl = onOpenSourceUrl,
+                                        onCopy = {
+                                            clipboard.setText(AnnotatedString(bersihkanBintang(msg.content)))
+                                            onShowMessage("Teks disalin")
+                                        },
+                                    )
+                                }
                             }
                         }
 
                         if (isSending) {
                             item(key = "loading_indicator") {
-                                AssistantLoadingBubble(
-                                    avatarRes = avatarRes,
-                                    statusText = sendingStatusText,
-                                    onCancel = onCancelSend,
-                                )
+                                Box(modifier = Modifier.animateItem()) {
+                                    AssistantLoadingBubble(
+                                        avatarRes = avatarRes,
+                                        statusText = sendingStatusText,
+                                        onCancel = onCancelSend,
+                                    )
+                                }
                             }
                         }
                     }

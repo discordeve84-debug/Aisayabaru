@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -8,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -51,7 +54,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -77,6 +82,7 @@ import com.example.data.local.TokenBarQuotaMath
 import com.example.data.local.TokenStatsCalculator
 import com.example.ui.components.CrimsonTextFontFamily
 import com.example.ui.components.DmSansFontFamily
+import com.example.ui.theme.AppMotion
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
@@ -398,11 +404,17 @@ private fun SettingsTokenLimitCardContent(
         }
     }
 
+    val context = LocalContext.current
     val remainingTokens = displayState.remainingTokens
     val remainingRatio = displayState.remainingRatio
     val isEmpty = displayState.isExhausted || SettingsTokenBarMath.isEmptyBar(remainingRatio)
     val remainingPercent = if (isEmpty) 0 else displayState.remainingPercent
-    val visibleRightRatio = if (isEmpty) 0f else SettingsTokenBarMath.computeVisibleRightRatio(remainingRatio)
+    val visibleRightRatioTarget = if (isEmpty) 0f else SettingsTokenBarMath.computeVisibleRightRatio(remainingRatio)
+    val animatedVisibleRightRatio by animateFloatAsState(
+        targetValue = visibleRightRatioTarget,
+        animationSpec = AppMotion.tweenSpec(context, AppMotion.STANDARD_DURATION_MS),
+        label = "token_bar_fill_ratio",
+    )
 
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -485,7 +497,7 @@ private fun SettingsTokenLimitCardContent(
                     modifier = Modifier
                         .fillMaxSize()
                         .drawWithContent {
-                            val clipRight = (size.width * visibleRightRatio).coerceIn(0f, size.width)
+                            val clipRight = (size.width * animatedVisibleRightRatio).coerceIn(0f, size.width)
                             clipRect(
                                 left = 0f,
                                 top = 0f,
@@ -893,10 +905,31 @@ internal fun SettingsHoroscopeCard(
                 ) {
                     rowSigns.forEach { sign ->
                         val isSelected = sign == selectedSign
+                        val tileContext = LocalContext.current
+                        val tileInteraction = remember { MutableInteractionSource() }
+                        val isTilePressed by tileInteraction.collectIsPressedAsState()
+                        val tileScale by animateFloatAsState(
+                            targetValue = if (isTilePressed) 0.95f else 1f,
+                            animationSpec = AppMotion.tweenSpec(tileContext, AppMotion.PRESS_DURATION_MS),
+                            label = "zodiac_tile_scale_${sign.id}",
+                        )
+                        val tileBorderColor by animateColorAsState(
+                            targetValue = if (isSelected) {
+                                SettingsPalette.HoroscopeSelectedBorder
+                            } else {
+                                SettingsPalette.HoroscopeCardBorder
+                            },
+                            animationSpec = AppMotion.tweenSpec(tileContext, 180),
+                            label = "zodiac_tile_border_${sign.id}",
+                        )
                         val tileShape = RoundedCornerShape(14.dp)
                         val tileModifier = Modifier
                             .weight(1f)
                             .height(68.dp)
+                            .graphicsLayer {
+                                scaleX = tileScale
+                                scaleY = tileScale
+                            }
                             .then(
                                 if (isSelected) {
                                     Modifier.shadow(
@@ -922,22 +955,22 @@ internal fun SettingsHoroscopeCard(
                                     )
                                 } else {
                                     Modifier.background(SettingsPalette.HoroscopeTileBg)
-                                },
+                                }
                             )
                             .border(
                                 width = 1.dp,
-                                color = if (isSelected) {
-                                    SettingsPalette.HoroscopeSelectedBorder
-                                } else {
-                                    SettingsPalette.HoroscopeCardBorder
-                                },
+                                color = tileBorderColor,
                                 shape = tileShape,
                             )
                             .semantics {
                                 selected = isSelected
                                 contentDescription = sign.displayName
                             }
-                            .clickable { onSelectZodiac(sign.id) }
+                            .clickable(
+                                interactionSource = tileInteraction,
+                                indication = androidx.compose.foundation.LocalIndication.current,
+                                onClick = { onSelectZodiac(sign.id) },
+                            )
                             .testTag("settings_zodiac_${sign.id}")
 
                         Column(

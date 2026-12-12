@@ -13,7 +13,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 .app{position:relative;z-index:1;max-width:400px;margin:0 auto;padding:0 18px 26px}
 .top{position:relative;margin:0 -18px;width:calc(100% + 36px);z-index:50;height:64px;padding:0 18px;display:flex;align-items:center;gap:12px;background:#12060f;border-bottom:1px solid #5a2d52;box-shadow:0 6px 18px #000a}
 .top .m{display:flex;color:#ff8cc6}.top .m svg{width:26px;height:26px}.top h1{font:700 25px 'Crimson Text',serif;color:#ff8cc6}
-.card{background:rgba(31,14,28,.82);border:1px solid #5a2d52;border-radius:20px;padding:14px;-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);margin-top:12px}
+.card{background:rgba(31,14,28,.84);border:1px solid #5a2d52;border-radius:20px;padding:14px;margin-top:12px}
 .ch{display:flex;align-items:center;gap:9px;margin-bottom:10px}.ch b{font-size:14.5px}.ci{display:flex;color:#ff6fb5}.ci svg{width:20px;height:20px}
 .tag{margin-left:auto;font-size:10px;color:#c9a8bb;border:1px solid #6e2352;border-radius:10px;padding:2px 7px}
 .pct{margin-left:auto;font-size:12px;font-weight:700;color:#ffd0e6;background:#5b1a45;border-radius:10px;padding:3px 9px}
@@ -40,7 +40,7 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
 .rad b{display:block;font-size:15px;font-weight:500}.rad small{display:block;font-size:12.5px;color:#b895aa;margin-top:2px;line-height:1.35}
 .lst{display:flex;align-items:center;gap:8px;color:#4ee6a8;font-size:15px;margin-top:6px}.lst.off{color:#a8869b}.lst svg{width:22px;height:22px}
 .lloc{font-size:13.5px;margin:6px 0 12px;word-break:break-word}.note{font-size:11.5px;color:#a8869b;margin-top:11px}
-.pill{height:48px;border-radius:999px;border:1.5px solid #a0386f;display:flex;align-items:center;justify-content:center;gap:10px;font-size:15px;background:rgba(20,8,18,.72);width:100%;text-align:center}
+.pill{height:48px;border-radius:999px;border:1.5px solid #a0386f;display:flex;align-items:center;justify-content:center;gap:10px;font-size:15px;background:rgba(20,8,18,.72);width:100%;text-align:center;transition:transform .12s cubic-bezier(.22,1,.36,1),background .2s ease}
 .pill svg{width:20px;height:20px}.pill.p{background:linear-gradient(180deg,#ff4fa8,#c2185b);border-color:#ff6fb5;box-shadow:0 0 16px #ff2f9255;font-weight:700;color:#fff}
 .btns{display:flex;flex-direction:column;gap:10px;margin-top:18px}
 .ver{text-align:center;font-size:12.5px;color:#b895aa;margin-top:12px}
@@ -76,7 +76,7 @@ html.tr .hd{display:none}
 .tile b:before{content:"";width:10px;height:10px;border-radius:50%;background:#4ee6a8;flex:none}.tile.w{border-color:#8a6a1f}.tile.w b:before{background:#ffc94d}.tile.n{border-color:#5a2d52}.tile.n b:before{background:#a8869b}
 .bt{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:11px}.bt .pill{height:50px;font-size:15px;padding:0 6px}.bt .pill svg{width:19px;height:19px}
 .chips{display:flex;gap:8px;overflow-x:auto;margin:14px -18px 0;padding:0 18px 2px;scrollbar-width:none}.chips::-webkit-scrollbar{display:none}
-.chip{flex:none;height:40px;padding:0 16px;border:1.5px solid #6e2352;border-radius:20px;background:rgba(20,8,18,.72);font-size:14.5px;color:#d9bfd0}.chip.on{background:linear-gradient(180deg,#8c1a5e,#5e0f40);border-color:#ff5cab;color:#fff}
+.chip{flex:none;height:40px;padding:0 16px;border:1.5px solid #6e2352;border-radius:20px;background:rgba(20,8,18,.72);font-size:14.5px;color:#d9bfd0;transition:transform .12s cubic-bezier(.22,1,.36,1),background .2s ease,border-color .2s ease}.chip.on{background:linear-gradient(180deg,#8c1a5e,#5e0f40);border-color:#ff5cab;color:#fff}
 .lg{margin-top:12px;border:1.5px solid #1f6a47;border-radius:20px;background:rgba(24,13,28,.92);padding:12px 14px}.lg.w{border-color:#8a6a1f}.lg.e{border-color:#a8283c}
 .lh{display:flex;align-items:center;gap:8px}.bd{font-size:13px;border-radius:12px;padding:3px 12px;background:#173d2e;color:#4ee6a8}.lg.w .bd{background:#463a14;color:#ffc94d}.lg.e .bd{background:#4a1520;color:#ff7a8c}
 .tg{font-size:13px;color:#ff8cc6;background:rgba(255,111,181,.12);border-radius:12px;padding:3px 12px}.tm{margin-left:auto;font:13px 'DejaVu Sans Mono',monospace;color:#a8869b}

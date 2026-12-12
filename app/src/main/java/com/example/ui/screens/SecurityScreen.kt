@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.view.ViewGroup
+import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -50,6 +51,8 @@ import com.example.data.settings.AppThemeMode
 import com.example.ui.components.CrimsonTextFontFamily
 import com.example.ui.components.LoveMenuButton
 import com.example.ui.components.MenuWebViewController
+import com.example.ui.theme.AppMotion
+import kotlinx.coroutines.Dispatchers
 import org.json.JSONObject
 
 @Composable
@@ -109,34 +112,45 @@ fun SecurityScreen(
         }
     }
 
-    val bgRequest = remember(context, themeMode) {
-        ImageRequest.Builder(context)
-            .data(
-                com.example.data.settings.ThemeStorage.wallpaperOrDefault(
-                    themeMode,
-                    R.drawable.latar_halaman,
-                ),
-            )
-            .size(Size(540, 1200))
-            .memoryCachePolicy(CachePolicy.ENABLED)
-            .crossfade(false)
-            .build()
-    }
-
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(SettingsPalette.BgDark),
     ) {
-        AsyncImage(
-            model = bgRequest,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alignment = Alignment.Center,
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("security_background_image"),
-        )
+        ) {
+            Crossfade(
+                targetState = themeMode,
+                animationSpec = AppMotion.tweenSpec(context, AppMotion.CROSSFADE_DURATION_MS),
+                label = "security_wallpaper_crossfade",
+                modifier = Modifier.fillMaxSize(),
+            ) { targetTheme ->
+                val bgRequest = remember(context, targetTheme) {
+                    ImageRequest.Builder(context)
+                        .data(
+                            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                                targetTheme,
+                                R.drawable.latar_halaman,
+                            ),
+                        )
+                        .size(if (targetTheme == AppThemeMode.NORMAL) Size(540, 1200) else Size(540, 960))
+                        .dispatcher(Dispatchers.IO)
+                        .memoryCachePolicy(CachePolicy.ENABLED)
+                        .crossfade(false)
+                        .build()
+                }
+                AsyncImage(
+                    model = bgRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    alignment = Alignment.Center,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
