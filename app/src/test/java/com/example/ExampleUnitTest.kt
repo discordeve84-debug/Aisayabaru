@@ -955,13 +955,13 @@ class ExampleUnitTest {
     fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 4.0.1 (debug)
-        assertEquals(38, BuildConfig.VERSION_CODE)
-        assertEquals("4.0.1-debug", BuildConfig.VERSION_NAME)
+        // Version 4.0.4 (debug)
+        assertEquals(39, BuildConfig.VERSION_CODE)
+        assertEquals("4.0.4-debug", BuildConfig.VERSION_NAME)
 
         // Drawer URL includes version query param and passes bridge whitelist
         val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
-        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.0.1-debug", drawerUrl)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.0.4-debug", drawerUrl)
         assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
         // Width follows min(84vw, 360dp)
@@ -1059,7 +1059,7 @@ class ExampleUnitTest {
         assertEquals("file:///android_asset/menu/home_banner_slide.html", webCfg.HOME_BANNER_SLIDE_URL)
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.HOME_SIDE_SLIDE_URL))
         assertEquals("file:///android_asset/menu/home_side_slide.html", webCfg.HOME_SIDE_SLIDE_URL)
-        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.0.1-debug")))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.0.4-debug")))
         assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))
@@ -1655,6 +1655,18 @@ class ExampleUnitTest {
             com.example.data.settings.AppThemeMode.fromId("sapi"),
         )
         assertEquals(
+            com.example.data.settings.AppThemeMode.WEDDING,
+            com.example.data.settings.AppThemeMode.fromId("  WeDdInG "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.WEDDING,
+            com.example.data.settings.AppThemeMode.fromId("nikah"),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.YUKATA,
+            com.example.data.settings.AppThemeMode.fromId("  YuKaTa "),
+        )
+        assertEquals(
             com.example.data.settings.LastUsedMenu.THEME,
             com.example.data.settings.LastUsedMenu.fromId("theme"),
         )
@@ -1681,6 +1693,9 @@ class ExampleUnitTest {
         assertEquals("dragon", com.example.data.settings.ThemeStorage.normalizeMode("naga"))
         assertEquals("cow", com.example.data.settings.ThemeStorage.normalizeMode("  COW "))
         assertEquals("cow", com.example.data.settings.ThemeStorage.normalizeMode("sapi"))
+        assertEquals("wedding", com.example.data.settings.ThemeStorage.normalizeMode("  WEDDING "))
+        assertEquals("wedding", com.example.data.settings.ThemeStorage.normalizeMode("nikah"))
+        assertEquals("yukata", com.example.data.settings.ThemeStorage.normalizeMode("  Yukata "))
         assertEquals(
             R.drawable.latar_bikini,
             com.example.data.settings.ThemeStorage.wallpaperOrDefault(
@@ -1713,6 +1728,20 @@ class ExampleUnitTest {
             R.drawable.latar_cow,
             com.example.data.settings.ThemeStorage.wallpaperOrDefault(
                 com.example.data.settings.AppThemeMode.COW,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_wedding,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.WEDDING,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_yukata,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.YUKATA,
                 R.drawable.latar_halaman,
             ),
         )
@@ -1774,5 +1803,106 @@ class ExampleUnitTest {
                 combined.first().themeMode,
             )
         }
+    }
+
+    @Test
+    fun modelQuotaParserCountdownAndBarMathConnectToApiKeyAndModel() {
+        val nowMs = 1_770_000_000_000L
+
+        // 1. Scope key differentiates API keys and model IDs cleanly
+        val scopeA = com.example.data.local.QuotaScopeKey.build(
+            serverUrl = "http://127.0.0.1:20128/v1/",
+            apiKey = "sk-key-one",
+            modelName = "gemini/gemini-4-hydrogen",
+        )
+        val scopeB = com.example.data.local.QuotaScopeKey.build(
+            serverUrl = "http://127.0.0.1:20128/v1",
+            apiKey = "sk-key-two",
+            modelName = "gemini/gemini-4-hydrogen",
+        )
+        val scopeC = com.example.data.local.QuotaScopeKey.build(
+            serverUrl = "http://127.0.0.1:20128/v1",
+            apiKey = "sk-key-one",
+            modelName = "gpt-5",
+        )
+        assertEquals(true, scopeA != scopeB)
+        assertEquals(true, scopeA != scopeC)
+        assertEquals(true, scopeA.endsWith("|gemini/gemini-4-hydrogen"))
+        assertEquals("gemini", com.example.data.local.QuotaScopeKey.extractProviderPrefix("gemini/gemini-4-hydrogen"))
+
+        // 2. Duration parser handles concatenated Gemini/Go durations and natural language
+        assertEquals(3_723_000L, com.example.data.local.ModelQuotaParser.parseDurationToMs("1h2m3s"))
+        assertEquals(900_000L, com.example.data.local.ModelQuotaParser.parseDurationToMs("Please retry in 15 minutes."))
+        assertEquals(42_500L, com.example.data.local.ModelQuotaParser.parseDurationToMs("42.5s"))
+
+        // 3. Live 9Router 4h rate-limit headers sync into token bar
+        val snap = com.example.data.local.ModelQuotaParser.parseHeadersSnapshot(
+            headers = mapOf(
+                "X-RateLimit-Limit-4h" to "100000",
+                "X-RateLimit-Remaining-4h" to "25000",
+                "X-RateLimit-Reset-4h" to "1200",
+            ),
+            nowMs = nowMs,
+        )
+        assertEquals(100_000L, snap?.limitTokens)
+        assertEquals(25_000L, snap?.remainingTokens)
+        assertEquals(75_000L, snap?.usedTokens)
+        assertEquals(nowMs + 1_200_000L, snap?.resetAtEpochMs)
+        assertEquals(false, snap?.hasExplicitZeroRemaining)
+
+        // 4. HTTP 429 error with Retry-After + X-Credits-Remaining: 0 forces full local bars empty (0%) + countdown
+        val exhaustedStatus = com.example.data.local.ModelQuotaParser.parseErrorQuotaExhaustion(
+            scopeKey = scopeA,
+            modelName = "gemini/gemini-4-hydrogen",
+            httpCode = 429,
+            rawBody = "Too Many Requests - quota exhausted, try again in 15 minutes",
+            headers = mapOf(
+                "X-Credits-Limit" to "200000",
+                "X-Credits-Remaining" to "0",
+                "Retry-After" to "3723",
+            ),
+            nowMs = nowMs,
+            nextMidnightEpochMs = nowMs + 86_400_000L,
+        )!!
+        assertEquals(true, exhaustedStatus.isExhausted)
+        assertEquals(200_000L, exhaustedStatus.providerLimitTokens)
+        assertEquals(0L, exhaustedStatus.providerRemainingTokens)
+        // Minimum reset time between body ("15 minutes" = 900s) and Retry-After ("3723" = 3723s)
+        assertEquals(nowMs + 900_000L, exhaustedStatus.refillAtEpochMs)
+
+        // Even with 0 local tokens used, the UI bar snaps to 0% empty + refill countdown inside bar
+        val barStateExhausted = com.example.data.local.TokenBarQuotaMath.resolveBarState(
+            localUsedTokens = 0L,
+            localDailyLimit = 100_000L,
+            modelQuota = exhaustedStatus,
+            nowMs = nowMs,
+        )
+        assertEquals(true, barStateExhausted.isExhausted)
+        assertEquals(true, barStateExhausted.isModelQuotaExhausted)
+        assertEquals(0L, barStateExhausted.remainingTokens)
+        assertEquals(0, barStateExhausted.remainingPercent)
+        assertEquals(0f, barStateExhausted.remainingRatio, 0.0001f)
+        assertEquals("00:15:00", barStateExhausted.countdownText)
+
+        // 5. Countdown formatting handles >= 24h and sub-day cleanly
+        assertEquals(
+            "1h 02:03:04",
+            com.example.data.local.TokenBarQuotaMath.formatRefillCountdown((86_400L + 7_384L) * 1000L),
+        )
+        assertEquals(
+            "01:02:03",
+            com.example.data.local.TokenBarQuotaMath.formatRefillCountdown(3_723_000L),
+        )
+
+        // 6. Once refillAtEpochMs is reached, bar automatically recovers to available quota
+        val recoveredBar = com.example.data.local.TokenBarQuotaMath.resolveBarState(
+            localUsedTokens = 10_000L,
+            localDailyLimit = 100_000L,
+            modelQuota = exhaustedStatus,
+            nowMs = nowMs + 901_000L,
+        )
+        assertEquals(false, recoveredBar.isExhausted)
+        assertEquals(90_000L, recoveredBar.remainingTokens)
+        assertEquals(90, recoveredBar.remainingPercent)
     }
 }

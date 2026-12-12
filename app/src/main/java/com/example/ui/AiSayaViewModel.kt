@@ -23,6 +23,8 @@ import com.example.data.local.ChatMessageEntity
 import com.example.data.local.ChatRepository
 import com.example.data.local.ChatSessionEntity
 import com.example.data.local.MessageAttachmentBadge
+import com.example.data.local.ModelQuotaStatus
+import com.example.data.local.ModelQuotaTracker
 import com.example.data.local.RoleplayMessageEntity
 import com.example.data.local.RoleplayRepository
 import com.example.data.local.StatsPeriodTab
@@ -75,10 +77,13 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -138,6 +143,8 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     private val githubRepository = GithubRepository(application)
     private val agentRepository = AgentRepository(application, hermesRepository)
     private val apiClient = NineRouterApiClient()
+    private val modelQuotaTracker = ModelQuotaTracker(application)
+    val modelQuotaStatus: StateFlow<ModelQuotaStatus> = modelQuotaTracker.quotaState
     private val securityHistoryRepository = SecurityHistoryRepository(application)
     private val securityScanner = SecurityScanner(
         context = application,
@@ -373,6 +380,37 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
     private var hasTriggeredDeferredStartup: Boolean = false
 
     init {
+        apiClient.onQuotaSignalListener = { signal ->
+            modelQuotaTracker.recordNetworkSignal(signal)
+        }
+        viewModelScope.launch {
+            settings
+                .map { Triple(it.serverUrl, it.apiKey, it.modelName) }
+                .distinctUntilChanged()
+                .collectLatest { (url, key, model) ->
+                    modelQuotaTracker.selectScope(url, key, model)
+                    apiClient.probeQuotaStatus(url, key, model)
+                }
+        }
+        viewModelScope.launch {
+            modelQuotaStatus.collectLatest { quota ->
+                val resetAt = quota.refillAtEpochMs
+                if (quota.isExhausted && resetAt != null) {
+                    while (isActive) {
+                        val remainingMs = resetAt - System.currentTimeMillis()
+                        if (remainingMs <= 0L) {
+                            if (modelQuotaTracker.expireIfRefilled()) {
+                                _usageUpdatedEvents.tryEmit(Unit)
+                            }
+                            val cur = settings.value
+                            apiClient.probeQuotaStatus(cur.serverUrl, cur.apiKey, cur.modelName)
+                            break
+                        }
+                        delay(remainingMs.coerceAtMost(15_000L) + 50L)
+                    }
+                }
+            }
+        }
         viewModelScope.launch {
             TermuxServiceState.stopEvents.collect {
                 stoppedByUser = true
@@ -400,6 +438,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             settingsRepository.migrateCountdownsOnceIfNeeded()
             runCatching { tokenUsageRepository.pruneOlderThan13Months() }
             val initial = settingsRepository.settingsFlow.first()
+            modelQuotaTracker.selectScope(initial.serverUrl, initial.apiKey, initial.modelName)
             _settingsDraft.update {
                 it.copy(
                     serverUrl = initial.serverUrl,
@@ -416,6 +455,17 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             }
             _activeSessionId.value = sessionId
             settingsRepository.saveActiveSessionId(sessionId)
+        }
+    }
+
+    fun refreshQuotaIfExpired() {
+        val expired = modelQuotaTracker.expireIfRefilled()
+        if (expired) {
+            _usageUpdatedEvents.tryEmit(Unit)
+        }
+        val cur = settings.value
+        viewModelScope.launch {
+            apiClient.probeQuotaStatus(cur.serverUrl, cur.apiKey, cur.modelName)
         }
     }
 
@@ -611,6 +661,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
                         }
                         startupFastPolls = 0
                         updateRouterStatus(RouterStatus.Connected(models.size))
+                        apiClient.probeQuotaStatus(current.serverUrl, current.apiKey, current.modelName)
 
                         if (
                             TermuxController.isTermuxInstalled(appContext) &&
@@ -1770,6 +1821,7 @@ class AiSayaViewModel(application: Application) : AndroidViewModel(application) 
             val result = apiClient.fetchModels(normalizedUrl, draft.apiKey)
             result.fold(
                 onSuccess = { models ->
+                    apiClient.probeQuotaStatus(normalizedUrl, draft.apiKey, draft.modelName)
                     val successMsg = "Tersimpan & terhubung ke 9Router (${models.size} model tersedia)."
                     updateRouterStatus(RouterStatus.Connected(models.size))
                     _settingsDraft.update {

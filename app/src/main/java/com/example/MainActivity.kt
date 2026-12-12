@@ -57,6 +57,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.example.data.local.TokenBarQuotaMath
 import com.example.data.settings.AppSettings
 import com.example.data.settings.LastUsedMenu
 import com.example.data.settings.ThemeStorage
@@ -164,6 +165,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val isCheckingDashboard by viewModel.isCheckingDashboard.collectAsStateWithLifecycle()
     val todayUsedTokens by viewModel.todayUsedTokens.collectAsStateWithLifecycle()
     val todayRoleplayUsedTokens by viewModel.todayRoleplayUsedTokens.collectAsStateWithLifecycle()
+    val modelQuotaStatus by viewModel.modelQuotaStatus.collectAsStateWithLifecycle()
     val termuxPermissionDenied by viewModel.termuxPermissionDenied.collectAsStateWithLifecycle()
     val termuxErrorMessage by viewModel.termuxErrorMessage.collectAsStateWithLifecycle()
     val termuxLogs by viewModel.termuxLogs.collectAsStateWithLifecycle()
@@ -509,6 +511,8 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         roleplayUsedTokens = todayRoleplayUsedTokens,
         dailyTokenLimit = settings.dailyTokenLimit,
         roleplayDailyTokenLimit = settings.roleplayDailyTokenLimit,
+        modelQuotaStatus = modelQuotaStatus,
+        onQuotaCountdownElapsed = { viewModel.refreshQuotaIfExpired() },
         themeMode = settings.themeMode,
         onCloseDrawer = { isDrawerOpen = false },
         onSelectDestination = { destination ->
@@ -642,7 +646,11 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             agentSearchQuery = agentSearchQuery,
                             hasHermesFolderConfigured = !settings.hermesTreeUri.isNullOrBlank(),
                             isPreparingFile = isPreparingFile,
-                            isDailyLimitExhausted = todayUsedTokens >= settings.dailyTokenLimit,
+                            isDailyLimitExhausted = TokenBarQuotaMath.resolveBarState(
+                                localUsedTokens = todayUsedTokens,
+                                localDailyLimit = settings.dailyTokenLimit,
+                                modelQuota = modelQuotaStatus,
+                            ).isExhausted,
                             onCheckStatus = { viewModel.checkRouterStatus() },
                             onMenuClick = openDrawer,
                             onOpenPersonality = { navigateToTab(Routes.PERSONALITY) },
@@ -755,6 +763,8 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             onOpenGithub = { navController.navigate(Routes.GITHUB) },
                             todayRoleplayUsedTokens = todayRoleplayUsedTokens,
                             onRoleplayDailyTokenLimitChange = { viewModel.updateDraftRoleplayDailyTokenLimit(it) },
+                            modelQuotaStatus = modelQuotaStatus,
+                            onRefreshQuotaIfExpired = { viewModel.refreshQuotaIfExpired() },
                             onSelectHoroscope = { viewModel.selectHoroscope(it) },
                             scrollToHoroscope = scrollSettingsToHoroscope,
                             onConsumedScrollToHoroscope = { scrollSettingsToHoroscope = false },
@@ -767,6 +777,9 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             controller = statsWebController,
                             themeMode = settings.themeMode,
                             dailyTokenLimit = settings.dailyTokenLimit,
+                            todayUsedTokens = todayUsedTokens,
+                            modelQuotaStatus = modelQuotaStatus,
+                            modelName = settings.modelName,
                             usageUpdatedEvents = viewModel.usageUpdatedEvents,
                             onFetchWebStats = { tab, offset ->
                                 viewModel.buildWebStatsPayload(tab, offset)
@@ -780,6 +793,9 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                             controller = roleplayStatsWebController,
                             themeMode = settings.themeMode,
                             dailyTokenLimit = settings.roleplayDailyTokenLimit,
+                            todayUsedTokens = todayRoleplayUsedTokens,
+                            modelQuotaStatus = modelQuotaStatus,
+                            modelName = settings.modelName,
                             usageUpdatedEvents = viewModel.usageUpdatedEvents,
                             onFetchRoleplayWebStats = { tab, offset ->
                                 viewModel.buildRoleplayWebStatsPayload(tab, offset)

@@ -1,9 +1,12 @@
 package com.example.data.network
 
 import com.example.data.files.PreparedAttachment
+import com.example.data.local.NineRouterQuotaSignal
+import com.example.data.local.QuotaSignalKind
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.Headers
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -72,6 +75,43 @@ class NineRouterApiClient {
     @Volatile
     private var activeChatCall: Call? = null
 
+    @Volatile
+    var onQuotaSignalListener: ((NineRouterQuotaSignal) -> Unit)? = null
+
+    private fun headersToMap(headers: Headers): Map<String, String> {
+        if (headers.size == 0) return emptyMap()
+        val map = LinkedHashMap<String, String>(headers.size)
+        for (i in 0 until headers.size) {
+            map[headers.name(i)] = headers.value(i)
+        }
+        return map
+    }
+
+    private fun emitQuotaSignal(
+        kind: QuotaSignalKind,
+        baseUrl: String,
+        apiKey: String,
+        modelName: String,
+        httpCode: Int,
+        isSuccess: Boolean,
+        headers: Headers,
+        rawBody: String,
+    ) {
+        onQuotaSignalListener?.invoke(
+            NineRouterQuotaSignal(
+                kind = kind,
+                baseUrl = baseUrl,
+                apiKey = apiKey,
+                modelName = modelName,
+                httpCode = httpCode,
+                isSuccess = isSuccess,
+                headers = headersToMap(headers),
+                rawBody = rawBody,
+                nowMs = System.currentTimeMillis(),
+            ),
+        )
+    }
+
     fun cancelActiveChat() {
         activeChatCall?.cancel()
         activeChatCall = null
@@ -91,6 +131,16 @@ class NineRouterApiClient {
 
                 client.newCall(requestBuilder.build()).execute().use { response ->
                     val rawBody = response.body?.string().orEmpty()
+                    emitQuotaSignal(
+                        kind = QuotaSignalKind.MODELS_LIST,
+                        baseUrl = baseUrl,
+                        apiKey = apiKey,
+                        modelName = "",
+                        httpCode = response.code,
+                        isSuccess = response.isSuccessful,
+                        headers = response.headers,
+                        rawBody = if (response.isSuccessful) "" else rawBody,
+                    )
                     if (!response.isSuccessful) {
                         val serverError = extractErrorMessage(rawBody, response.code, response.message)
                         return@withContext Result.failure(Exception(serverError))
@@ -131,6 +181,16 @@ class NineRouterApiClient {
             try {
                 call.execute().use { response ->
                     val rawBody = response.body?.string().orEmpty()
+                    emitQuotaSignal(
+                        kind = QuotaSignalKind.CHAT_COMPLETION,
+                        baseUrl = baseUrl,
+                        apiKey = apiKey,
+                        modelName = model,
+                        httpCode = response.code,
+                        isSuccess = response.isSuccessful,
+                        headers = response.headers,
+                        rawBody = if (response.isSuccessful) "" else rawBody,
+                    )
                     if (!response.isSuccessful) {
                         val serverError = extractErrorMessage(rawBody, response.code, response.message)
                         return@withContext Result.failure(Exception(serverError))
@@ -185,6 +245,16 @@ class NineRouterApiClient {
             try {
                 call.execute().use { response ->
                     val rawBody = response.body?.string().orEmpty()
+                    emitQuotaSignal(
+                        kind = QuotaSignalKind.WEB_SEARCH,
+                        baseUrl = baseUrl,
+                        apiKey = apiKey,
+                        modelName = "",
+                        httpCode = response.code,
+                        isSuccess = response.isSuccessful,
+                        headers = response.headers,
+                        rawBody = if (response.isSuccessful) "" else rawBody,
+                    )
                     if (!response.isSuccessful) {
                         val serverError = extractErrorMessage(rawBody, response.code, response.message)
                         return@withContext Result.failure(Exception(serverError))
@@ -205,6 +275,81 @@ class NineRouterApiClient {
             }
         } catch (t: Throwable) {
             Result.failure(Exception(t.localizedMessage ?: t.message ?: "Gagal melakukan pencarian web", t))
+        }
+    }
+
+    suspend fun probeQuotaStatus(
+        baseUrl: String,
+        apiKey: String,
+        model: String,
+        timeoutMs: Long = 2_500L,
+    ) = withContext(Dispatchers.IO) {
+        val parsed = parseAndNormalizeEndpoint(baseUrl) ?: return@withContext
+        val rootBase = parsed.dashboardUrl.removeSuffix("/dashboard").trimEnd('/')
+        val candidateUrls = listOf(
+            "$rootBase/api/usage",
+            "$rootBase/api/quota",
+            "$rootBase/api/rate-limit",
+            "$rootBase/api/providers",
+        )
+        val probeClient = client.newBuilder()
+            .connectTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .readTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .callTimeout(timeoutMs, TimeUnit.MILLISECONDS)
+            .build()
+
+        for (url in candidateUrls) {
+            val shouldStop = runCatching {
+                val requestBuilder = Request.Builder()
+                    .url(url)
+                    .get()
+                    .header("Accept", "application/json")
+                if (apiKey.isNotBlank()) {
+                    requestBuilder.header("Authorization", "Bearer $apiKey")
+                }
+                probeClient.newCall(requestBuilder.build()).execute().use { response ->
+                    val rawBody = response.body?.string().orEmpty().trim()
+                    val hasRateHeader = response.headers.names().any { name ->
+                        name.contains("ratelimit", ignoreCase = true) ||
+                            name.contains("credits", ignoreCase = true) ||
+                            name.equals("retry-after", ignoreCase = true)
+                    }
+                    if (!response.isSuccessful) {
+                        if (response.code == 429 || response.code == 402 || hasRateHeader) {
+                            emitQuotaSignal(
+                                kind = QuotaSignalKind.USAGE_PROBE,
+                                baseUrl = baseUrl,
+                                apiKey = apiKey,
+                                modelName = model,
+                                httpCode = response.code,
+                                isSuccess = false,
+                                headers = response.headers,
+                                rawBody = rawBody,
+                            )
+                            return@use true
+                        }
+                        return@use false
+                    }
+                    val contentType = response.header("Content-Type").orEmpty()
+                    val looksLikeJson = (rawBody.startsWith("{") || rawBody.startsWith("[")) &&
+                        !contentType.contains("text/html", ignoreCase = true)
+                    if (looksLikeJson || hasRateHeader) {
+                        emitQuotaSignal(
+                            kind = QuotaSignalKind.USAGE_PROBE,
+                            baseUrl = baseUrl,
+                            apiKey = apiKey,
+                            modelName = model,
+                            httpCode = response.code,
+                            isSuccess = true,
+                            headers = response.headers,
+                            rawBody = if (looksLikeJson) rawBody else "",
+                        )
+                        return@use looksLikeJson
+                    }
+                    false
+                }
+            }.getOrDefault(false)
+            if (shouldStop) break
         }
     }
 
@@ -260,6 +405,16 @@ class NineRouterApiClient {
                 requestBuilder.header("Authorization", "Bearer $apiKey")
             }
             probeClient.newCall(requestBuilder.build()).execute().use { response ->
+                emitQuotaSignal(
+                    kind = QuotaSignalKind.MODELS_LIST,
+                    baseUrl = normalizedEndpoint,
+                    apiKey = apiKey,
+                    modelName = "",
+                    httpCode = response.code,
+                    isSuccess = response.isSuccessful,
+                    headers = response.headers,
+                    rawBody = if (response.isSuccessful) "" else response.body?.string().orEmpty(),
+                )
                 when (response.code) {
                     200 -> DashboardEndpointProbeResult.Ok
                     401, 403 -> DashboardEndpointProbeResult.Unauthorized(response.code)

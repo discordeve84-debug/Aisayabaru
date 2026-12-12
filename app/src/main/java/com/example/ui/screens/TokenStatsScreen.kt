@@ -42,6 +42,8 @@ import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.size.Size
 import com.example.R
+import com.example.data.local.ModelQuotaStatus
+import com.example.data.local.TokenBarQuotaMath
 import com.example.data.security.MenuWebViewConfig
 import com.example.data.settings.AppThemeMode
 import com.example.ui.components.CrimsonTextFontFamily
@@ -51,6 +53,28 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+private fun buildStatsQuotaJson(
+    todayUsedTokens: Long,
+    dailyTokenLimit: Long,
+    modelQuotaStatus: ModelQuotaStatus?,
+    modelName: String,
+): JSONObject {
+    val state = TokenBarQuotaMath.resolveBarState(
+        localUsedTokens = todayUsedTokens,
+        localDailyLimit = dailyTokenLimit,
+        modelQuota = modelQuotaStatus,
+    )
+    return JSONObject().apply {
+        put("isExhausted", state.isExhausted)
+        put("isModelExhausted", state.isModelQuotaExhausted)
+        put("refillAtMs", state.refillAtEpochMs ?: 0L)
+        put("remainingTokens", state.remainingTokens)
+        put("effectiveLimit", state.effectiveLimit)
+        put("providerLimit", state.providerLimitTokens ?: 0L)
+        put("modelName", modelName.trim())
+    }
+}
+
 @Composable
 fun TokenStatsScreen(
     controller: MenuWebViewController,
@@ -58,6 +82,9 @@ fun TokenStatsScreen(
     usageUpdatedEvents: SharedFlow<Unit>,
     onFetchWebStats: suspend (String, Int) -> Pair<JSONObject, Long>,
     onMenuClick: () -> Unit,
+    todayUsedTokens: Long = 0L,
+    modelQuotaStatus: ModelQuotaStatus? = null,
+    modelName: String = "",
     themeMode: AppThemeMode = AppThemeMode.NORMAL,
     modifier: Modifier = Modifier,
 ) {
@@ -65,13 +92,28 @@ fun TokenStatsScreen(
     val scope = rememberCoroutineScope()
     var pageReady by remember { mutableStateOf(false) }
 
-    val dispatchStatsRequest: (String, Int) -> Unit = remember(controller, onFetchWebStats, scope) {
+    val dispatchStatsRequest: (String, Int) -> Unit = remember(
+        controller,
+        onFetchWebStats,
+        scope,
+        todayUsedTokens,
+        dailyTokenLimit,
+        modelQuotaStatus,
+        modelName,
+    ) {
         { tabKey, offset ->
             scope.launch {
                 val (dataJson, limit) = onFetchWebStats(tabKey, offset)
+                val quotaJson = buildStatsQuotaJson(
+                    todayUsedTokens = todayUsedTokens,
+                    dailyTokenLimit = limit.takeIf { it > 0L } ?: dailyTokenLimit,
+                    modelQuotaStatus = modelQuotaStatus,
+                    modelName = modelName,
+                )
                 controller.evaluateJs(
                     "if(window.Stats){" +
                         "if(Stats.setLimit)Stats.setLimit($limit);" +
+                        "if(Stats.setQuota)Stats.setQuota($quotaJson);" +
                         "if(Stats.setData)Stats.setData(${JSONObject.quote(tabKey)},$offset,${dataJson});" +
                         "}",
                 )
@@ -90,12 +132,19 @@ fun TokenStatsScreen(
         }
     }
 
-    // Refresh when returning to this screen or when dailyTokenLimit changes
-    LaunchedEffect(pageReady, dailyTokenLimit) {
+    // Refresh when returning to this screen or when quota / dailyTokenLimit changes
+    LaunchedEffect(pageReady, dailyTokenLimit, todayUsedTokens, modelQuotaStatus, modelName) {
         if (pageReady) {
+            val quotaJson = buildStatsQuotaJson(
+                todayUsedTokens = todayUsedTokens,
+                dailyTokenLimit = dailyTokenLimit,
+                modelQuotaStatus = modelQuotaStatus,
+                modelName = modelName,
+            )
             controller.evaluateJs(
                 "if(window.Stats){" +
                     "if(Stats.setLimit)Stats.setLimit($dailyTokenLimit);" +
+                    "if(Stats.setQuota)Stats.setQuota($quotaJson);" +
                     "if(Stats.refresh)Stats.refresh();" +
                     "}",
             )
@@ -236,6 +285,9 @@ fun RoleplayTokenStatsScreen(
     usageUpdatedEvents: SharedFlow<Unit>,
     onFetchRoleplayWebStats: suspend (String, Int) -> Pair<JSONObject, Long>,
     onMenuClick: () -> Unit,
+    todayUsedTokens: Long = 0L,
+    modelQuotaStatus: ModelQuotaStatus? = null,
+    modelName: String = "",
     themeMode: AppThemeMode = AppThemeMode.NORMAL,
     modifier: Modifier = Modifier,
 ) {
@@ -245,13 +297,28 @@ fun RoleplayTokenStatsScreen(
     val isThemedWallpaper = themeMode != AppThemeMode.NORMAL
 
     val dispatchRoleplayStatsRequest: (String, Int) -> Unit =
-        remember(controller, onFetchRoleplayWebStats, scope) {
+        remember(
+            controller,
+            onFetchRoleplayWebStats,
+            scope,
+            todayUsedTokens,
+            dailyTokenLimit,
+            modelQuotaStatus,
+            modelName,
+        ) {
             { tabKey, offset ->
                 scope.launch {
                     val (dataJson, limit) = onFetchRoleplayWebStats(tabKey, offset)
+                    val quotaJson = buildStatsQuotaJson(
+                        todayUsedTokens = todayUsedTokens,
+                        dailyTokenLimit = limit.takeIf { it > 0L } ?: dailyTokenLimit,
+                        modelQuotaStatus = modelQuotaStatus,
+                        modelName = modelName,
+                    )
                     controller.evaluateJs(
                         "if(window.Stats){" +
                             "if(Stats.setLimit)Stats.setLimit($limit);" +
+                            "if(Stats.setQuota)Stats.setQuota($quotaJson);" +
                             "if(Stats.setData)Stats.setData(${JSONObject.quote(tabKey)},$offset,${dataJson});" +
                             "}",
                     )
@@ -270,11 +337,18 @@ fun RoleplayTokenStatsScreen(
         }
     }
 
-    LaunchedEffect(pageReady, dailyTokenLimit) {
+    LaunchedEffect(pageReady, dailyTokenLimit, todayUsedTokens, modelQuotaStatus, modelName) {
         if (pageReady) {
+            val quotaJson = buildStatsQuotaJson(
+                todayUsedTokens = todayUsedTokens,
+                dailyTokenLimit = dailyTokenLimit,
+                modelQuotaStatus = modelQuotaStatus,
+                modelName = modelName,
+            )
             controller.evaluateJs(
                 "if(window.Stats){" +
                     "if(Stats.setLimit)Stats.setLimit($dailyTokenLimit);" +
+                    "if(Stats.setQuota)Stats.setQuota($quotaJson);" +
                     "if(Stats.refresh)Stats.refresh();" +
                     "}",
             )

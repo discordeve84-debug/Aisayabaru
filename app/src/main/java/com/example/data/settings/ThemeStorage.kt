@@ -13,6 +13,8 @@ object ThemeStorage {
     const val MODE_CHRISTMAS = "christmas"
     const val MODE_DRAGON = "dragon"
     const val MODE_COW = "cow"
+    const val MODE_WEDDING = "wedding"
+    const val MODE_YUKATA = "yukata"
 
     internal const val LEGACY_PREFS_NAME = "ai_saya_theme_prefs"
     internal const val LEGACY_KEY_THEME = "app_theme_mode"
@@ -23,6 +25,8 @@ object ThemeStorage {
         MODE_CHRISTMAS, "natal" -> MODE_CHRISTMAS
         MODE_DRAGON, "naga" -> MODE_DRAGON
         MODE_COW, "sapi" -> MODE_COW
+        MODE_WEDDING, "nikah" -> MODE_WEDDING
+        MODE_YUKATA -> MODE_YUKATA
         else -> MODE_NORMAL
     }
 
@@ -66,6 +70,8 @@ object ThemeStorage {
         AppThemeMode.CHRISTMAS -> com.example.R.drawable.latar_christmas
         AppThemeMode.DRAGON -> com.example.R.drawable.latar_dragon
         AppThemeMode.COW -> com.example.R.drawable.latar_cow
+        AppThemeMode.WEDDING -> com.example.R.drawable.latar_wedding
+        AppThemeMode.YUKATA -> com.example.R.drawable.latar_yukata
         AppThemeMode.NORMAL -> defaultRes
     }
 
@@ -75,6 +81,8 @@ object ThemeStorage {
         AppThemeMode.CHRISTMAS -> com.example.R.drawable.latar_christmas
         AppThemeMode.DRAGON -> com.example.R.drawable.latar_dragon
         AppThemeMode.COW -> com.example.R.drawable.latar_cow
+        AppThemeMode.WEDDING -> com.example.R.drawable.latar_wedding
+        AppThemeMode.YUKATA -> com.example.R.drawable.latar_yukata
         AppThemeMode.NORMAL -> null
     }
 }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,8 +28,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,8 +72,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.home.ZodiacSign
+import com.example.data.local.ModelQuotaStatus
+import com.example.data.local.TokenBarQuotaMath
+import com.example.data.local.TokenStatsCalculator
 import com.example.ui.components.CrimsonTextFontFamily
 import com.example.ui.components.DmSansFontFamily
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 internal object SettingsPalette {
@@ -247,6 +256,9 @@ internal fun SettingsLimitTokenCard(
     usedTokens: Long,
     limitInput: String,
     onLimitInputChange: (String) -> Unit,
+    modelQuotaStatus: ModelQuotaStatus? = null,
+    modelName: String = "",
+    onCountdownExpired: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     SettingsTokenLimitCardContent(
@@ -255,6 +267,9 @@ internal fun SettingsLimitTokenCard(
         usedTokens = usedTokens,
         limitInput = limitInput,
         onLimitInputChange = onLimitInputChange,
+        modelQuotaStatus = modelQuotaStatus,
+        modelName = modelName,
+        onCountdownExpired = onCountdownExpired,
         cardBg = SettingsPalette.CardBg,
         cardBorder = SettingsPalette.CardBorder,
         iconTint = SettingsPalette.IconPink,
@@ -265,6 +280,9 @@ internal fun SettingsLimitTokenCard(
         inputFocusBorder = SettingsPalette.InputFocusBorder,
         unitTextColor = SettingsPalette.TextMuted,
         barColorFilter = null,
+        countdownBg = Color(0xCC160511),
+        countdownBorder = Color(0x99FF6FB5),
+        countdownTextColor = Color(0xFFFFD6EC),
         filledContentDescription = "Sisa token harian",
         emptyContentDescription = "Sisa token harian habis",
         cardTestTag = "settings_limit_card",
@@ -281,6 +299,9 @@ internal fun SettingsRoleplayLimitTokenCard(
     usedTokens: Long,
     limitInput: String,
     onLimitInputChange: (String) -> Unit,
+    modelQuotaStatus: ModelQuotaStatus? = null,
+    modelName: String = "",
+    onCountdownExpired: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     SettingsTokenLimitCardContent(
@@ -289,6 +310,9 @@ internal fun SettingsRoleplayLimitTokenCard(
         usedTokens = usedTokens,
         limitInput = limitInput,
         onLimitInputChange = onLimitInputChange,
+        modelQuotaStatus = modelQuotaStatus,
+        modelName = modelName,
+        onCountdownExpired = onCountdownExpired,
         cardBg = SettingsPalette.RoleplayCardBg,
         cardBorder = SettingsPalette.RoleplayCardBorder,
         iconTint = SettingsPalette.RoleplayIconBlue,
@@ -299,6 +323,9 @@ internal fun SettingsRoleplayLimitTokenCard(
         inputFocusBorder = SettingsPalette.RoleplayInputFocusBorder,
         unitTextColor = SettingsPalette.RoleplaySubBlue,
         barColorFilter = RoleplayBarColorFilter,
+        countdownBg = Color(0xCC07111C),
+        countdownBorder = Color(0x995FB4FF),
+        countdownTextColor = Color(0xFFD6EDFF),
         filledContentDescription = "Sisa token roleplay harian",
         emptyContentDescription = "Sisa token roleplay harian habis",
         cardTestTag = "settings_roleplay_limit_card",
@@ -317,6 +344,9 @@ private fun SettingsTokenLimitCardContent(
     usedTokens: Long,
     limitInput: String,
     onLimitInputChange: (String) -> Unit,
+    modelQuotaStatus: ModelQuotaStatus?,
+    modelName: String,
+    onCountdownExpired: () -> Unit,
     cardBg: Color,
     cardBorder: Color,
     iconTint: Color,
@@ -327,6 +357,9 @@ private fun SettingsTokenLimitCardContent(
     inputFocusBorder: Color,
     unitTextColor: Color,
     barColorFilter: ColorFilter?,
+    countdownBg: Color,
+    countdownBorder: Color,
+    countdownTextColor: Color,
     filledContentDescription: String,
     emptyContentDescription: String,
     cardTestTag: String,
@@ -337,11 +370,39 @@ private fun SettingsTokenLimitCardContent(
     modifier: Modifier = Modifier,
 ) {
     val liveLimit = limitInput.toLongOrNull() ?: 0L
-    val remainingTokens = SettingsTokenBarMath.computeRemainingTokens(usedTokens, liveLimit)
-    val remainingRatio = SettingsTokenBarMath.computeRemainingRatio(usedTokens, liveLimit)
-    val isEmpty = SettingsTokenBarMath.isEmptyBar(remainingRatio)
-    val remainingPercent = SettingsTokenBarMath.computeRemainingPercent(remainingRatio)
-    val visibleRightRatio = SettingsTokenBarMath.computeVisibleRightRatio(remainingRatio)
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val nextMidnightMs = remember(nowMs / 60_000L) {
+        nowMs + TokenStatsCalculator.millisUntilNextMidnight(nowMs)
+    }
+    val displayState = TokenBarQuotaMath.resolveBarState(
+        localUsedTokens = usedTokens,
+        localDailyLimit = liveLimit,
+        modelQuota = modelQuotaStatus,
+        nowMs = nowMs,
+        nextMidnightEpochMs = nextMidnightMs,
+    )
+
+    LaunchedEffect(displayState.isExhausted, displayState.refillAtEpochMs) {
+        val resetTarget = displayState.refillAtEpochMs
+        if (displayState.isExhausted && resetTarget != null) {
+            var expiredNotified = false
+            while (true) {
+                val tick = System.currentTimeMillis()
+                nowMs = tick
+                if (!expiredNotified && tick >= resetTarget) {
+                    expiredNotified = true
+                    onCountdownExpired()
+                }
+                delay(1_000L)
+            }
+        }
+    }
+
+    val remainingTokens = displayState.remainingTokens
+    val remainingRatio = displayState.remainingRatio
+    val isEmpty = displayState.isExhausted || SettingsTokenBarMath.isEmptyBar(remainingRatio)
+    val remainingPercent = if (isEmpty) 0 else displayState.remainingPercent
+    val visibleRightRatio = if (isEmpty) 0f else SettingsTokenBarMath.computeVisibleRightRatio(remainingRatio)
 
     val interactionSource = remember { MutableInteractionSource() }
     val isFocused by interactionSource.collectIsFocusedAsState()
@@ -378,7 +439,12 @@ private fun SettingsTokenLimitCardContent(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .clip(RoundedCornerShape(10.dp))
-                    .background(badgeBg)
+                    .background(if (isEmpty) countdownBg else badgeBg)
+                    .border(
+                        width = if (isEmpty) 1.dp else 0.dp,
+                        color = if (isEmpty) countdownBorder else Color.Transparent,
+                        shape = RoundedCornerShape(10.dp),
+                    )
                     .padding(horizontal = 9.dp, vertical = 3.dp)
                     .testTag(badgeTestTag),
             ) {
@@ -387,19 +453,22 @@ private fun SettingsTokenLimitCardContent(
                     fontFamily = DmSansFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp,
-                    color = badgeText,
+                    color = if (isEmpty) countdownTextColor else badgeText,
                 )
             }
         }
 
-        // Bar limit (rasio 4:1, potong lurus tegak dari kiri)
-        Box(
+        // Bar limit (rasio 4:1, potong lurus tegak dari kiri; kosong + countdown saat habis)
+        BoxWithConstraints(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(4f)
                 .testTag(barTestTag),
         ) {
+            val trackStartDp = maxWidth * (SettingsTokenBarMath.FILL_START_X / SettingsTokenBarMath.VIEWBOX_WIDTH)
+            val trackWidthDp = maxWidth * (SettingsTokenBarMath.FILL_SPAN_X / SettingsTokenBarMath.VIEWBOX_WIDTH)
+
             if (!isEmpty) {
                 Image(
                     painter = painterResource(id = R.drawable.bar_loading_latar),
@@ -437,11 +506,39 @@ private fun SettingsTokenLimitCardContent(
             } else {
                 Image(
                     painter = painterResource(id = R.drawable.bar_loading_kosong),
-                    contentDescription = emptyContentDescription,
+                    contentDescription = "$emptyContentDescription, isi ulang ${displayState.countdownText}",
                     contentScale = ContentScale.Fit,
                     colorFilter = barColorFilter,
                     modifier = Modifier.fillMaxSize(),
                 )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset(x = trackStartDp)
+                        .width(trackWidthDp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(countdownBg)
+                            .border(1.dp, countdownBorder, RoundedCornerShape(10.dp))
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                            .testTag("${barTestTag}_countdown"),
+                    ) {
+                        Text(
+                            text = "Isi ulang ${displayState.countdownText}",
+                            fontFamily = DmSansFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 11.5.sp,
+                            color = countdownTextColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
 
@@ -464,7 +561,11 @@ private fun SettingsTokenLimitCardContent(
                     .testTag(remainingTestTag),
             )
             Text(
-                text = "sisa dari ${SettingsTokenBarMath.formatWithDotThousands(liveLimit)} token",
+                text = if (isEmpty) {
+                    "habis dari ${SettingsTokenBarMath.formatWithDotThousands(displayState.effectiveLimit)} token"
+                } else {
+                    "sisa dari ${SettingsTokenBarMath.formatWithDotThousands(displayState.effectiveLimit)} token"
+                },
                 fontFamily = DmSansFontFamily,
                 fontWeight = FontWeight.Normal,
                 fontSize = 12.sp,
@@ -472,6 +573,37 @@ private fun SettingsTokenLimitCardContent(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.alignByBaseline(),
+            )
+        }
+
+        val cleanModel = modelName.trim()
+        val syncSummary = when {
+            displayState.isModelQuotaExhausted -> {
+                val src = displayState.quotaSourceLabel ?: "API Key 9Router"
+                if (cleanModel.isNotEmpty()) {
+                    "Kuota model $cleanModel habis ($src)"
+                } else {
+                    "Kuota model AI / API key habis ($src)"
+                }
+            }
+            displayState.isExhausted -> "Limit harian lokal habis • Isi ulang pukul 00:00"
+            cleanModel.isNotEmpty() -> {
+                val suffix = displayState.quotaSourceLabel?.let { " • $it" } ?: " • Terhubung API key 9Router"
+                "Model: $cleanModel$suffix"
+            }
+            else -> null
+        }
+        if (!syncSummary.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(3.dp))
+            Text(
+                text = syncSummary,
+                fontFamily = DmSansFontFamily,
+                fontWeight = if (displayState.isExhausted) FontWeight.SemiBold else FontWeight.Normal,
+                fontSize = 11.5.sp,
+                color = if (displayState.isExhausted) countdownTextColor else subTextColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("${cardTestTag}_model_sync"),
             )
         }
 

@@ -157,6 +157,8 @@ fun SettingsScreen(
     onOpenGithub: () -> Unit = {},
     todayRoleplayUsedTokens: Long = 0L,
     onRoleplayDailyTokenLimitChange: (String) -> Unit = {},
+    modelQuotaStatus: com.example.data.local.ModelQuotaStatus? = null,
+    onRefreshQuotaIfExpired: () -> Unit = {},
     onSelectHoroscope: (String) -> Unit = {},
     scrollToHoroscope: Boolean = false,
     onConsumedScrollToHoroscope: () -> Unit = {},
@@ -174,7 +176,7 @@ fun SettingsScreen(
         BuildConfig.VERSION_NAME.takeIf { it.isNotBlank() } ?: runCatching {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "4.0.1" }
+        }.getOrNull().orEmpty().ifBlank { "4.0.4" }
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -285,6 +287,9 @@ fun SettingsScreen(
                     usedTokens = todayUsedTokens,
                     limitInput = draft.dailyLimitInput,
                     onLimitInputChange = onDailyTokenLimitChange,
+                    modelQuotaStatus = modelQuotaStatus,
+                    modelName = draft.modelName.ifBlank { settings.modelName },
+                    onCountdownExpired = onRefreshQuotaIfExpired,
                 )
 
                 // 2. Kartu "Limit token roleplay hari ini"
@@ -293,6 +298,9 @@ fun SettingsScreen(
                     usedTokens = todayRoleplayUsedTokens,
                     limitInput = draft.roleplayDailyLimitInput,
                     onLimitInputChange = onRoleplayDailyTokenLimitChange,
+                    modelQuotaStatus = modelQuotaStatus,
+                    modelName = draft.modelName.ifBlank { settings.modelName },
+                    onCountdownExpired = onRefreshQuotaIfExpired,
                 )
 
                 // 3. Kartu ungu "Horoskop" (12 tombol zodiak)

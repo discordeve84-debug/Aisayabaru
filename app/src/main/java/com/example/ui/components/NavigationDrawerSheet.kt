@@ -65,6 +65,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.BuildConfig
 import com.example.Routes
+import com.example.data.local.ModelQuotaStatus
+import com.example.data.local.TokenBarQuotaMath
 import com.example.data.security.MenuWebViewConfig
 import com.example.data.settings.AppThemeMode
 import com.example.data.settings.ThemeStorage
@@ -181,6 +183,7 @@ class DrawerAndroidJsBridge(
     private val onThemeSelectedCallback: (String) -> Unit = {},
     private val onGetThemeCallback: () -> String = { ThemeStorage.MODE_NORMAL },
     private val onSetThemeAndExitCallback: (String) -> Unit = {},
+    private val onQuotaCountdownElapsedCallback: () -> Unit = {},
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -212,6 +215,13 @@ class DrawerAndroidJsBridge(
     fun setThemeAndExit(mode: String?) {
         onSetThemeAndExitCallback(mode.orEmpty())
     }
+
+    @JavascriptInterface
+    fun onQuotaCountdownElapsed() {
+        mainHandler.post {
+            onQuotaCountdownElapsedCallback()
+        }
+    }
 }
 
 class DrawerWebViewController {
@@ -227,11 +237,13 @@ class DrawerWebViewController {
     private var lastSyncedActiveMenuId: String? = null
     private var lastSyncedToken: Pair<Long, Long>? = null
     private var lastSyncedRoleplayToken: Pair<Long, Long>? = null
+    private var lastSyncedQuotaJson: String? = null
     private var lastSyncedThemeId: String? = null
 
     var onMenuSelectedAction: (String, String) -> Unit = { _, _ -> }
     var onCloseDrawerAction: () -> Unit = {}
     var onThemeSelectedAction: (String) -> Unit = {}
+    var onQuotaCountdownElapsedAction: () -> Unit = {}
 
     fun setInteractive(interactive: Boolean) {
         isInteractive = interactive
@@ -274,6 +286,7 @@ class DrawerWebViewController {
         lastSyncedActiveMenuId = null
         lastSyncedToken = null
         lastSyncedRoleplayToken = null
+        lastSyncedQuotaJson = null
         lastSyncedThemeId = null
     }
 
@@ -300,6 +313,36 @@ class DrawerWebViewController {
         if (lastSyncedRoleplayToken == key) return
         lastSyncedRoleplayToken = key
         evaluateJs("if(window.Drawer&&Drawer.setRoleplayToken){Drawer.setRoleplayToken($safeUsed,$safeLimit);}")
+    }
+
+    fun syncQuotaState(
+        usedTokens: Long,
+        dailyTokenLimit: Long,
+        roleplayUsedTokens: Long,
+        roleplayDailyTokenLimit: Long,
+        modelQuotaStatus: ModelQuotaStatus?,
+    ) {
+        val regState = TokenBarQuotaMath.resolveBarState(
+            localUsedTokens = usedTokens,
+            localDailyLimit = dailyTokenLimit,
+            modelQuota = modelQuotaStatus,
+        )
+        val rpState = TokenBarQuotaMath.resolveBarState(
+            localUsedTokens = roleplayUsedTokens,
+            localDailyLimit = roleplayDailyTokenLimit,
+            modelQuota = modelQuotaStatus,
+        )
+        val json = JSONObject().apply {
+            put("regPercent", regState.remainingPercent)
+            put("regExhausted", regState.isExhausted)
+            put("regRefillAtMs", regState.refillAtEpochMs ?: 0L)
+            put("rpPercent", rpState.remainingPercent)
+            put("rpExhausted", rpState.isExhausted)
+            put("rpRefillAtMs", rpState.refillAtEpochMs ?: 0L)
+        }.toString()
+        if (lastSyncedQuotaJson == json) return
+        lastSyncedQuotaJson = json
+        evaluateJs("if(window.Drawer&&Drawer.setQuotaState){Drawer.setQuotaState($json);}")
     }
 
     fun syncActiveMenu(menuId: String) {
@@ -377,6 +420,7 @@ class DrawerWebViewController {
                     }, 300L)
                 }
             },
+            onQuotaCountdownElapsedCallback = { onQuotaCountdownElapsedAction() },
         )
         attachedBridge = bridge
 
@@ -571,6 +615,8 @@ fun EdgeToEdgeDrawerHost(
     onThemeSelected: (String) -> Unit = {},
     roleplayUsedTokens: Long = 0L,
     roleplayDailyTokenLimit: Long = dailyTokenLimit,
+    modelQuotaStatus: ModelQuotaStatus? = null,
+    onQuotaCountdownElapsed: () -> Unit = {},
     onDrawerBusyChanged: (Boolean) -> Unit = {},
     content: @Composable () -> Unit,
 ) {
@@ -584,10 +630,12 @@ fun EdgeToEdgeDrawerHost(
     val currentOnClose by rememberUpdatedState(onCloseDrawer)
     val currentOnSelect by rememberUpdatedState(onSelectDestination)
     val currentOnThemeSelected by rememberUpdatedState(onThemeSelected)
+    val currentOnQuotaElapsed by rememberUpdatedState(onQuotaCountdownElapsed)
 
     DisposableEffect(drawerController) {
         drawerController.onCloseDrawerAction = { currentOnClose() }
         drawerController.onThemeSelectedAction = { mode -> currentOnThemeSelected(mode) }
+        drawerController.onQuotaCountdownElapsedAction = { currentOnQuotaElapsed() }
         drawerController.onMenuSelectedAction = { id, _ ->
             DrawerDestination.fromMenuId(id)?.let { destination ->
                 currentOnSelect(destination)
@@ -630,10 +678,24 @@ fun EdgeToEdgeDrawerHost(
         }
     }
 
-    LaunchedEffect(pageReady, usedTokens, roleplayUsedTokens, dailyTokenLimit, roleplayDailyTokenLimit) {
+    LaunchedEffect(
+        pageReady,
+        usedTokens,
+        roleplayUsedTokens,
+        dailyTokenLimit,
+        roleplayDailyTokenLimit,
+        modelQuotaStatus,
+    ) {
         if (pageReady) {
             drawerController.syncToken(usedTokens, dailyTokenLimit)
             drawerController.syncRoleplayToken(roleplayUsedTokens, roleplayDailyTokenLimit)
+            drawerController.syncQuotaState(
+                usedTokens = usedTokens,
+                dailyTokenLimit = dailyTokenLimit,
+                roleplayUsedTokens = roleplayUsedTokens,
+                roleplayDailyTokenLimit = roleplayDailyTokenLimit,
+                modelQuotaStatus = modelQuotaStatus,
+            )
         }
     }
 
