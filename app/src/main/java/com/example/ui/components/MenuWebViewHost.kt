@@ -12,6 +12,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.example.data.security.MenuWebViewConfig
+import com.example.data.settings.LoadingStorage
 import com.example.data.settings.ThemeStorage
 import com.example.data.settings.findActivity
 
@@ -33,6 +34,10 @@ class MenuAndroidJsBridge(
     private val onThemeSelected: (String) -> Unit = {},
     private val onGetTheme: () -> String = { ThemeStorage.MODE_NORMAL },
     private val onSetThemeAndExit: (String) -> Unit = {},
+    private val onSaveLoadingHtml: (String, String, String) -> Unit = { _, _, _ -> },
+    private val onLoadingSelectedCallback: (String, String) -> Unit = { _, _ -> },
+    private val onGetLoadingIdCallback: () -> String = { LoadingStorage.DEFAULT_ID },
+    private val onExitAppCallback: () -> Unit = {},
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -114,6 +119,25 @@ class MenuAndroidJsBridge(
     fun setThemeAndExit(mode: String?) {
         onSetThemeAndExit(mode.orEmpty())
     }
+
+    @JavascriptInterface
+    fun saveLoadingHtml(id: String?, nama: String?, html: String?) {
+        onSaveLoadingHtml(id.orEmpty(), nama.orEmpty(), html.orEmpty())
+    }
+
+    @JavascriptInterface
+    fun onLoadingSelected(id: String?, nama: String?) {
+        onLoadingSelectedCallback(id.orEmpty(), nama.orEmpty())
+    }
+
+    @JavascriptInterface
+    fun getLoadingId(): String =
+        runCatching { onGetLoadingIdCallback() }.getOrDefault(LoadingStorage.DEFAULT_ID)
+
+    @JavascriptInterface
+    fun exitApp() {
+        mainHandler.post { onExitAppCallback() }
+    }
 }
 
 class MenuWebViewController {
@@ -146,6 +170,16 @@ class MenuWebViewController {
     private fun buildSyncThemeScript(modeId: String): String {
         val quoted = org.json.JSONObject.quote(modeId)
         return "if(window.Theme&&Theme.get&&Theme.set){if(Theme.get()!==$quoted)Theme.set($quoted);}else if(window.setTheme){window.setTheme($quoted);}"
+    }
+
+    private fun buildSyncLoadingScript(loadingId: String, loadingName: String): String {
+        val idQuoted = org.json.JSONObject.quote(loadingId)
+        val nameQuoted = org.json.JSONObject.quote(loadingName)
+        return "try{localStorage.setItem('aisaya_loading',$idQuoted);localStorage.setItem('aisaya_loading_nama',$nameQuoted);if(window.Theme&&Theme.loading&&Theme.loading.sync){Theme.loading.sync($idQuoted);}}catch(e){}"
+    }
+
+    fun syncLoadingPrefs(loadingId: String, loadingName: String) {
+        evaluateJs(buildSyncLoadingScript(loadingId, loadingName))
     }
 
     fun syncTheme(modeId: String) {
@@ -273,6 +307,19 @@ class MenuWebViewController {
                     }, 300L)
                 }
             },
+            onSaveLoadingHtml = { id, nama, html ->
+                LoadingStorage.saveLoadingHtml(appContext, id, nama, html)
+            },
+            onLoadingSelectedCallback = { id, nama ->
+                LoadingStorage.saveLoadingSelection(appContext, id, nama)
+            },
+            onGetLoadingIdCallback = { LoadingStorage.getLoadingId(appContext) },
+            onExitAppCallback = {
+                synchronized(LoadingStorage.writeLock) {
+                    (hostActivity ?: context.findActivity())?.finishAndRemoveTask()
+                    android.os.Process.killProcess(android.os.Process.myPid())
+                }
+            },
         )
         attachedBridge = bridge
 
@@ -286,6 +333,7 @@ class MenuWebViewController {
 
             settings.apply {
                 javaScriptEnabled = MenuWebViewConfig.JAVA_SCRIPT_ENABLED
+                mediaPlaybackRequiresUserGesture = false
                 allowFileAccess = MenuWebViewConfig.ALLOW_FILE_ACCESS
                 domStorageEnabled = MenuWebViewConfig.DOM_STORAGE_ENABLED
                 @Suppress("DEPRECATION")
@@ -308,6 +356,9 @@ class MenuWebViewController {
                     request: WebResourceRequest?,
                 ): Boolean {
                     val reqUrl = request?.url?.toString()
+                    if (request?.isForMainFrame == false && reqUrl == "about:srcdoc") {
+                        return false
+                    }
                     return !MenuWebViewConfig.isAllowedBridgeUrl(reqUrl)
                 }
 

@@ -20,6 +20,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.data.security.MenuWebViewConfig
 import com.example.data.settings.AppThemeMode
+import com.example.data.settings.LoadingStorage
 import com.example.ui.components.MenuWebViewController
 
 @Composable
@@ -47,13 +48,22 @@ fun ThemeScreen(
         }
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+
     LaunchedEffect(pageReady, themeMode) {
         if (pageReady) {
             controller.syncTheme(themeMode.id)
         }
     }
 
-    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(pageReady) {
+        if (pageReady) {
+            controller.syncLoadingPrefs(
+                loadingId = LoadingStorage.getLoadingId(context),
+                loadingName = LoadingStorage.getLoadingName(context),
+            )
+        }
+    }
     val targetUrl = remember(context, themeMode) {
         MenuWebViewConfig.resolveThemeUrl(context, themeMode)
     }

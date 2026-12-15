@@ -955,13 +955,13 @@ class ExampleUnitTest {
     fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 4.0.8 (debug)
-        assertEquals(41, BuildConfig.VERSION_CODE)
-        assertEquals("4.0.8-debug", BuildConfig.VERSION_NAME)
+        // Version 4.1.0 (debug)
+        assertEquals(42, BuildConfig.VERSION_CODE)
+        assertEquals("4.1.0-debug", BuildConfig.VERSION_NAME)
 
         // Drawer URL includes version query param and passes bridge whitelist
         val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
-        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.0.8-debug", drawerUrl)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.1.0-debug", drawerUrl)
         assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
         // Width follows min(84vw, 360dp)
@@ -1059,7 +1059,7 @@ class ExampleUnitTest {
         assertEquals("file:///android_asset/menu/home_banner_slide.html", webCfg.HOME_BANNER_SLIDE_URL)
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.HOME_SIDE_SLIDE_URL))
         assertEquals("file:///android_asset/menu/home_side_slide.html", webCfg.HOME_SIDE_SLIDE_URL)
-        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.0.8-debug")))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.1.0-debug")))
         assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))
@@ -2054,5 +2054,65 @@ class ExampleUnitTest {
         assertEquals(false, recoveredBar.isExhausted)
         assertEquals(90_000L, recoveredBar.remainingTokens)
         assertEquals(90, recoveredBar.remainingPercent)
+    }
+
+    @Test
+    fun loadingThemeStorageValidationAtomicWriteAndStartupGateWorkCorrectly() {
+        val storage = com.example.data.settings.LoadingStorage
+        val gate = com.example.ui.screens.StartupLoadingGate
+
+        // 1. Only IDs "1" (Aphrodite) and "2" (Normal) are accepted
+        assertEquals("1", storage.normalizeIdOrNull("1"))
+        assertEquals("2", storage.normalizeIdOrNull("2"))
+        assertEquals(null, storage.normalizeIdOrNull("3"))
+        assertEquals(null, storage.normalizeIdOrNull("normal"))
+        assertEquals(null, storage.normalizeIdOrNull(""))
+        assertEquals(null, storage.normalizeIdOrNull(null))
+
+        // 2. Asset fallback mapping and 40-char name clamping
+        assertEquals("loading/aphrodite.html", storage.assetPathForId("1"))
+        assertEquals("loading/normal.html", storage.assetPathForId("2"))
+        assertEquals("loading/normal.html", storage.assetPathForId("invalid"))
+        assertEquals("Aphrodite", storage.normalizeName("1", "  "))
+        assertEquals("Normal", storage.normalizeName("2", null))
+        assertEquals(40, storage.normalizeName("1", "A".repeat(65)).length)
+
+        // 3. HTML payload validation rejects blank, malformed, and >3MB inputs
+        assertEquals(false, storage.isValidHtml(null))
+        assertEquals(false, storage.isValidHtml("   "))
+        assertEquals(false, storage.isValidHtml("<div>broken</div>"))
+        val oversized = "<html><body>" + "x".repeat(storage.MAX_HTML_BYTES + 10) + "</body></html>"
+        assertEquals(false, storage.isValidHtml(oversized))
+        val validHtml = "<!doctype html><html><body>ok</body></html>"
+        assertEquals(true, storage.isValidHtml(validHtml))
+
+        // 4. Atomic write, valid read, corrupt fallback, and deleted file fallback
+        val tempDir = java.nio.file.Files.createTempDirectory("loading_test_").toFile()
+        try {
+            val loadingSubdir = java.io.File(tempDir, "loading")
+            assertEquals(true, storage.writeHtmlAtomicallyToDir(loadingSubdir, validHtml))
+            val currentFile = java.io.File(loadingSubdir, "current.html")
+            assertEquals(true, currentFile.exists())
+            assertEquals(false, java.io.File(loadingSubdir, "current.html.tmp").exists())
+            assertEquals(validHtml, storage.readHtmlWithFallbackFromDir(loadingSubdir) { "FALLBACK" })
+
+            // Simulate corrupt file -> fallback returns built-in asset content
+            currentFile.writeText("corrupted_partial_bytes")
+            assertEquals("FALLBACK", storage.readHtmlWithFallbackFromDir(loadingSubdir) { "FALLBACK" })
+
+            // Simulate missing file -> fallback returns built-in asset content
+            currentFile.delete()
+            assertEquals("FALLBACK", storage.readHtmlWithFallbackFromDir(loadingSubdir) { "FALLBACK" })
+        } finally {
+            tempDir.deleteRecursively()
+        }
+
+        // 5. Cold start gate requires BOTH menu ready & onLoadingDone, or 15s timeout
+        assertEquals(15_000L, gate.WATCHDOG_TIMEOUT_MS)
+        assertEquals(false, gate.shouldCompleteSplash(isMenuReady = false, isLoadingDone = false, timedOut = false))
+        assertEquals(false, gate.shouldCompleteSplash(isMenuReady = true, isLoadingDone = false, timedOut = false))
+        assertEquals(false, gate.shouldCompleteSplash(isMenuReady = false, isLoadingDone = true, timedOut = false))
+        assertEquals(true, gate.shouldCompleteSplash(isMenuReady = true, isLoadingDone = true, timedOut = false))
+        assertEquals(true, gate.shouldCompleteSplash(isMenuReady = false, isLoadingDone = false, timedOut = true))
     }
 }

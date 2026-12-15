@@ -76,9 +76,11 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.PersonalityScreen
 import com.example.ui.screens.RoleplayScreen
 import com.example.ui.screens.RoleplayTokenStatsScreen
+import androidx.compose.runtime.withFrameNanos
+import com.example.data.settings.LoadingStorage
 import com.example.ui.screens.SecurityScreen
 import com.example.ui.screens.SettingsScreen
-import com.example.ui.screens.StartupVideoSplashScreen
+import com.example.ui.screens.StartupLoadingWebScreen
 import com.example.ui.screens.ThemeScreen
 import com.example.ui.screens.TokenStatsScreen
 import com.example.ui.theme.AiSayaTheme
@@ -119,8 +121,9 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
-        // Read native theme mode synchronously before any WebView initializes
+        // Read native theme & loading mode synchronously before any WebView initializes
         ThemeStorage.getThemeMode(this)
+        LoadingStorage.getLoadingId(this)
         setContent {
             AiSayaTheme {
                 AiSayaApp()
@@ -185,6 +188,12 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     var keepSplashMounted by remember { mutableStateOf(showIntroSplash) }
     var allowDeferredStartup by rememberSaveable { mutableStateOf(!showIntroSplash) }
     var pendingForegroundStart by remember { mutableStateOf(false) }
+    var isMenuReady by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        withFrameNanos { }
+        isMenuReady = true
+    }
 
     var showHermesSheet by remember { mutableStateOf(false) }
     var showFolderSelectorSheet by remember { mutableStateOf(false) }
@@ -566,9 +575,8 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                     .consumeWindowInsets(innerPadding),
             ) {
                 if (keepSplashMounted) {
-                    StartupVideoSplashScreen(
-                        routerStatus = routerStatus,
-                        onCheckStatus = { viewModel.checkRouterStatus() },
+                    StartupLoadingWebScreen(
+                        isMenuReady = isMenuReady,
                         onFinished = { showIntroSplash = false },
                     )
                 }
