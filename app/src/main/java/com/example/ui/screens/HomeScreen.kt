@@ -131,8 +131,17 @@ object HomeImagePreloader {
             R.drawable.latar_christmas to Size(540, 960),
             R.drawable.latar_dragon to Size(540, 960),
             R.drawable.latar_cow to Size(540, 960),
-            R.drawable.latar_wedding to Size(540, 960),
             R.drawable.latar_yukata to Size(540, 960),
+            R.drawable.latar_wedding to Size(540, 960),
+            R.drawable.latar_wedding_2 to Size(540, 960),
+            R.drawable.latar_aphrodite to Size(540, 960),
+            R.drawable.latar_manajer to Size(540, 960),
+            R.drawable.latar_nun to Size(540, 960),
+            R.drawable.latar_polisi to Size(540, 960),
+            R.drawable.latar_qipao to Size(540, 960),
+            R.drawable.latar_suster to Size(540, 960),
+            R.drawable.latar_tomboy to Size(540, 960),
+            R.drawable.latar_akademi to Size(540, 960),
         )
         targets.forEach { (resId, targetSize) ->
             loader.enqueue(

@@ -13,8 +13,17 @@ object ThemeStorage {
     const val MODE_CHRISTMAS = "christmas"
     const val MODE_DRAGON = "dragon"
     const val MODE_COW = "cow"
-    const val MODE_WEDDING = "wedding"
     const val MODE_YUKATA = "yukata"
+    const val MODE_WEDDING = "wedding"
+    const val MODE_WEDDING_2 = "2"
+    const val MODE_APHRODITE = "aphrodite"
+    const val MODE_MANAJER = "manajer"
+    const val MODE_NUN = "nun"
+    const val MODE_POLISI = "polisi"
+    const val MODE_QIPAO = "qipao"
+    const val MODE_SUSTER = "suster"
+    const val MODE_TOMBOY = "tomboy"
+    const val MODE_AKADEMI = "akademi"
 
     internal const val LEGACY_PREFS_NAME = "ai_saya_theme_prefs"
     internal const val LEGACY_KEY_THEME = "app_theme_mode"
@@ -25,8 +34,17 @@ object ThemeStorage {
         MODE_CHRISTMAS, "natal" -> MODE_CHRISTMAS
         MODE_DRAGON, "naga" -> MODE_DRAGON
         MODE_COW, "sapi" -> MODE_COW
-        MODE_WEDDING, "nikah" -> MODE_WEDDING
         MODE_YUKATA -> MODE_YUKATA
+        MODE_WEDDING, "nikah", "nikah 1", "nikah1" -> MODE_WEDDING
+        MODE_WEDDING_2, "nikah 2", "nikah2", "wedding2", "wedding_2" -> MODE_WEDDING_2
+        MODE_APHRODITE -> MODE_APHRODITE
+        MODE_MANAJER -> MODE_MANAJER
+        MODE_NUN -> MODE_NUN
+        MODE_POLISI -> MODE_POLISI
+        MODE_QIPAO -> MODE_QIPAO
+        MODE_SUSTER -> MODE_SUSTER
+        MODE_TOMBOY -> MODE_TOMBOY
+        MODE_AKADEMI -> MODE_AKADEMI
         else -> MODE_NORMAL
     }
 
@@ -70,8 +88,17 @@ object ThemeStorage {
         AppThemeMode.CHRISTMAS -> com.example.R.drawable.latar_christmas
         AppThemeMode.DRAGON -> com.example.R.drawable.latar_dragon
         AppThemeMode.COW -> com.example.R.drawable.latar_cow
-        AppThemeMode.WEDDING -> com.example.R.drawable.latar_wedding
         AppThemeMode.YUKATA -> com.example.R.drawable.latar_yukata
+        AppThemeMode.WEDDING -> com.example.R.drawable.latar_wedding
+        AppThemeMode.WEDDING_2 -> com.example.R.drawable.latar_wedding_2
+        AppThemeMode.APHRODITE -> com.example.R.drawable.latar_aphrodite
+        AppThemeMode.MANAJER -> com.example.R.drawable.latar_manajer
+        AppThemeMode.NUN -> com.example.R.drawable.latar_nun
+        AppThemeMode.POLISI -> com.example.R.drawable.latar_polisi
+        AppThemeMode.QIPAO -> com.example.R.drawable.latar_qipao
+        AppThemeMode.SUSTER -> com.example.R.drawable.latar_suster
+        AppThemeMode.TOMBOY -> com.example.R.drawable.latar_tomboy
+        AppThemeMode.AKADEMI -> com.example.R.drawable.latar_akademi
         AppThemeMode.NORMAL -> defaultRes
     }
 
@@ -81,8 +108,17 @@ object ThemeStorage {
         AppThemeMode.CHRISTMAS -> com.example.R.drawable.latar_christmas
         AppThemeMode.DRAGON -> com.example.R.drawable.latar_dragon
         AppThemeMode.COW -> com.example.R.drawable.latar_cow
-        AppThemeMode.WEDDING -> com.example.R.drawable.latar_wedding
         AppThemeMode.YUKATA -> com.example.R.drawable.latar_yukata
+        AppThemeMode.WEDDING -> com.example.R.drawable.latar_wedding
+        AppThemeMode.WEDDING_2 -> com.example.R.drawable.latar_wedding_2
+        AppThemeMode.APHRODITE -> com.example.R.drawable.latar_aphrodite
+        AppThemeMode.MANAJER -> com.example.R.drawable.latar_manajer
+        AppThemeMode.NUN -> com.example.R.drawable.latar_nun
+        AppThemeMode.POLISI -> com.example.R.drawable.latar_polisi
+        AppThemeMode.QIPAO -> com.example.R.drawable.latar_qipao
+        AppThemeMode.SUSTER -> com.example.R.drawable.latar_suster
+        AppThemeMode.TOMBOY -> com.example.R.drawable.latar_tomboy
+        AppThemeMode.AKADEMI -> com.example.R.drawable.latar_akademi
         AppThemeMode.NORMAL -> null
     }
 }

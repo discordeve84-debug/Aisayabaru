@@ -156,15 +156,60 @@ object MenuWebViewConfig {
                 "menu/${stem}_cow.$ext",
                 "menu/$cleanName",
             )
+            com.example.data.settings.AppThemeMode.YUKATA -> listOf(
+                "Yukata/$cleanName",
+                "menu/${stem}_yukata.$ext",
+                "menu/$cleanName",
+            )
             com.example.data.settings.AppThemeMode.WEDDING -> listOf(
-                "Nikah/$cleanName",
+                "Nikah 1/$cleanName",
                 "Wedding/$cleanName",
                 "menu/${stem}_wedding.$ext",
                 "menu/$cleanName",
             )
-            com.example.data.settings.AppThemeMode.YUKATA -> listOf(
-                "Yukata/$cleanName",
-                "menu/${stem}_yukata.$ext",
+            com.example.data.settings.AppThemeMode.WEDDING_2 -> listOf(
+                "Nikah 2/$cleanName",
+                "menu/${stem}_2.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.APHRODITE -> listOf(
+                "Aphrodite/$cleanName",
+                "menu/${stem}_aphrodite.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.MANAJER -> listOf(
+                "Manajer/$cleanName",
+                "menu/${stem}_manajer.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.NUN -> listOf(
+                "Nun/$cleanName",
+                "menu/${stem}_nun.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.POLISI -> listOf(
+                "Polisi/$cleanName",
+                "menu/${stem}_polisi.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.QIPAO -> listOf(
+                "Qipao/$cleanName",
+                "menu/${stem}_qipao.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.SUSTER -> listOf(
+                "Suster/$cleanName",
+                "menu/${stem}_suster.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.TOMBOY -> listOf(
+                "Tomboy/$cleanName",
+                "menu/${stem}_tomboy.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.AKADEMI -> listOf(
+                "Akademi/$cleanName",
+                "menu/${stem}_akademi.$ext",
                 "menu/$cleanName",
             )
             com.example.data.settings.AppThemeMode.NORMAL -> listOf(

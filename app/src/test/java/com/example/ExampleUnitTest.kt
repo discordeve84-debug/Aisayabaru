@@ -955,13 +955,13 @@ class ExampleUnitTest {
     fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 4.0.7 (debug)
-        assertEquals(40, BuildConfig.VERSION_CODE)
-        assertEquals("4.0.7-debug", BuildConfig.VERSION_NAME)
+        // Version 4.0.8 (debug)
+        assertEquals(41, BuildConfig.VERSION_CODE)
+        assertEquals("4.0.8-debug", BuildConfig.VERSION_NAME)
 
         // Drawer URL includes version query param and passes bridge whitelist
         val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
-        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.0.7-debug", drawerUrl)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.0.8-debug", drawerUrl)
         assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
         // Width follows min(84vw, 360dp)
@@ -1059,7 +1059,7 @@ class ExampleUnitTest {
         assertEquals("file:///android_asset/menu/home_banner_slide.html", webCfg.HOME_BANNER_SLIDE_URL)
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.HOME_SIDE_SLIDE_URL))
         assertEquals("file:///android_asset/menu/home_side_slide.html", webCfg.HOME_SIDE_SLIDE_URL)
-        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.0.7-debug")))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.0.8-debug")))
         assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))
@@ -1692,16 +1692,56 @@ class ExampleUnitTest {
             com.example.data.settings.AppThemeMode.fromId("sapi"),
         )
         assertEquals(
+            com.example.data.settings.AppThemeMode.YUKATA,
+            com.example.data.settings.AppThemeMode.fromId("  YuKaTa "),
+        )
+        assertEquals(
             com.example.data.settings.AppThemeMode.WEDDING,
             com.example.data.settings.AppThemeMode.fromId("  WeDdInG "),
         )
         assertEquals(
             com.example.data.settings.AppThemeMode.WEDDING,
-            com.example.data.settings.AppThemeMode.fromId("nikah"),
+            com.example.data.settings.AppThemeMode.fromId("nikah 1"),
         )
         assertEquals(
-            com.example.data.settings.AppThemeMode.YUKATA,
-            com.example.data.settings.AppThemeMode.fromId("  YuKaTa "),
+            com.example.data.settings.AppThemeMode.WEDDING_2,
+            com.example.data.settings.AppThemeMode.fromId(" 2 "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.WEDDING_2,
+            com.example.data.settings.AppThemeMode.fromId("nikah 2"),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.APHRODITE,
+            com.example.data.settings.AppThemeMode.fromId("  ApHrOdItE "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.MANAJER,
+            com.example.data.settings.AppThemeMode.fromId("  MaNaJeR "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.NUN,
+            com.example.data.settings.AppThemeMode.fromId("  NuN "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.POLISI,
+            com.example.data.settings.AppThemeMode.fromId("  PoLiSi "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.QIPAO,
+            com.example.data.settings.AppThemeMode.fromId("  QiPaO "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.SUSTER,
+            com.example.data.settings.AppThemeMode.fromId("  SuStEr "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.TOMBOY,
+            com.example.data.settings.AppThemeMode.fromId("  ToMbOy "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.AKADEMI,
+            com.example.data.settings.AppThemeMode.fromId("  AkAdEmI "),
         )
         assertEquals(
             com.example.data.settings.LastUsedMenu.THEME,
@@ -1730,9 +1770,19 @@ class ExampleUnitTest {
         assertEquals("dragon", com.example.data.settings.ThemeStorage.normalizeMode("naga"))
         assertEquals("cow", com.example.data.settings.ThemeStorage.normalizeMode("  COW "))
         assertEquals("cow", com.example.data.settings.ThemeStorage.normalizeMode("sapi"))
-        assertEquals("wedding", com.example.data.settings.ThemeStorage.normalizeMode("  WEDDING "))
-        assertEquals("wedding", com.example.data.settings.ThemeStorage.normalizeMode("nikah"))
         assertEquals("yukata", com.example.data.settings.ThemeStorage.normalizeMode("  Yukata "))
+        assertEquals("wedding", com.example.data.settings.ThemeStorage.normalizeMode("  WEDDING "))
+        assertEquals("wedding", com.example.data.settings.ThemeStorage.normalizeMode("nikah 1"))
+        assertEquals("2", com.example.data.settings.ThemeStorage.normalizeMode(" 2 "))
+        assertEquals("2", com.example.data.settings.ThemeStorage.normalizeMode("nikah 2"))
+        assertEquals("aphrodite", com.example.data.settings.ThemeStorage.normalizeMode("  Aphrodite "))
+        assertEquals("manajer", com.example.data.settings.ThemeStorage.normalizeMode("  Manajer "))
+        assertEquals("nun", com.example.data.settings.ThemeStorage.normalizeMode("  Nun "))
+        assertEquals("polisi", com.example.data.settings.ThemeStorage.normalizeMode("  Polisi "))
+        assertEquals("qipao", com.example.data.settings.ThemeStorage.normalizeMode("  Qipao "))
+        assertEquals("suster", com.example.data.settings.ThemeStorage.normalizeMode("  Suster "))
+        assertEquals("tomboy", com.example.data.settings.ThemeStorage.normalizeMode("  Tomboy "))
+        assertEquals("akademi", com.example.data.settings.ThemeStorage.normalizeMode("  Akademi "))
         assertEquals(
             R.drawable.latar_bikini,
             com.example.data.settings.ThemeStorage.wallpaperOrDefault(
@@ -1769,6 +1819,13 @@ class ExampleUnitTest {
             ),
         )
         assertEquals(
+            R.drawable.latar_yukata,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.YUKATA,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
             R.drawable.latar_wedding,
             com.example.data.settings.ThemeStorage.wallpaperOrDefault(
                 com.example.data.settings.AppThemeMode.WEDDING,
@@ -1776,9 +1833,65 @@ class ExampleUnitTest {
             ),
         )
         assertEquals(
-            R.drawable.latar_yukata,
+            R.drawable.latar_wedding_2,
             com.example.data.settings.ThemeStorage.wallpaperOrDefault(
-                com.example.data.settings.AppThemeMode.YUKATA,
+                com.example.data.settings.AppThemeMode.WEDDING_2,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_aphrodite,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.APHRODITE,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_manajer,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.MANAJER,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_nun,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.NUN,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_polisi,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.POLISI,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_qipao,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.QIPAO,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_suster,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.SUSTER,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_tomboy,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.TOMBOY,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_akademi,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.AKADEMI,
                 R.drawable.latar_halaman,
             ),
         )

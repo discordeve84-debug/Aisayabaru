@@ -60,8 +60,17 @@ enum class AppThemeMode(val id: String, val label: String) {
     CHRISTMAS("christmas", "Natal"),
     DRAGON("dragon", "Naga"),
     COW("cow", "Sapi"),
-    WEDDING("wedding", "Nikah"),
     YUKATA("yukata", "Yukata"),
+    WEDDING("wedding", "Nikah 1"),
+    WEDDING_2("2", "Nikah 2"),
+    APHRODITE("aphrodite", "Aphrodite"),
+    MANAJER("manajer", "Manajer"),
+    NUN("nun", "Nun"),
+    POLISI("polisi", "Polisi"),
+    QIPAO("qipao", "Qipao"),
+    SUSTER("suster", "Suster"),
+    TOMBOY("tomboy", "Tomboy"),
+    AKADEMI("akademi", "Akademi"),
     ;
 
     companion object {
@@ -71,8 +80,17 @@ enum class AppThemeMode(val id: String, val label: String) {
             "christmas", "natal" -> CHRISTMAS
             "dragon", "naga" -> DRAGON
             "cow", "sapi" -> COW
-            "wedding", "nikah" -> WEDDING
             "yukata" -> YUKATA
+            "wedding", "nikah", "nikah 1", "nikah1" -> WEDDING
+            "2", "nikah 2", "nikah2", "wedding2", "wedding_2" -> WEDDING_2
+            "aphrodite" -> APHRODITE
+            "manajer" -> MANAJER
+            "nun" -> NUN
+            "polisi" -> POLISI
+            "qipao" -> QIPAO
+            "suster" -> SUSTER
+            "tomboy" -> TOMBOY
+            "akademi" -> AKADEMI
             else -> NORMAL
         }
     }
