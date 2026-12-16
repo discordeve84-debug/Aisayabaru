@@ -417,14 +417,16 @@ class DrawerWebViewController {
             },
             onGetThemeCallback = { ThemeStorage.getTheme(appContext) },
             onSetThemeAndExitCallback = { rawMode ->
-                val cleanMode = ThemeStorage.setThemeCommit(appContext, rawMode)
+                val cleanMode = synchronized(com.example.data.settings.LoadingStorage.writeLock) {
+                    ThemeStorage.setThemeCommit(appContext, rawMode)
+                }
                 mainHandler.post {
                     lastSyncedThemeId = cleanMode
                     onThemeSelectedAction(cleanMode)
-                    (hostActivity ?: context.findActivity())?.finishAndRemoveTask()
-                    mainHandler.postDelayed({
-                        android.os.Process.killProcess(android.os.Process.myPid())
-                    }, 300L)
+                    com.example.data.settings.AppExitHelper.closeAppCleanly(
+                        context = appContext,
+                        activity = hostActivity ?: context.findActivity(),
+                    )
                 }
             },
             onQuotaCountdownElapsedCallback = { onQuotaCountdownElapsedAction() },

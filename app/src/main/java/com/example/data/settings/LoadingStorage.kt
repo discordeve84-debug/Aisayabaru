@@ -127,7 +127,10 @@ object LoadingStorage {
 
     fun loadLoadingHtml(context: Context): String {
         val activeId = getLoadingId(context)
-        return readHtmlWithFallbackFromDir(loadingDir(context)) {
+        return readHtmlWithFallbackFromDir(
+            loadingDir = loadingDir(context),
+            expectedId = activeId,
+        ) {
             val assetPath = assetPathForId(activeId)
             runCatching {
                 context.assets.open(assetPath).bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -139,8 +142,10 @@ object LoadingStorage {
 
     internal fun readHtmlWithFallbackFromDir(
         loadingDir: File,
+        expectedId: String? = null,
         fallbackProvider: () -> String,
     ): String {
+        val normalizedExpectedId = expectedId?.let(::normalizeIdOrNull)
         synchronized(writeLock) {
             val targetFile = File(loadingDir, FILE_CURRENT)
             if (targetFile.exists() && targetFile.isFile) {
@@ -148,7 +153,12 @@ object LoadingStorage {
                 if (len in 1L..MAX_HTML_BYTES.toLong()) {
                     val text = runCatching { targetFile.readText(Charsets.UTF_8) }.getOrNull()
                     if (isValidHtml(text)) {
-                        return text!!
+                        val content = text!!
+                        if (normalizedExpectedId == null ||
+                            detectLoadingIdFromHtml(content, defaultId = normalizedExpectedId) == normalizedExpectedId
+                        ) {
+                            return content
+                        }
                     }
                 }
             }

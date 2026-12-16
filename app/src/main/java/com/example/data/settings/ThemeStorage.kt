@@ -128,3 +128,41 @@ tailrec fun Context.findActivity(): Activity? = when (this) {
     is ContextWrapper -> baseContext.findActivity()
     else -> null
 }
+
+object AppExitHelper {
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val isExiting = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun closeAppCleanly(
+        context: Context,
+        activity: Activity? = null,
+        onBeforeExit: () -> Unit = {},
+    ) {
+        if (!isExiting.compareAndSet(false, true)) return
+        val appContext = context.applicationContext
+        val runClose = Runnable {
+            runCatching { onBeforeExit() }
+            val targetActivity = activity ?: context.findActivity()
+            synchronized(LoadingStorage.writeLock) {
+                if (targetActivity != null && !targetActivity.isFinishing && !targetActivity.isDestroyed) {
+                    runCatching { targetActivity.finishAndRemoveTask() }
+                }
+            }
+            mainHandler.postDelayed({
+                runCatching {
+                    com.example.service.TermuxAiService.stopServiceForAppExit(appContext)
+                }
+            }, 180L)
+            mainHandler.postDelayed({
+                synchronized(LoadingStorage.writeLock) {
+                    android.os.Process.killProcess(android.os.Process.myPid())
+                }
+            }, 280L)
+        }
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            runClose.run()
+        } else {
+            mainHandler.post(runClose)
+        }
+    }
+}

@@ -185,6 +185,11 @@ class TermuxAiService : Service() {
         monitorJob = null
         serviceScope.cancel()
         TermuxServiceState.markStopped()
+        try {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+        } catch (_: Throwable) {
+            // Ignore
+        }
         TermuxLogger.info("Service", "TermuxAiService dihentikan.")
         super.onDestroy()
     }
@@ -333,6 +338,15 @@ class TermuxAiService : Service() {
             }
             try {
                 context.startService(intent)
+            } catch (_: Throwable) {
+                // Ignore if already stopped
+            }
+        }
+
+        fun stopServiceForAppExit(context: Context) {
+            if (!TermuxServiceState.isRunning.value) return
+            try {
+                context.stopService(Intent(context, TermuxAiService::class.java))
             } catch (_: Throwable) {
                 // Ignore if already stopped
             }

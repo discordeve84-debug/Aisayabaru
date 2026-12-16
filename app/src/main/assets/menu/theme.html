@@ -162,15 +162,15 @@ button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-a
   <div class="row"><div class="tx"><b>Normal</b><small>Video 10 detik + suara: Kafka menatap pintu, membukanya, lalu menoleh tersenyum</small><div class="mtags"><span class="mtag mg">🎬 Genre: Storyboard</span><span class="mtag mt is-loading">⏳ Loading</span></div></div><span class="genre" data-g="Storyboard" title="Storyboard" role="img" aria-label="Genre Storyboard">🎬</span><span class="chk"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></div>
  </button>
  <p class="kosongcari" id="nihil" hidden>Theme tidak ditemukan</p>
- <button class="btn p" id="apply-ld">Pakai loading ini</button>
+ <button class="btn p" id="apply-ld">Pakai</button>
  <button class="btn s" id="prev-ld">Pratinjau loading</button>
- <button class="btn p" id="apply">Pakai theme ini</button>
+ <button class="btn p" id="apply">Pakai</button>
  <button class="btn s" id="reset">Kembali ke normal</button>
  <p class="foot">Theme tersimpan di perangkat dan dipakai di navigation drawer serta halaman lain yang membaca pilihan ini.</p>
 </main>
 <div id="pv" hidden><div class="pb"><b id="pv-t">Pratinjau</b><button type="button" id="pv-x">Tutup</button></div><iframe id="pv-f" title="Pratinjau loading" sandbox="allow-scripts allow-same-origin" allow="autoplay"></iframe></div>
 <div class="toast" id="toast"></div>
-<script>(function(){var $=function(i){return document.getElementById(i)},KEY='aisaya_theme',NAMA={normal:'Normal',bikini:'Bikini',witch:'Penyihir',christmas:'Natal',dragon:'Naga',cow:'Sapi',yukata:'Yukata',wedding:'Nikah 1','2':'Nikah 2',aphrodite:'Aphrodite',manajer:'Manajer',nun:'Nun',polisi:'Polisi',qipao:'Qipao',suster:'Suster',tomboy:'Tomboy',akademi:'Akademi'},LIST=['normal','bikini','witch','christmas','dragon','cow','yukata','wedding','2','aphrodite','manajer','nun','polisi','qipao','suster','tomboy','akademi'];var active='normal',pick='normal';function norm(m){if(m==='penyihir')return 'witch';if(m==='natal')return 'christmas';if(m==='naga')return 'dragon';if(m==='sapi')return 'cow';if(m==='nikah'||m==='nikah 1'||m==='nikah1')return 'wedding';if(m==='nikah 2'||m==='nikah2'||m==='wedding2'||m==='wedding_2')return '2';return LIST.indexOf(m)>-1?m:'normal'}function readNative(){try{if(window.Android&&typeof Android.getTheme==='function'){var v=norm(Android.getTheme());if(LIST.indexOf(v)>-1)return v}}catch(e){}return null}function load(){var nat=readNative();if(nat){save(nat);return nat}try{var q=new URLSearchParams(location.search).get('theme');if(q){var nq=norm(q);if(LIST.indexOf(nq)>-1)return nq}}catch(e){}try{var v=localStorage.getItem(KEY);if(LIST.indexOf(v)>-1)return v}catch(e){}return 'normal'}function save(m){try{localStorage.setItem(KEY,m)}catch(e){}}function toast(t){var el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(function(){el.classList.remove('show')},1800)}function paint(){$('bg').style.backgroundImage='var(--bg-'+active+')';$('pill').textContent='Aktif: '+NAMA[active];LIST.forEach(function(m){var c=$('c-'+m);c.classList.toggle('sel',pick===m);c.classList.toggle('act',active===m);c.setAttribute('aria-pressed',pick===m)});$('apply').disabled=(pick===active);$('apply').textContent=pick===active?'Theme sedang dipakai':'Pakai theme ini';$('reset').style.display=active==='normal'?'none':'flex'}function apply(m,quiet){m=norm(m);active=pick=m;save(m);paint();if(!quiet){try{if(window.Android&&Android.onThemeSelected)Android.onThemeSelected(m)}catch(e){}}document.dispatchEvent(new CustomEvent('theme:change',{detail:{theme:m}}));if(!quiet)toast('Theme '+NAMA[m]+' dipakai')}LIST.forEach(function(m){$('c-'+m).onclick=function(){pick=m;paint()}});$('apply').onclick=function(){apply(pick)};$('reset').onclick=function(){apply('normal')};$('hb').onclick=function(){document.dispatchEvent(new CustomEvent('app:menu'));try{if(window.Android&&Android.openDrawer)Android.openDrawer()}catch(e){}};window.Theme={get:function(){return active},set:function(m){m=norm(m);if(LIST.indexOf(m)>-1)apply(m,true)}};active=pick=load();paint();})();</script><script>
+<script>(function(){var $=function(i){return document.getElementById(i)},KEY='aisaya_theme',NAMA={normal:'Normal',bikini:'Bikini',witch:'Penyihir',christmas:'Natal',dragon:'Naga',cow:'Sapi',yukata:'Yukata',wedding:'Nikah 1','2':'Nikah 2',aphrodite:'Aphrodite',manajer:'Manajer',nun:'Nun',polisi:'Polisi',qipao:'Qipao',suster:'Suster',tomboy:'Tomboy',akademi:'Akademi'},LIST=['normal','bikini','witch','christmas','dragon','cow','yukata','wedding','2','aphrodite','manajer','nun','polisi','qipao','suster','tomboy','akademi'];var active='normal',pick='normal',syncingPaint=false,isExiting=false;function norm(m){if(m==='penyihir')return 'witch';if(m==='natal')return 'christmas';if(m==='naga')return 'dragon';if(m==='sapi')return 'cow';if(m==='nikah'||m==='nikah 1'||m==='nikah1')return 'wedding';if(m==='nikah 2'||m==='nikah2'||m==='wedding2'||m==='wedding_2')return '2';return LIST.indexOf(m)>-1?m:'normal'}function readNative(){try{if(window.Android&&typeof Android.getTheme==='function'){var v=norm(Android.getTheme());if(LIST.indexOf(v)>-1)return v}}catch(e){}return null}function load(){var nat=readNative();if(nat){save(nat);return nat}try{var q=new URLSearchParams(location.search).get('theme');if(q){var nq=norm(q);if(LIST.indexOf(nq)>-1)return nq}}catch(e){}try{var v=localStorage.getItem(KEY);if(LIST.indexOf(v)>-1)return v}catch(e){}return 'normal'}function save(m){try{localStorage.setItem(KEY,m)}catch(e){}}function toast(t){var el=$('toast');el.textContent=t;el.classList.add('show');clearTimeout(toast.t);toast.t=setTimeout(function(){el.classList.remove('show')},1800)}function paint(){$('bg').style.backgroundImage='var(--bg-'+active+')';$('pill').textContent='Aktif: '+NAMA[active];LIST.forEach(function(m){var c=$('c-'+m);c.classList.toggle('sel',pick===m);c.classList.toggle('act',active===m);c.setAttribute('aria-pressed',pick===m)});var hasPending=(pick!==active)||(window.__aisayaHasPendingLoading&&window.__aisayaHasPendingLoading());$('apply').disabled=!hasPending;$('apply').textContent=hasPending?'Pakai':'Sedang dipakai';$('reset').style.display=active==='normal'?'none':'flex';if(!syncingPaint&&window.__aisayaPaintLoading){syncingPaint=true;try{window.__aisayaPaintLoading()}finally{syncingPaint=false}}}function apply(m,quiet){m=norm(m);if(!quiet&&isExiting)return;var prevActive=active;var hasTh=(m!==prevActive);var hasLd=!quiet&&!!(window.__aisayaHasPendingLoading&&window.__aisayaHasPendingLoading());if(!quiet&&!hasTh&&!hasLd)return;if(!quiet){var okL=true;try{if(window.__aisayaCommitLoadingIfPending)okL=window.__aisayaCommitLoadingIfPending()}catch(e){}if(!okL)return;isExiting=true}active=pick=m;save(m);paint();if(!quiet){try{if(window.Android&&Android.onThemeSelected)Android.onThemeSelected(m)}catch(e){}}document.dispatchEvent(new CustomEvent('theme:change',{detail:{theme:m}}));if(!quiet){var ldNama=(window.Theme&&Theme.loading&&Theme.loading.nama)?Theme.loading.nama():'';var msg=(hasTh&&hasLd)?('Theme '+NAMA[m]+' & Loading '+ldNama+' dipakai. Aplikasi akan keluar...'):(hasLd?('Loading '+ldNama+' dipakai. Aplikasi akan keluar...'):('Theme '+NAMA[m]+' dipakai. Aplikasi akan keluar...'));toast(msg);try{if(window.Android&&Android.setThemeAndExit){Android.setThemeAndExit(m)}else if(window.Android&&Android.exitApp){Android.exitApp()}}catch(e){}}}LIST.forEach(function(m){$('c-'+m).onclick=function(){if(isExiting)return;pick=m;paint()}});$('apply').onclick=function(){apply(pick)};$('reset').onclick=function(){apply('normal')};$('hb').onclick=function(){document.dispatchEvent(new CustomEvent('app:menu'));try{if(window.Android&&Android.openDrawer)Android.openDrawer()}catch(e){}};window.__aisayaHasPendingTheme=function(){return pick!==active};window.__aisayaPaintTheme=function(){if(syncingPaint)return;syncingPaint=true;try{paint()}finally{syncingPaint=false}};window.__aisayaApplyPendingThemeAndExit=function(){apply(pick)};window.__aisayaIsExiting=function(){return isExiting};window.__aisayaSetExiting=function(v){isExiting=!!v};window.Theme={get:function(){return active},set:function(m){m=norm(m);if(LIST.indexOf(m)>-1)apply(m,true)}};active=pick=load();paint();})();</script><script>
 (function(){
 var app=document.querySelector('.app'),
  cari=document.getElementById('cari'),
@@ -186,7 +186,20 @@ var g='',cur='',lastFocus='background';
 var T=[['','Semua tipe'],['background','🖼️  Background'],['loading','⏳  Loading']];
 
 function syncActionMode(){
- var isLoadingMode=(cur==='loading')||(cur===''&&(g==='Storyboard'||lastFocus==='loading'));
+ var isLoadingMode=false;
+ if(cur==='loading'){isLoadingMode=true;}
+ else if(cur==='background'){isLoadingMode=false;}
+ else{
+  var visBg=false,visLd=false;
+  cards.forEach(function(k){
+   if(k.classList.contains('hide-t')||k.style.display==='none')return;
+   var tipe=k.dataset.t||(k.hasAttribute('data-l')?'loading':'background');
+   if(tipe==='loading')visLd=true;else visBg=true;
+  });
+  if(visLd&&!visBg)isLoadingMode=true;
+  else if(visBg&&!visLd)isLoadingMode=false;
+  else isLoadingMode=(g==='Storyboard'||lastFocus==='loading');
+ }
  if(app)app.classList.toggle('tl',isLoadingMode);
 }
 
@@ -273,28 +286,50 @@ function lpaint(){
   k.setAttribute('aria-pressed',id===lpick);
  });
  var btn=document.getElementById('apply-ld');
- btn.disabled=(lpick===lsel);
- btn.textContent=lpick===lsel?'Loading sedang dipakai':'Pakai loading ini';
+ var hasPending=(lpick!==lsel)||(window.__aisayaHasPendingTheme&&window.__aisayaHasPendingTheme());
+ btn.disabled=!hasPending;
+ btn.textContent=hasPending?'Pakai':'Sedang dipakai';
+ if(window.__aisayaPaintTheme)window.__aisayaPaintTheme();
 }
 
-document.querySelectorAll('.card[data-m]').forEach(function(k){
- k.addEventListener('click',function(){lastFocus='background';syncActionMode()});
-});
-document.querySelectorAll('.card[data-l]').forEach(function(k){
- k.onclick=function(){lpick=k.dataset.l;lastFocus='loading';lpaint();syncActionMode()};
-});
-
-document.getElementById('apply-ld').onclick=function(){
- if(lpick===lsel)return;
+function commitLoadingSelection(){
+ if(lpick===lsel)return true;
  var id=lpick,nama=LN[id],htmlStr=ldHtml(id),A=window.Android;
- if(!htmlStr){lt('Loading '+nama+' tidak tersedia');return}
+ if(!htmlStr){lt('Loading '+nama+' tidak tersedia');return false}
  lsel=id;
- try{localStorage.setItem(LK,id);localStorage.setItem(LK+'_nama',nama);localStorage.setItem(LK+'_html',htmlStr)}catch(e){}
+ try{localStorage.setItem(LK,id);localStorage.setItem(LK+'_nama',nama)}catch(e){}
  try{if(A&&A.saveLoadingHtml)A.saveLoadingHtml(id,nama,htmlStr)}catch(e){}
  try{if(A&&A.onLoadingSelected)A.onLoadingSelected(id,nama)}catch(e){}
  document.dispatchEvent(new CustomEvent('loading:change',{detail:{loading:id,nama:nama}}));
- lpaint();lt('Loading '+nama+' dipakai. Aplikasi akan keluar...');
- setTimeout(function(){try{if(A&&A.exitApp)A.exitApp()}catch(e){}},900);
+ lpaint();
+ return true;
+}
+
+window.__aisayaHasPendingLoading=function(){return lpick!==lsel};
+window.__aisayaPaintLoading=lpaint;
+window.__aisayaCommitLoadingIfPending=commitLoadingSelection;
+
+document.querySelectorAll('.card[data-m]').forEach(function(k){
+ k.addEventListener('click',function(){if(window.__aisayaIsExiting&&window.__aisayaIsExiting())return;lastFocus='background';syncActionMode()});
+});
+document.querySelectorAll('.card[data-l]').forEach(function(k){
+ k.onclick=function(){if(window.__aisayaIsExiting&&window.__aisayaIsExiting())return;lpick=k.dataset.l;lastFocus='loading';lpaint();syncActionMode()};
+});
+
+document.getElementById('apply-ld').onclick=function(){
+ if(window.__aisayaIsExiting&&window.__aisayaIsExiting())return;
+ var hasLd=(lpick!==lsel);
+ var hasTh=!!(window.__aisayaHasPendingTheme&&window.__aisayaHasPendingTheme());
+ if(!hasLd&&!hasTh)return;
+ if(hasTh&&window.__aisayaApplyPendingThemeAndExit){
+  window.__aisayaApplyPendingThemeAndExit();
+  return;
+ }
+ if(hasLd&&!commitLoadingSelection())return;
+ if(window.__aisayaSetExiting)window.__aisayaSetExiting(true);
+ var A=window.Android;
+ lt('Loading '+LN[lsel]+' dipakai. Aplikasi akan keluar...');
+ try{if(A&&A.exitApp)A.exitApp()}catch(e){}
 };
 
 var pv=document.getElementById('pv'),pf=document.getElementById('pv-f');

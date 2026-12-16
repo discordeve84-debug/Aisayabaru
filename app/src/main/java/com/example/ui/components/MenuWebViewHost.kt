@@ -16,11 +16,13 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.example.data.security.MenuWebViewConfig
+import com.example.data.settings.AppExitHelper
 import com.example.data.settings.LoadingMediaAssetResponder
 import com.example.data.settings.LoadingRawAudioPlayer
 import com.example.data.settings.LoadingStorage
 import com.example.data.settings.ThemeStorage
 import com.example.data.settings.findActivity
+import java.lang.ref.WeakReference
 
 class MenuAndroidJsBridge(
     private val onOpenDrawer: () -> Unit = {},
@@ -40,8 +42,8 @@ class MenuAndroidJsBridge(
     private val onThemeSelected: (String) -> Unit = {},
     private val onGetTheme: () -> String = { ThemeStorage.MODE_NORMAL },
     private val onSetThemeAndExit: (String) -> Unit = {},
-    private val onSaveLoadingHtml: (String, String, String) -> Unit = { _, _, _ -> },
-    private val onLoadingSelectedCallback: (String, String) -> Unit = { _, _ -> },
+    private val onSaveLoadingHtml: (String, String, String) -> Boolean = { _, _, _ -> false },
+    private val onLoadingSelectedCallback: (String, String) -> Boolean = { _, _ -> false },
     private val onGetLoadingIdCallback: () -> String = { LoadingStorage.DEFAULT_ID },
     private val onExitAppCallback: () -> Unit = {},
     private val onStartLoadingPreviewAudioCallback: (String, Double) -> Unit = { _, _ -> },
@@ -130,14 +132,12 @@ class MenuAndroidJsBridge(
     }
 
     @JavascriptInterface
-    fun saveLoadingHtml(id: String?, nama: String?, html: String?) {
-        onSaveLoadingHtml(id.orEmpty(), nama.orEmpty(), html.orEmpty())
-    }
+    fun saveLoadingHtml(id: String?, nama: String?, html: String?): Boolean =
+        runCatching { onSaveLoadingHtml(id.orEmpty(), nama.orEmpty(), html.orEmpty()) }.getOrDefault(false)
 
     @JavascriptInterface
-    fun onLoadingSelected(id: String?, nama: String?) {
-        onLoadingSelectedCallback(id.orEmpty(), nama.orEmpty())
-    }
+    fun onLoadingSelected(id: String?, nama: String?): Boolean =
+        runCatching { onLoadingSelectedCallback(id.orEmpty(), nama.orEmpty()) }.getOrDefault(false)
 
     @JavascriptInterface
     fun getLoadingId(): String =
@@ -176,6 +176,7 @@ class MenuWebViewController {
     private var onPageReadyCallback: (() -> Unit)? = null
     private val pendingScripts = mutableListOf<String>()
     private var desiredThemeId: String? = null
+    private var hostActivityRef: WeakReference<android.app.Activity>? = null
 
     var onOpenDrawerAction: () -> Unit = {}
     var onStartScanAction: () -> Unit = {}
@@ -308,6 +309,8 @@ class MenuWebViewController {
             "URL WebView menu tidak diizinkan: $targetUrl"
         }
 
+        context.findActivity()?.let { hostActivityRef = WeakReference(it) }
+
         val existing = webView
         if (existing != null) {
             (existing.parent as? ViewGroup)?.removeView(existing)
@@ -325,7 +328,13 @@ class MenuWebViewController {
         }
 
         val appContext = context.applicationContext
-        val hostActivity = context.findActivity()
+        val closeAppCleanly: () -> Unit = {
+            AppExitHelper.closeAppCleanly(
+                context = appContext,
+                activity = hostActivityRef?.get() ?: context.findActivity(),
+                onBeforeExit = { previewAudioPlayer.stop() },
+            )
+        }
         val bridge = MenuAndroidJsBridge(
             onOpenDrawer = { onOpenDrawerAction() },
             onStartScan = { onStartScanAction() },
@@ -344,14 +353,10 @@ class MenuWebViewController {
             onThemeSelected = { mode -> onThemeSelectedAction(mode) },
             onGetTheme = { ThemeStorage.getTheme(appContext) },
             onSetThemeAndExit = { rawMode ->
-                val cleanMode = ThemeStorage.setThemeCommit(appContext, rawMode)
-                mainHandler.post {
-                    onThemeSelectedAction(cleanMode)
-                    (hostActivity ?: context.findActivity())?.finishAndRemoveTask()
-                    mainHandler.postDelayed({
-                        android.os.Process.killProcess(android.os.Process.myPid())
-                    }, 300L)
+                synchronized(LoadingStorage.writeLock) {
+                    ThemeStorage.setThemeCommit(appContext, rawMode)
                 }
+                closeAppCleanly()
             },
             onSaveLoadingHtml = { id, nama, html ->
                 LoadingStorage.saveLoadingHtml(appContext, id, nama, html)
@@ -361,11 +366,7 @@ class MenuWebViewController {
             },
             onGetLoadingIdCallback = { LoadingStorage.getLoadingId(appContext) },
             onExitAppCallback = {
-                previewAudioPlayer.stop()
-                synchronized(LoadingStorage.writeLock) {
-                    (hostActivity ?: context.findActivity())?.finishAndRemoveTask()
-                    android.os.Process.killProcess(android.os.Process.myPid())
-                }
+                closeAppCleanly()
             },
             onStartLoadingPreviewAudioCallback = { id, positionSeconds ->
                 previewAudioPlayer.start(appContext, id, positionSeconds)

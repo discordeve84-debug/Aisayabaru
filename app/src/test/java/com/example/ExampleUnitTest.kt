@@ -955,13 +955,13 @@ class ExampleUnitTest {
     fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 4.1.3 (debug)
-        assertEquals(43, BuildConfig.VERSION_CODE)
-        assertEquals("4.1.3-debug", BuildConfig.VERSION_NAME)
+        // Version 4.1.5 (debug)
+        assertEquals(44, BuildConfig.VERSION_CODE)
+        assertEquals("4.1.5-debug", BuildConfig.VERSION_NAME)
 
         // Drawer URL includes version query param and passes bridge whitelist
         val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
-        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.1.3-debug", drawerUrl)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.1.5-debug", drawerUrl)
         assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
         // Width follows min(84vw, 360dp)
@@ -1059,7 +1059,7 @@ class ExampleUnitTest {
         assertEquals("file:///android_asset/menu/home_banner_slide.html", webCfg.HOME_BANNER_SLIDE_URL)
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.HOME_SIDE_SLIDE_URL))
         assertEquals("file:///android_asset/menu/home_side_slide.html", webCfg.HOME_SIDE_SLIDE_URL)
-        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.1.3-debug")))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.1.5-debug")))
         assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))
@@ -2177,5 +2177,56 @@ class ExampleUnitTest {
         assertEquals("1", responder.previewIdForPath(responder.PATH_PREVIEW_APHRODITE_HTML))
         assertEquals("2", responder.previewIdForPath(responder.PATH_PREVIEW_NORMAL_HTML))
         assertEquals(null, responder.previewIdForPath("/loading/unknown.html"))
+    }
+
+    @Test
+    fun `theme html uses unified Pakai button and exits for both theme and loading`() {
+        val themeFile = java.io.File("src/main/assets/menu/theme.html").takeIf { it.exists() }
+            ?: java.io.File("app/src/main/assets/menu/theme.html")
+        val themeHtml = themeFile.readText(Charsets.UTF_8)
+
+        assertEquals(true, themeHtml.contains("""<button class="btn p" id="apply-ld">Pakai</button>"""))
+        assertEquals(true, themeHtml.contains("""<button class="btn p" id="apply">Pakai</button>"""))
+        assertEquals(false, themeHtml.contains("Pakai theme ini"))
+        assertEquals(false, themeHtml.contains("Pakai loading ini"))
+        assertEquals(true, themeHtml.contains("if(!quiet){try{if(window.Android&&Android.onThemeSelected)"))
+        assertEquals(true, themeHtml.contains("Android.setThemeAndExit(m)"))
+        assertEquals(true, themeHtml.contains("Android.exitApp()"))
+        assertEquals(true, themeHtml.contains("window.__aisayaApplyPendingThemeAndExit"))
+        assertEquals(true, themeHtml.contains("window.__aisayaCommitLoadingIfPending"))
+        assertEquals(false, themeHtml.contains("LK+'_html'"))
+    }
+
+    @Test
+    fun `loading storage rejects mismatched current html and falls back to expected id`() {
+        val storage = com.example.data.settings.LoadingStorage
+        val tempDir = java.nio.file.Files.createTempDirectory("loading_mismatch_test_").toFile()
+        try {
+            val loadingSubdir = java.io.File(tempDir, "loading")
+            val normalHtml = """<!doctype html><html><body><video id="vid" data-nama="Normal"></video></body></html>"""
+            val aphroditeHtml = """<!doctype html><html><body><video id="vid" data-nama="Aphrodite"></video></body></html>"""
+
+            assertEquals(true, storage.writeHtmlAtomicallyToDir(loadingSubdir, normalHtml))
+            assertEquals(
+                normalHtml,
+                storage.readHtmlWithFallbackFromDir(loadingSubdir, expectedId = storage.ID_NORMAL) { "APHRODITE_FALLBACK" },
+            )
+            assertEquals(
+                "APHRODITE_FALLBACK",
+                storage.readHtmlWithFallbackFromDir(loadingSubdir, expectedId = storage.ID_APHRODITE) { "APHRODITE_FALLBACK" },
+            )
+
+            assertEquals(true, storage.writeHtmlAtomicallyToDir(loadingSubdir, aphroditeHtml))
+            assertEquals(
+                aphroditeHtml,
+                storage.readHtmlWithFallbackFromDir(loadingSubdir, expectedId = storage.ID_APHRODITE) { "NORMAL_FALLBACK" },
+            )
+            assertEquals(
+                "NORMAL_FALLBACK",
+                storage.readHtmlWithFallbackFromDir(loadingSubdir, expectedId = storage.ID_NORMAL) { "NORMAL_FALLBACK" },
+            )
+        } finally {
+            tempDir.deleteRecursively()
+        }
     }
 }
