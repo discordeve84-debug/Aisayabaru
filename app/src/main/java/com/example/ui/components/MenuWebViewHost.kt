@@ -2,16 +2,22 @@ package com.example.ui.components
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import com.example.data.security.MenuWebViewConfig
+import com.example.data.settings.LoadingMediaAssetResponder
+import com.example.data.settings.LoadingRawAudioPlayer
 import com.example.data.settings.LoadingStorage
 import com.example.data.settings.ThemeStorage
 import com.example.data.settings.findActivity
@@ -38,6 +44,9 @@ class MenuAndroidJsBridge(
     private val onLoadingSelectedCallback: (String, String) -> Unit = { _, _ -> },
     private val onGetLoadingIdCallback: () -> String = { LoadingStorage.DEFAULT_ID },
     private val onExitAppCallback: () -> Unit = {},
+    private val onStartLoadingPreviewAudioCallback: (String, Double) -> Unit = { _, _ -> },
+    private val onStopLoadingPreviewAudioCallback: () -> Unit = {},
+    private val onOpenLoadingPreviewCallback: (String) -> Unit = {},
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -138,10 +147,27 @@ class MenuAndroidJsBridge(
     fun exitApp() {
         mainHandler.post { onExitAppCallback() }
     }
+
+    @JavascriptInterface
+    fun startLoadingPreviewAudio(id: String?, positionSeconds: Double) {
+        mainHandler.post { onStartLoadingPreviewAudioCallback(id.orEmpty(), positionSeconds) }
+    }
+
+    @JavascriptInterface
+    fun stopLoadingPreviewAudio() {
+        mainHandler.post { onStopLoadingPreviewAudioCallback() }
+    }
+
+    @JavascriptInterface
+    fun openLoadingPreview(id: String?) {
+        mainHandler.post { onOpenLoadingPreviewCallback(id.orEmpty()) }
+    }
 }
 
 class MenuWebViewController {
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val previewAudioPlayer = LoadingRawAudioPlayer()
+    private var videoPosterBitmap: Bitmap? = null
     private var webView: WebView? = null
     private var attachedBridge: MenuAndroidJsBridge? = null
     private var loadedUrl: String? = null
@@ -166,6 +192,7 @@ class MenuWebViewController {
     var onNavigateAction: (String) -> Unit = {}
     var onOpenDashboardAction: (String) -> Unit = {}
     var onThemeSelectedAction: (String) -> Unit = {}
+    var onOpenLoadingPreviewAction: (String) -> Unit = {}
 
     private fun buildSyncThemeScript(modeId: String): String {
         val quoted = org.json.JSONObject.quote(modeId)
@@ -180,6 +207,25 @@ class MenuWebViewController {
 
     fun syncLoadingPrefs(loadingId: String, loadingName: String) {
         evaluateJs(buildSyncLoadingScript(loadingId, loadingName))
+    }
+
+    fun stopLoadingPreview() {
+        previewAudioPlayer.stop()
+        val closePreviewScript =
+            "try{var p=document.getElementById('pv'),x=document.getElementById('pv-x');if(p&&!p.hidden&&x){x.click();}}catch(e){}"
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            val wv = webView
+            if (wv != null && isPageReady) {
+                wv.evaluateJavascript(closePreviewScript, null)
+            }
+        } else {
+            mainHandler.post {
+                val wv = webView
+                if (wv != null && isPageReady) {
+                    wv.evaluateJavascript(closePreviewScript, null)
+                }
+            }
+        }
     }
 
     fun syncTheme(modeId: String) {
@@ -315,13 +361,28 @@ class MenuWebViewController {
             },
             onGetLoadingIdCallback = { LoadingStorage.getLoadingId(appContext) },
             onExitAppCallback = {
+                previewAudioPlayer.stop()
                 synchronized(LoadingStorage.writeLock) {
                     (hostActivity ?: context.findActivity())?.finishAndRemoveTask()
                     android.os.Process.killProcess(android.os.Process.myPid())
                 }
             },
+            onStartLoadingPreviewAudioCallback = { id, positionSeconds ->
+                previewAudioPlayer.start(appContext, id, positionSeconds)
+            },
+            onStopLoadingPreviewAudioCallback = {
+                previewAudioPlayer.stop()
+            },
+            onOpenLoadingPreviewCallback = { id ->
+                previewAudioPlayer.stop()
+                onOpenLoadingPreviewAction(id)
+            },
         )
         attachedBridge = bridge
+
+        val posterBitmap = videoPosterBitmap ?: Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.parseColor("#12060F"))
+        }.also { videoPosterBitmap = it }
 
         val wv = WebView(context).apply {
             setBackgroundColor(Color.TRANSPARENT)
@@ -350,12 +411,28 @@ class MenuWebViewController {
 
             addJavascriptInterface(bridge, "Android")
 
+            webChromeClient = object : WebChromeClient() {
+                override fun getDefaultVideoPoster(): Bitmap = posterBitmap
+            }
+
             webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                ): WebResourceResponse? {
+                    return LoadingMediaAssetResponder.tryIntercept(appContext, request)
+                        ?: super.shouldInterceptRequest(view, request)
+                }
+
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
                     request: WebResourceRequest?,
                 ): Boolean {
-                    val reqUrl = request?.url?.toString()
+                    val reqUri = request?.url
+                    val reqUrl = reqUri?.toString()
+                    if (LoadingMediaAssetResponder.isMediaStreamUrl(reqUri)) {
+                        return false
+                    }
                     if (request?.isForMainFrame == false && reqUrl == "about:srcdoc") {
                         return false
                     }
@@ -364,6 +441,10 @@ class MenuWebViewController {
 
                 @Deprecated("Deprecated in Java")
                 override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                    val parsed = url?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                    if (LoadingMediaAssetResponder.isMediaStreamUrl(parsed)) {
+                        return false
+                    }
                     return !MenuWebViewConfig.isAllowedBridgeUrl(url)
                 }
 
@@ -408,6 +489,7 @@ class MenuWebViewController {
     }
 
     fun destroy() {
+        previewAudioPlayer.release()
         mainHandler.removeCallbacksAndMessages(null)
         pendingScripts.clear()
         desiredThemeId = null
@@ -422,5 +504,9 @@ class MenuWebViewController {
             wv.stopLoading()
             wv.destroy()
         }
+        videoPosterBitmap?.let { bmp ->
+            if (!bmp.isRecycled) bmp.recycle()
+        }
+        videoPosterBitmap = null
     }
 }

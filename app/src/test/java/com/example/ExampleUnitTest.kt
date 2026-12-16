@@ -955,13 +955,13 @@ class ExampleUnitTest {
     fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 4.1.0 (debug)
-        assertEquals(42, BuildConfig.VERSION_CODE)
-        assertEquals("4.1.0-debug", BuildConfig.VERSION_NAME)
+        // Version 4.1.3 (debug)
+        assertEquals(43, BuildConfig.VERSION_CODE)
+        assertEquals("4.1.3-debug", BuildConfig.VERSION_NAME)
 
         // Drawer URL includes version query param and passes bridge whitelist
         val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
-        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.1.0-debug", drawerUrl)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.1.3-debug", drawerUrl)
         assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
         // Width follows min(84vw, 360dp)
@@ -1059,7 +1059,7 @@ class ExampleUnitTest {
         assertEquals("file:///android_asset/menu/home_banner_slide.html", webCfg.HOME_BANNER_SLIDE_URL)
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.HOME_SIDE_SLIDE_URL))
         assertEquals("file:///android_asset/menu/home_side_slide.html", webCfg.HOME_SIDE_SLIDE_URL)
-        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.1.0-debug")))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.1.3-debug")))
         assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))
@@ -2107,12 +2107,75 @@ class ExampleUnitTest {
             tempDir.deleteRecursively()
         }
 
-        // 5. Cold start gate requires BOTH menu ready & onLoadingDone, or 15s timeout
-        assertEquals(15_000L, gate.WATCHDOG_TIMEOUT_MS)
+        // 5. Cold start gate requires BOTH menu ready & onLoadingDone, or 25s watchdog timeout (allows full 10s video + init)
+        assertEquals(25_000L, gate.WATCHDOG_TIMEOUT_MS)
         assertEquals(false, gate.shouldCompleteSplash(isMenuReady = false, isLoadingDone = false, timedOut = false))
         assertEquals(false, gate.shouldCompleteSplash(isMenuReady = true, isLoadingDone = false, timedOut = false))
         assertEquals(false, gate.shouldCompleteSplash(isMenuReady = false, isLoadingDone = true, timedOut = false))
         assertEquals(true, gate.shouldCompleteSplash(isMenuReady = true, isLoadingDone = true, timedOut = false))
         assertEquals(true, gate.shouldCompleteSplash(isMenuReady = false, isLoadingDone = false, timedOut = true))
+
+        // 6. 10s HD video with audio stream mapping, HTTP Range parsing, and HTML rewriting
+        val responder = com.example.data.settings.LoadingMediaAssetResponder
+        assertEquals(responder.URL_APHRODITE_MP4, responder.streamUrlForId("1"))
+        assertEquals(responder.URL_NORMAL_MP4, responder.streamUrlForId("2"))
+        assertEquals(R.raw.video_loading_aphrodite, responder.rawResForId("1"))
+        assertEquals(R.raw.video_loading, responder.rawResForId("2"))
+        assertEquals(R.raw.video_loading_aphrodite, responder.rawResForPath(responder.PATH_APHRODITE_MP4))
+        assertEquals(R.raw.video_loading, responder.rawResForPath(responder.PATH_NORMAL_MP4))
+        assertEquals(null, responder.rawResForPath("/raw/other.mp4"))
+
+        assertEquals(
+            com.example.data.settings.ParsedByteRange.FullContent,
+            responder.parseByteRangeHeader(null, 10_000L),
+        )
+        assertEquals(
+            com.example.data.settings.ParsedByteRange.Partial(
+                com.example.data.settings.ByteRangeSlice(0L, 9_999L, 10_000L),
+            ),
+            responder.parseByteRangeHeader("bytes=0-", 10_000L),
+        )
+        assertEquals(
+            com.example.data.settings.ParsedByteRange.Partial(
+                com.example.data.settings.ByteRangeSlice(100L, 499L, 10_000L),
+            ),
+            responder.parseByteRangeHeader("bytes=100-499", 10_000L),
+        )
+        assertEquals(
+            com.example.data.settings.ParsedByteRange.Partial(
+                com.example.data.settings.ByteRangeSlice(9_500L, 9_999L, 10_000L),
+            ),
+            responder.parseByteRangeHeader("bytes=-500", 10_000L),
+        )
+        assertEquals(
+            com.example.data.settings.ParsedByteRange.Unsatisfiable,
+            responder.parseByteRangeHeader("bytes=10000-10050", 10_000L),
+        )
+        assertEquals(
+            com.example.data.settings.ParsedByteRange.Unsatisfiable,
+            responder.parseByteRangeHeader("bytes=500-100", 10_000L),
+        )
+
+        val rawAphroditeHtml = """<!doctype html><html><body><svg viewBox="40 40 1000 232"></svg><video id="vid" data-nama="Aphrodite" muted playsinline src="data:video/mp4;base64,AAAA"></video></body></html>"""
+        val playableAphrodite = storage.preparePlayableHtml("1", rawAphroditeHtml)
+        assertEquals(true, playableAphrodite.contains(responder.URL_APHRODITE_MP4))
+        assertEquals(false, playableAphrodite.contains("data:video/mp4;base64"))
+        assertEquals(false, Regex("""<video\b[^>]*\bmuted\b""").containsMatchIn(playableAphrodite))
+        assertEquals(true, playableAphrodite.contains("Android.onNeedAudioFallback"))
+        assertEquals(true, playableAphrodite.contains("""viewBox="16 40 960 232""""))
+        assertEquals(false, playableAphrodite.contains("""viewBox="40 40 1000 232""""))
+
+        val rawNormalHtml = """<!doctype html><html><body><svg viewBox="40 40 1000 232"></svg><video id="vid" data-nama="Normal" muted playsinline src="data:video/mp4;base64,BBBB"></video></body></html>"""
+        val playableNormal = storage.preparePlayableHtml("2", rawNormalHtml)
+        assertEquals(true, playableNormal.contains(responder.URL_NORMAL_MP4))
+        assertEquals(false, playableNormal.contains("data:video/mp4;base64"))
+        assertEquals(false, Regex("""<video\b[^>]*\bmuted\b""").containsMatchIn(playableNormal))
+        assertEquals(true, playableNormal.contains("""viewBox="16 40 960 232""""))
+        assertEquals("1", storage.detectLoadingIdFromHtml(rawAphroditeHtml))
+        assertEquals("2", storage.detectLoadingIdFromHtml(rawNormalHtml))
+
+        assertEquals("1", responder.previewIdForPath(responder.PATH_PREVIEW_APHRODITE_HTML))
+        assertEquals("2", responder.previewIdForPath(responder.PATH_PREVIEW_NORMAL_HTML))
+        assertEquals(null, responder.previewIdForPath("/loading/unknown.html"))
     }
 }

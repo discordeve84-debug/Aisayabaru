@@ -35,15 +35,31 @@ fun ThemeScreen(
     BackHandler(onBack = onBackClick)
 
     var pageReady by remember(controller) { mutableStateOf(false) }
+    var previewLoadingId by remember(controller) { mutableStateOf<String?>(null) }
 
-    DisposableEffect(controller) {
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+
+    DisposableEffect(controller, lifecycleOwner) {
         controller.onOpenDrawerAction = onMenuClick
         controller.onGoBackAction = onBackClick
         controller.onThemeSelectedAction = onThemeSelected
+        controller.onOpenLoadingPreviewAction = { rawId ->
+            previewLoadingId = LoadingStorage.normalizeIdOrNull(rawId) ?: LoadingStorage.ID_NORMAL
+        }
         controller.setOnPageReadyListener {
             pageReady = true
         }
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) {
+                controller.stopLoadingPreview()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            previewLoadingId = null
+            controller.onOpenLoadingPreviewAction = {}
+            controller.stopLoadingPreview()
             controller.setOnPageReadyListener(null)
         }
     }
@@ -71,28 +87,41 @@ fun ThemeScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF12060F))
-            .statusBarsPadding()
-            .navigationBarsPadding(),
+            .background(Color(0xFF12060F)),
     ) {
-        AndroidView(
-            factory = { ctx ->
-                controller.obtainWebView(
-                    context = ctx,
-                    targetUrl = targetUrl,
-                ).apply {
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                    )
-                }
-            },
-            update = { _ ->
-                controller.ensureUrl(targetUrl)
-            },
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .testTag("theme_webview"),
-        )
+                .statusBarsPadding()
+                .navigationBarsPadding(),
+        ) {
+            AndroidView(
+                factory = { ctx ->
+                    controller.obtainWebView(
+                        context = ctx,
+                        targetUrl = targetUrl,
+                    ).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        )
+                    }
+                },
+                update = { _ ->
+                    controller.ensureUrl(targetUrl)
+                },
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("theme_webview"),
+            )
+        }
+
+        val activePreviewId = previewLoadingId
+        if (activePreviewId != null) {
+            LoadingPreviewWebOverlay(
+                loadingId = activePreviewId,
+                onClose = { previewLoadingId = null },
+            )
+        }
     }
 }

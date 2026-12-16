@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.aisaya.kfkx9r"
     minSdk = 24
     targetSdk = 36
-    versionCode = 42
-    versionName = "4.1.0"
+    versionCode = 43
+    versionName = "4.1.3"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
@@ -65,6 +65,7 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
+  androidResources { noCompress += listOf("mp4") }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true

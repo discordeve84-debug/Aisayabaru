@@ -155,4 +155,88 @@ object LoadingStorage {
         }
         return fallbackProvider()
     }
+
+    private val VIDEO_TAG_REGEX = Regex("(?is)<video\\b([^>]*)>")
+    private val MUTED_ATTR_REGEX = Regex("(?i)\\s+muted(?:\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s>]+))?")
+    private val SRC_ATTR_REGEX = Regex("(?is)\\s+src\\s*=\\s*(?:\"[^\"]*\"|'[^']*'|[^\\s>]+)")
+
+    fun detectLoadingIdFromHtml(rawHtml: String, defaultId: String = DEFAULT_ID): String {
+        val byDataNama = Regex("(?i)data-nama\\s*=\\s*[\"']([^\"']+)[\"']").find(rawHtml)?.groupValues?.getOrNull(1)
+        if (byDataNama.equals("Aphrodite", ignoreCase = true) ||
+            rawHtml.contains("Loading Aphrodite", ignoreCase = true) ||
+            rawHtml.contains("nama:'Aphrodite'", ignoreCase = true)
+        ) {
+            return ID_APHRODITE
+        }
+        if (byDataNama.equals("Normal", ignoreCase = true) ||
+            rawHtml.contains("nama:'Normal'", ignoreCase = true)
+        ) {
+            return ID_NORMAL
+        }
+        return normalizeIdOrNull(defaultId) ?: DEFAULT_ID
+    }
+
+    fun preparePlayableHtml(rawId: String?, rawHtml: String): String {
+        val effectiveId = normalizeIdOrNull(rawId) ?: detectLoadingIdFromHtml(rawHtml)
+        val streamUrl = LoadingMediaAssetResponder.streamUrlForId(effectiveId)
+
+        var updated = VIDEO_TAG_REGEX.replace(rawHtml) { match ->
+            val attrsWithoutMutedOrSrc = match.groupValues[1]
+                .replace(MUTED_ATTR_REGEX, "")
+                .replace(SRC_ATTR_REGEX, "")
+                .trim()
+            val prefix = if (attrsWithoutMutedOrSrc.isEmpty()) "" else " $attrsWithoutMutedOrSrc"
+            "<video$prefix src=\"$streamUrl\">"
+        }.replace("viewBox=\"40 40 1000 232\"", "viewBox=\"16 40 960 232\"")
+            .replace("Android.onLoadingDone()", "(window.__aisayaDone?window.__aisayaDone():Android.onLoadingDone())")
+
+        val audioUnlockScript = buildString {
+            append("<script>(function(){")
+            append("var v=document.getElementById('vid');")
+            append("var playStartedAt=0;var doneTimer=null;var firedDone=false;")
+            append("var canFinishNow=function(){")
+            append("if(!v||v.error)return true;")
+            append("var elapsed=playStartedAt>0?(performance.now()-playStartedAt):0;")
+            append("var hasDur=v.duration&&isFinite(v.duration)&&v.duration>=9.5;")
+            append("if(v.ended&&(elapsed>=9800||hasDur))return true;")
+            append("if(hasDur&&v.currentTime>=v.duration-0.08&&elapsed>=9800)return true;")
+            append("return false;};")
+            append("window.__aisayaDone=function(){")
+            append("if(firedDone)return;")
+            append("var callNative=function(){try{if(window.Android&&Android.onLoadingDone)Android.onLoadingDone();}catch(e){}};")
+            append("if(canFinishNow()){firedDone=true;callNative();return;}")
+            append("var waitDone=function(){if(firedDone)return;if(canFinishNow()||performance.now()-(playStartedAt||performance.now())>=12500){firedDone=true;callNative();}else{doneTimer=setTimeout(waitDone,250);}};")
+            append("if(v){v.addEventListener('ended',function(){if(!firedDone){setTimeout(function(){if(!firedDone){firedDone=true;callNative();}},300);}},{once:true});}")
+            append("if(!doneTimer)doneTimer=setTimeout(waitDone,250);};")
+            append("if(!v)return;")
+            append("v.muted=false;v.defaultMuted=false;v.volume=1;v.loop=false;")
+            append("var origPlay=v.play.bind(v);")
+            append("v.addEventListener('playing',function(){if(!playStartedAt)playStartedAt=performance.now();});")
+            append("v.play=function(){")
+            append("v.muted=false;v.defaultMuted=false;v.volume=1;v.loop=false;")
+            append("if(doneTimer){clearTimeout(doneTimer);doneTimer=null;}")
+            append("if(v.currentTime<0.1){playStartedAt=0;firedDone=false;}")
+            append("var p=origPlay();")
+            append("if(p&&typeof p.catch==='function'){return p.catch(function(){")
+            append("v.muted=true;")
+            append("try{if(window.Android&&Android.onNeedAudioFallback)Android.onNeedAudioFallback(\"")
+            append(effectiveId)
+            append("\",Number(v.currentTime)||0);}catch(e){}")
+            append("return origPlay();")
+            append("});}return p;};")
+            append("v.addEventListener('ended',function(){try{if(window.Android&&Android.onVideoAudioEnded)Android.onVideoAudioEnded();}catch(e){}});")
+            append("})();</script>")
+        }
+
+        updated = when {
+            updated.contains("</video>", ignoreCase = true) -> {
+                updated.replaceFirst(Regex("(?i)</video>"), "</video>$audioUnlockScript")
+            }
+            updated.contains("</body>", ignoreCase = true) -> {
+                updated.replaceFirst(Regex("(?i)</body>"), "$audioUnlockScript</body>")
+            }
+            else -> updated + audioUnlockScript
+        }
+        return updated
+    }
 }
