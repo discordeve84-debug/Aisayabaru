@@ -50,6 +50,7 @@ jobs:
 
       - name: Build APK
         run: |
+          rm -rf app/build/outputs/apk
           if [ -f gradlew ]; then
             chmod +x gradlew
             ./gradlew assembleDebug
@@ -68,6 +69,13 @@ jobs:
 
           if [ -z "$APK" ]; then
             echo "APK tidak ditemukan!"
+            exit 1
+          fi
+
+          APK_BYTES=$(stat -c%s "$APK")
+          echo "Ukuran APK: $APK_BYTES bytes ($(numfmt --to=iec-i --suffix=B "$APK_BYTES"))"
+          if [ "$APK_BYTES" -ge 104857600 ]; then
+            echo "Ukuran APK melebihi batas 100 MiB GitHub!"
             exit 1
           fi
 
