@@ -16,8 +16,8 @@ android {
     applicationId = "com.aistudio.aisaya.kfkx9r"
     minSdk = 24
     targetSdk = 36
-    versionCode = 44
-    versionName = "4.1.5"
+    versionCode = 46
+    versionName = "4.1.7"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

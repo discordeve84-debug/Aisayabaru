@@ -136,6 +136,8 @@ object LoadingMediaAssetResponder {
             )
         }
 
+        val isHeadRequest = request.method.equals("HEAD", ignoreCase = true)
+
         val previewId = previewIdForPath(url.path)
         if (previewId != null) {
             val rawHtml = runCatching {
@@ -159,7 +161,7 @@ object LoadingMediaAssetResponder {
                 200,
                 "OK",
                 headers,
-                ByteArrayInputStream(playableBytes),
+                if (isHeadRequest) ByteArrayInputStream(ByteArray(0)) else ByteArrayInputStream(playableBytes),
             )
         }
 
@@ -167,7 +169,7 @@ object LoadingMediaAssetResponder {
 
         val afd = runCatching { context.resources.openRawResourceFd(resId) }.getOrNull()
         if (afd != null && afd.length > 0L) {
-            return buildAfdResponse(afd, request.requestHeaders, headers)
+            return buildAfdResponse(afd, request.requestHeaders, headers, isHeadRequest)
         }
         runCatching { afd?.close() }
 
@@ -176,13 +178,14 @@ object LoadingMediaAssetResponder {
             context.resources.openRawResource(resId).use { it.readBytes() }
         }.getOrNull() ?: return null
 
-        return buildByteArrayResponse(bytes, request.requestHeaders, headers)
+        return buildByteArrayResponse(bytes, request.requestHeaders, headers, isHeadRequest)
     }
 
     private fun buildAfdResponse(
         afd: AssetFileDescriptor,
         requestHeaders: Map<String, String>?,
         baseHeaders: MutableMap<String, String>,
+        isHeadRequest: Boolean = false,
     ): WebResourceResponse {
         val totalLength = afd.length
         val rangeHeader = findHeaderCaseInsensitive(requestHeaders, "Range")
@@ -201,6 +204,18 @@ object LoadingMediaAssetResponder {
                 )
             }
             ParsedByteRange.FullContent -> {
+                baseHeaders["Content-Length"] = totalLength.toString()
+                if (isHeadRequest) {
+                    runCatching { afd.close() }
+                    return WebResourceResponse(
+                        MIME_MP4,
+                        null,
+                        200,
+                        "OK",
+                        baseHeaders,
+                        ByteArrayInputStream(ByteArray(0)),
+                    )
+                }
                 val stream = runCatching { openBoundedAfdStream(afd, 0L, totalLength) }.getOrNull()
                 if (stream == null) {
                     runCatching { afd.close() }
@@ -213,7 +228,6 @@ object LoadingMediaAssetResponder {
                         ByteArrayInputStream(ByteArray(0)),
                     )
                 }
-                baseHeaders["Content-Length"] = totalLength.toString()
                 WebResourceResponse(
                     MIME_MP4,
                     null,
@@ -225,6 +239,19 @@ object LoadingMediaAssetResponder {
             }
             is ParsedByteRange.Partial -> {
                 val slice = parsed.slice
+                baseHeaders["Content-Length"] = slice.contentLength.toString()
+                baseHeaders["Content-Range"] = slice.toContentRangeHeader()
+                if (isHeadRequest) {
+                    runCatching { afd.close() }
+                    return WebResourceResponse(
+                        MIME_MP4,
+                        null,
+                        206,
+                        "Partial Content",
+                        baseHeaders,
+                        ByteArrayInputStream(ByteArray(0)),
+                    )
+                }
                 val stream = runCatching {
                     openBoundedAfdStream(afd, slice.start, slice.contentLength)
                 }.getOrNull()
@@ -239,8 +266,6 @@ object LoadingMediaAssetResponder {
                         ByteArrayInputStream(ByteArray(0)),
                     )
                 }
-                baseHeaders["Content-Length"] = slice.contentLength.toString()
-                baseHeaders["Content-Range"] = slice.toContentRangeHeader()
                 WebResourceResponse(
                     MIME_MP4,
                     null,
@@ -257,6 +282,7 @@ object LoadingMediaAssetResponder {
         bytes: ByteArray,
         requestHeaders: Map<String, String>?,
         baseHeaders: MutableMap<String, String>,
+        isHeadRequest: Boolean = false,
     ): WebResourceResponse {
         val totalLength = bytes.size.toLong()
         val rangeHeader = findHeaderCaseInsensitive(requestHeaders, "Range")
@@ -281,7 +307,7 @@ object LoadingMediaAssetResponder {
                     200,
                     "OK",
                     baseHeaders,
-                    ByteArrayInputStream(bytes),
+                    if (isHeadRequest) ByteArrayInputStream(ByteArray(0)) else ByteArrayInputStream(bytes),
                 )
             }
             is ParsedByteRange.Partial -> {
@@ -295,7 +321,7 @@ object LoadingMediaAssetResponder {
                     206,
                     "Partial Content",
                     baseHeaders,
-                    ByteArrayInputStream(bytes, slice.start.toInt(), lenInt),
+                    if (isHeadRequest) ByteArrayInputStream(ByteArray(0)) else ByteArrayInputStream(bytes, slice.start.toInt(), lenInt),
                 )
             }
         }
@@ -334,7 +360,7 @@ object LoadingMediaAssetResponder {
         "Access-Control-Allow-Origin" to "*",
         "Access-Control-Allow-Methods" to "GET, HEAD, OPTIONS",
         "Access-Control-Allow-Headers" to "Range",
-        "Cache-Control" to "no-store",
+        "Cache-Control" to "public, max-age=3600",
     )
 
     private class BoundedAfdInputStream(

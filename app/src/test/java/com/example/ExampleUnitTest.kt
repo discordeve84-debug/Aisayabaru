@@ -955,13 +955,13 @@ class ExampleUnitTest {
     fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 4.1.5 (debug)
-        assertEquals(44, BuildConfig.VERSION_CODE)
-        assertEquals("4.1.5-debug", BuildConfig.VERSION_NAME)
+        // Version 4.1.7 (debug)
+        assertEquals(46, BuildConfig.VERSION_CODE)
+        assertEquals("4.1.7-debug", BuildConfig.VERSION_NAME)
 
         // Drawer URL includes version query param and passes bridge whitelist
         val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
-        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.1.5-debug", drawerUrl)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.1.7-debug", drawerUrl)
         assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
         // Width follows min(84vw, 360dp)
@@ -1059,7 +1059,7 @@ class ExampleUnitTest {
         assertEquals("file:///android_asset/menu/home_banner_slide.html", webCfg.HOME_BANNER_SLIDE_URL)
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.HOME_SIDE_SLIDE_URL))
         assertEquals("file:///android_asset/menu/home_side_slide.html", webCfg.HOME_SIDE_SLIDE_URL)
-        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.1.5-debug")))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.1.7-debug")))
         assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))
@@ -2228,5 +2228,37 @@ class ExampleUnitTest {
         } finally {
             tempDir.deleteRecursively()
         }
+    }
+
+    @Test
+    fun `loading stage prepares native exoplayer sync and html5 fallback for both modes`() {
+        val storage = com.example.data.settings.LoadingStorage
+        val rawAphrodite = """<!doctype html><html><body><div class="frame" id="frame"><video id="vid" data-nama="Aphrodite" muted playsinline src="data:video/mp4;base64,AAAA"></video></div></body></html>"""
+        val rawNormal = """<!doctype html><html><body><div class="frame" id="frame"><video id="vid" data-nama="Normal" muted playsinline src="data:video/mp4;base64,BBBB"></video></div></body></html>"""
+
+        listOf("1" to rawAphrodite, "2" to rawNormal).forEach { (id, raw) ->
+            val html = storage.preparePlayableHtml(id, raw)
+            assertEquals(true, html.contains("Android.isNativeVideoEnabled"))
+            assertEquals(true, html.contains("Android.onNativeVideoStart"))
+            assertEquals(true, html.contains("Android.onNativeFrameRect"))
+            assertEquals(true, html.contains("window.__aisayaNativeTick"))
+            assertEquals(true, html.contains("window.__aisayaFallbackToHtmlVideo"))
+            assertEquals(true, html.contains("Android.onNeedAudioFallback"))
+            assertEquals(true, html.contains("canplay"))
+            assertEquals(true, html.contains("stalled"))
+        }
+
+        assertEquals(
+            true,
+            com.example.ui.screens.NormalizedFrameRect(0.05f, 0.25f, 0.90f, 0.28f, 0.045f).isValid,
+        )
+        assertEquals(
+            false,
+            com.example.ui.screens.NormalizedFrameRect(0f, 0f, 0f, 0.28f, 0.045f).isValid,
+        )
+        assertEquals(
+            false,
+            com.example.ui.screens.NormalizedFrameRect(0.1f, 0.1f, Float.NaN, 0.28f, 0.045f).isValid,
+        )
     }
 }
