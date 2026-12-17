@@ -209,8 +209,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val statsWebController = remember { MenuWebViewController() }
     val roleplayStatsWebController = remember { MenuWebViewController() }
     val githubWebController = remember { MenuWebViewController() }
-    val homeBannerSlideWebController = remember { MenuWebViewController() }
-    val homeSideSlideWebController = remember { MenuWebViewController() }
+    val homeWebController = remember { MenuWebViewController() }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -222,8 +221,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         statsWebController.syncTheme(modeId)
         roleplayStatsWebController.syncTheme(modeId)
         githubWebController.syncTheme(modeId)
-        homeBannerSlideWebController.syncTheme(modeId)
-        homeSideSlideWebController.syncTheme(modeId)
+        homeWebController.syncTheme(modeId)
     }
 
     DisposableEffect(Unit) {
@@ -233,8 +231,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
             statsWebController.destroy()
             roleplayStatsWebController.destroy()
             githubWebController.destroy()
-            homeBannerSlideWebController.destroy()
-            homeSideSlideWebController.destroy()
+            homeWebController.destroy()
         }
     }
 
@@ -547,8 +544,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
             statsWebController.setDrawerBusy(busy)
             roleplayStatsWebController.setDrawerBusy(busy)
             githubWebController.setDrawerBusy(busy)
-            homeBannerSlideWebController.setDrawerBusy(busy)
-            homeSideSlideWebController.setDrawerBusy(busy)
+            homeWebController.setDrawerBusy(busy)
         },
         modifier = Modifier.fillMaxSize(),
     ) {
@@ -601,8 +597,7 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                 routerStatus = routerStatus,
                                 termuxPermissionDenied = termuxPermissionDenied,
                                 termuxErrorMessage = termuxErrorMessage,
-                                bannerSlideController = homeBannerSlideWebController,
-                                sideSlideController = homeSideSlideWebController,
+                                homeController = homeWebController,
                                 onMenuClick = openDrawer,
                                 onOpenAppInfo = {
                                     suppressNextBackgroundAutoStop = true
@@ -615,7 +610,6 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                     }
                                 },
                                 onCheckStatus = { viewModel.checkRouterStatus() },
-                                onStartChat = { navigateToTab(Routes.CHAT) },
                                 onOpenLastUsedMenu = openLastUsedMenu,
                                 onOpenHoroscopeSettings = {
                                     scrollSettingsToHoroscope = true
@@ -623,6 +617,9 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                                 },
                                 onSaveCountdown = { cardIndex, name, year, month, day, hour, minute, repeatYearly ->
                                     viewModel.saveCountdown(cardIndex, name, year, month, day, hour, minute, repeatYearly)
+                                },
+                                onBeforeLaunchTermux = {
+                                    suppressNextBackgroundAutoStop = true
                                 },
                                 pauseBackgroundUpdates = isDrawerOpen,
                             )

@@ -1,10 +1,18 @@
 package com.example.ui.components
 
+import android.Manifest
 import android.annotation.SuppressLint
+import android.app.Activity
 import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.View
@@ -15,14 +23,21 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.core.content.ContextCompat
+import androidx.core.location.LocationManagerCompat
 import com.example.data.security.MenuWebViewConfig
 import com.example.data.settings.AppExitHelper
+import com.example.data.settings.HomeThemeAssetResponder
 import com.example.data.settings.LoadingMediaAssetResponder
 import com.example.data.settings.LoadingRawAudioPlayer
 import com.example.data.settings.LoadingStorage
 import com.example.data.settings.ThemeStorage
 import com.example.data.settings.findActivity
 import java.lang.ref.WeakReference
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.Locale
 
 class MenuAndroidJsBridge(
     private val onOpenDrawer: () -> Unit = {},
@@ -49,6 +64,13 @@ class MenuAndroidJsBridge(
     private val onStartLoadingPreviewAudioCallback: (String, Double) -> Unit = { _, _ -> },
     private val onStopLoadingPreviewAudioCallback: () -> Unit = {},
     private val onOpenLoadingPreviewCallback: (String) -> Unit = {},
+    private val onCheckRouterStatus: () -> Unit = {},
+    private val onEditCountdown: (Int) -> Unit = {},
+    private val onOpenRecentMenu: (String) -> Unit = {},
+    private val onOpenHoroscopeSettings: () -> Unit = {},
+    private val onBeforeLaunchTermux: () -> Unit = {},
+    private val webViewProvider: () -> WebView? = { null },
+    private val hostActivityProvider: () -> Activity? = { null },
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -162,6 +184,205 @@ class MenuAndroidJsBridge(
     fun openLoadingPreview(id: String?) {
         mainHandler.post { onOpenLoadingPreviewCallback(id.orEmpty()) }
     }
+
+    @JavascriptInterface
+    fun checkRouterStatus() {
+        mainHandler.post { onCheckRouterStatus() }
+    }
+
+    @JavascriptInterface
+    fun editCountdown(cardIndex: Int) {
+        mainHandler.post { onEditCountdown(cardIndex) }
+    }
+
+    @JavascriptInterface
+    fun openRecentMenu(menuId: String?) {
+        mainHandler.post { onOpenRecentMenu(menuId.orEmpty()) }
+    }
+
+    @JavascriptInterface
+    fun openHoroscopeSettings() {
+        mainHandler.post { onOpenHoroscopeSettings() }
+    }
+
+    @SuppressLint("MissingPermission")
+    @JavascriptInterface
+    fun cekLokasi() {
+        val wv = webViewProvider() ?: return
+        wv.post {
+            val currentWv = webViewProvider() ?: return@post
+            val c = currentWv.context
+            fun kirim(teks: String) {
+                currentWv.post {
+                    currentWv.evaluateJavascript(
+                        "window.setLokasi && window.setLokasi(" +
+                            org.json.JSONObject.quote(teks) + ")",
+                        null,
+                    )
+                }
+            }
+            val izinCoarse = Manifest.permission.ACCESS_COARSE_LOCATION
+            val izinFine = Manifest.permission.ACCESS_FINE_LOCATION
+            val hasCoarse = ContextCompat.checkSelfPermission(c, izinCoarse) == PackageManager.PERMISSION_GRANTED
+            val hasFine = ContextCompat.checkSelfPermission(c, izinFine) == PackageManager.PERMISSION_GRANTED
+            if (!hasCoarse && !hasFine) {
+                val act = hostActivityProvider() ?: c.findActivity()
+                act?.requestPermissions(arrayOf(izinCoarse), 2)
+                kirim("Izinkan lokasi, lalu ketuk lagi")
+                return@post
+            }
+            val lm = c.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+            if (lm == null) {
+                kirim("Lokasi tidak tersedia")
+                return@post
+            }
+            fun tampil(l: Location?) {
+                if (l == null) {
+                    kirim("Lokasi tidak tersedia")
+                    return
+                }
+                Thread {
+                    val nama = try {
+                        @Suppress("DEPRECATION")
+                        val a = Geocoder(
+                            c.applicationContext,
+                            Locale.Builder().setLanguage("id").setRegion("ID").build(),
+                        ).getFromLocation(l.latitude, l.longitude, 1)?.firstOrNull()
+                        listOfNotNull(
+                            a?.subAdminArea?.takeIf { it.isNotBlank() }
+                                ?: a?.locality?.takeIf { it.isNotBlank() },
+                            a?.adminArea?.takeIf { it.isNotBlank() },
+                        ).distinct().joinToString(", ")
+                    } catch (_: Exception) {
+                        ""
+                    }
+                    kirim(
+                        nama.ifEmpty {
+                            String.format(Locale.US, "%.3f, %.3f", l.latitude, l.longitude)
+                        },
+                    )
+                }.start()
+            }
+
+            val networkEnabled = runCatching {
+                lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER)
+            }.getOrDefault(false)
+            val fusedEnabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && runCatching {
+                lm.isProviderEnabled(LocationManager.FUSED_PROVIDER)
+            }.getOrDefault(false)
+            val gpsEnabled = hasFine && runCatching {
+                lm.isProviderEnabled(LocationManager.GPS_PROVIDER)
+            }.getOrDefault(false)
+            val locationEnabled = runCatching {
+                LocationManagerCompat.isLocationEnabled(lm)
+            }.getOrDefault(networkEnabled || fusedEnabled || gpsEnabled)
+
+            if (!locationEnabled || (!networkEnabled && !fusedEnabled && !gpsEnabled)) {
+                kirim("Aktifkan lokasi HP")
+                return@post
+            }
+
+            val provider = when {
+                networkEnabled -> LocationManager.NETWORK_PROVIDER
+                fusedEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> LocationManager.FUSED_PROVIDER
+                else -> LocationManager.GPS_PROVIDER
+            }
+
+            fun fallbackLastKnown(): Location? =
+                runCatching { lm.getLastKnownLocation(provider) }.getOrNull()
+                    ?: runCatching { lm.getLastKnownLocation(LocationManager.NETWORK_PROVIDER) }.getOrNull()
+                    ?: runCatching { lm.getLastKnownLocation(LocationManager.PASSIVE_PROVIDER) }.getOrNull()
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                try {
+                    lm.getCurrentLocation(provider, null, c.mainExecutor) { loc ->
+                        tampil(loc ?: fallbackLastKnown())
+                    }
+                } catch (_: Exception) {
+                    tampil(fallbackLastKnown())
+                }
+            } else {
+                tampil(fallbackLastKnown())
+            }
+        }
+    }
+
+    @JavascriptInterface
+    fun cekVersi9Router() {
+        val wv = webViewProvider() ?: return
+        Thread {
+            val json = try {
+                val c = URL("http://127.0.0.1:20128/api/version")
+                    .openConnection() as HttpURLConnection
+                c.connectTimeout = 3000
+                c.readTimeout = 8000
+                c.inputStream.bufferedReader().use { it.readText() }
+            } catch (_: Exception) {
+                ""
+            }
+            wv.post {
+                val currentWv = webViewProvider() ?: return@post
+                currentWv.evaluateJavascript(
+                    "window.setRouterVersion && window.setRouterVersion(" +
+                        org.json.JSONObject.quote(json) + ")",
+                    null,
+                )
+            }
+        }.start()
+    }
+
+    @JavascriptInterface
+    fun updateRouter() {
+        val wv = webViewProvider() ?: return
+        wv.post {
+            val currentWv = webViewProvider() ?: return@post
+            val act = hostActivityProvider() ?: currentWv.context.findActivity()
+            val c = act ?: currentWv.context
+            val perm = "com.termux.permission.RUN_COMMAND"
+            if (ContextCompat.checkSelfPermission(c, perm) != PackageManager.PERMISSION_GRANTED) {
+                act?.requestPermissions(arrayOf(perm), 1)
+                Toast.makeText(
+                    c,
+                    "Izinkan akses Termux terlebih dahulu, lalu ketuk panah update lagi",
+                    Toast.LENGTH_LONG,
+                ).show()
+                return@post
+            }
+            onBeforeLaunchTermux()
+            try {
+                val run = Intent("com.termux.RUN_COMMAND")
+                    .setClassName("com.termux", "com.termux.app.RunCommandService")
+                    .putExtra(
+                        "com.termux.RUN_COMMAND_PATH",
+                        "/data/data/com.termux/files/usr/bin/bash",
+                    )
+                    .putExtra(
+                        "com.termux.RUN_COMMAND_ARGUMENTS",
+                        arrayOf("-c", "bash ~/cek-update.sh; read -p 'Tekan Enter untuk menutup'"),
+                    )
+                    .putExtra("com.termux.RUN_COMMAND_BACKGROUND", false)
+                    .putExtra("com.termux.RUN_COMMAND_SESSION_ACTION", "0")
+                if (Build.VERSION.SDK_INT >= 26) {
+                    c.startForegroundService(run)
+                } else {
+                    c.startService(run)
+                }
+                c.packageManager.getLaunchIntentForPackage("com.termux")
+                    ?.let { launchIntent ->
+                        if (c !is Activity) {
+                            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        c.startActivity(launchIntent)
+                    }
+            } catch (e: Exception) {
+                Toast.makeText(
+                    c,
+                    "Gagal membuka Termux: ${e.message}",
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+    }
 }
 
 class MenuWebViewController {
@@ -194,6 +415,11 @@ class MenuWebViewController {
     var onOpenDashboardAction: (String) -> Unit = {}
     var onThemeSelectedAction: (String) -> Unit = {}
     var onOpenLoadingPreviewAction: (String) -> Unit = {}
+    var onCheckRouterStatusAction: () -> Unit = {}
+    var onEditCountdownAction: (Int) -> Unit = {}
+    var onOpenRecentMenuAction: (String) -> Unit = {}
+    var onOpenHoroscopeSettingsAction: () -> Unit = {}
+    var onBeforeLaunchTermuxAction: () -> Unit = {}
 
     private fun buildSyncThemeScript(modeId: String): String {
         val quoted = org.json.JSONObject.quote(modeId)
@@ -378,6 +604,13 @@ class MenuWebViewController {
                 previewAudioPlayer.stop()
                 onOpenLoadingPreviewAction(id)
             },
+            onCheckRouterStatus = { onCheckRouterStatusAction() },
+            onEditCountdown = { cardIndex -> onEditCountdownAction(cardIndex) },
+            onOpenRecentMenu = { menuId -> onOpenRecentMenuAction(menuId) },
+            onOpenHoroscopeSettings = { onOpenHoroscopeSettingsAction() },
+            onBeforeLaunchTermux = { onBeforeLaunchTermuxAction() },
+            webViewProvider = { webView },
+            hostActivityProvider = { hostActivityRef?.get() },
         )
         attachedBridge = bridge
 
@@ -420,7 +653,8 @@ class MenuWebViewController {
                     view: WebView?,
                     request: WebResourceRequest?,
                 ): WebResourceResponse? {
-                    return LoadingMediaAssetResponder.tryIntercept(appContext, request)
+                    return HomeThemeAssetResponder.tryIntercept(appContext, request)
+                        ?: LoadingMediaAssetResponder.tryIntercept(appContext, request)
                         ?: super.shouldInterceptRequest(view, request)
                 }
 
@@ -430,7 +664,9 @@ class MenuWebViewController {
                 ): Boolean {
                     val reqUri = request?.url
                     val reqUrl = reqUri?.toString()
-                    if (LoadingMediaAssetResponder.isMediaStreamUrl(reqUri)) {
+                    if (LoadingMediaAssetResponder.isMediaStreamUrl(reqUri) ||
+                        HomeThemeAssetResponder.isHomeThemeAssetUrl(reqUri)
+                    ) {
                         return false
                     }
                     if (request?.isForMainFrame == false && reqUrl == "about:srcdoc") {
@@ -442,7 +678,9 @@ class MenuWebViewController {
                 @Deprecated("Deprecated in Java")
                 override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
                     val parsed = url?.let { runCatching { Uri.parse(it) }.getOrNull() }
-                    if (LoadingMediaAssetResponder.isMediaStreamUrl(parsed)) {
+                    if (LoadingMediaAssetResponder.isMediaStreamUrl(parsed) ||
+                        HomeThemeAssetResponder.isHomeThemeAssetUrl(parsed)
+                    ) {
                         return false
                     }
                     return !MenuWebViewConfig.isAllowedBridgeUrl(url)

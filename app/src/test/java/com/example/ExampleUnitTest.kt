@@ -955,13 +955,13 @@ class ExampleUnitTest {
     fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 4.1.7 (debug)
-        assertEquals(46, BuildConfig.VERSION_CODE)
-        assertEquals("4.1.7-debug", BuildConfig.VERSION_NAME)
+        // Version 4.1.9 (debug)
+        assertEquals(47, BuildConfig.VERSION_CODE)
+        assertEquals("4.1.9-debug", BuildConfig.VERSION_NAME)
 
         // Drawer URL includes version query param and passes bridge whitelist
         val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
-        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.1.7-debug", drawerUrl)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.1.9-debug", drawerUrl)
         assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
         // Width follows min(84vw, 360dp)
@@ -1059,7 +1059,7 @@ class ExampleUnitTest {
         assertEquals("file:///android_asset/menu/home_banner_slide.html", webCfg.HOME_BANNER_SLIDE_URL)
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.HOME_SIDE_SLIDE_URL))
         assertEquals("file:///android_asset/menu/home_side_slide.html", webCfg.HOME_SIDE_SLIDE_URL)
-        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.1.7-debug")))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.1.9-debug")))
         assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))
@@ -2261,4 +2261,56 @@ class ExampleUnitTest {
             com.example.ui.screens.NormalizedFrameRect(0.1f, 0.1f, Float.NaN, 0.28f, 0.045f).isValid,
         )
     }
+
+    @Test
+    fun `home html contains bridges, 17 theme modes, and theme asset extractor works`() {
+        assertEquals(
+            "file:///android_asset/menu/home.html",
+            com.example.data.security.MenuWebViewConfig.HOME_URL,
+        )
+        assertEquals("/home-theme/", com.example.data.settings.HomeThemeAssetResponder.PATH_PREFIX)
+
+        val homeFile = java.io.File("src/main/assets/menu/home.html").takeIf { it.exists() }
+            ?: java.io.File("app/src/main/assets/menu/home.html")
+        val homeHtml = homeFile.readText(Charsets.UTF_8)
+
+        assertEquals(true, homeHtml.contains("window.Android.cekLokasi"))
+        assertEquals(true, homeHtml.contains("window.setLokasi"))
+        assertEquals(true, homeHtml.contains("window.Android.cekVersi9Router"))
+        assertEquals(true, homeHtml.contains("window.setRouterVersion"))
+        assertEquals(true, homeHtml.contains("window.Android.updateRouter"))
+        assertEquals(true, homeHtml.contains("window.HomeSync"))
+        assertEquals(true, homeHtml.contains("setSafeInsets"))
+        assertEquals(true, homeHtml.contains("setRouterStatus"))
+        assertEquals(true, homeHtml.contains("setCountdowns"))
+        assertEquals(true, homeHtml.contains("setRecentMenus"))
+        assertEquals(true, homeHtml.contains("setHoroscope"))
+
+        com.example.data.settings.AppThemeMode.entries.forEach { mode ->
+            assertEquals(
+                true,
+                homeHtml.contains("'${mode.id}'"),
+            )
+        }
+
+        val bannerFile = java.io.File("src/main/assets/menu/home_banner_slide.html").takeIf { it.exists() }
+            ?: java.io.File("app/src/main/assets/menu/home_banner_slide.html")
+        val sideFile = java.io.File("src/main/assets/menu/home_side_slide.html").takeIf { it.exists() }
+            ?: java.io.File("app/src/main/assets/menu/home_side_slide.html")
+
+        listOf("witch", "2", "akademi").forEach { modeId ->
+            val heroSlots = bannerFile.inputStream().use { stream ->
+                com.example.data.settings.HomeThemeAssetResponder.extractModeDataUrisFromStream(stream, modeId)
+            }
+            assertEquals(true, heroSlots["home-hero-1"]?.startsWith("data:image/") == true)
+            assertEquals(true, heroSlots["home-hero-2"]?.startsWith("data:image/") == true)
+
+            val cardSlots = sideFile.inputStream().use { stream ->
+                com.example.data.settings.HomeThemeAssetResponder.extractModeDataUrisFromStream(stream, modeId)
+            }
+            assertEquals(true, cardSlots["home-card-1"]?.startsWith("data:image/") == true)
+            assertEquals(true, cardSlots["home-card-2"]?.startsWith("data:image/") == true)
+        }
+    }
 }
+

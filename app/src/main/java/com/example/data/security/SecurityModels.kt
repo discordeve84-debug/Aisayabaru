@@ -80,6 +80,7 @@ object MenuWebViewConfig {
         "file:///android_asset/menu/statistik_token_roleplay.html?embed=1&transparan=1"
     const val GITHUB_URL = "file:///android_asset/menu/github.html"
     const val THEME_URL = "file:///android_asset/menu/theme.html"
+    const val HOME_URL = "file:///android_asset/menu/home.html"
     const val HOME_BANNER_SLIDE_URL = "file:///android_asset/menu/home_banner_slide.html"
     const val HOME_SIDE_SLIDE_URL = "file:///android_asset/menu/home_side_slide.html"
     const val JAVA_SCRIPT_ENABLED = true
@@ -323,6 +324,15 @@ object MenuWebViewConfig {
     ): String = resolveMenuUrl(
         context = context,
         menuFileName = "theme.html",
+        themeMode = themeMode,
+    )
+
+    fun resolveHomeUrl(
+        context: android.content.Context,
+        themeMode: com.example.data.settings.AppThemeMode,
+    ): String = resolveMenuUrl(
+        context = context,
+        menuFileName = "home.html",
         themeMode = themeMode,
     )
 
