@@ -24,6 +24,15 @@ object ThemeStorage {
     const val MODE_SUSTER = "suster"
     const val MODE_TOMBOY = "tomboy"
     const val MODE_AKADEMI = "akademi"
+    const val MODE_ACHERON = "acheron"
+    const val MODE_CYBERSOLDIER = "cybersoldier"
+    const val MODE_HACHISAKU = "hachisaku"
+    const val MODE_IMPERIAL = "imperial"
+    const val MODE_KAFKA = "kafka"
+    const val MODE_MAID = "maid"
+    const val MODE_MEDEA = "medea"
+    const val MODE_RAIDEN = "raiden"
+    const val MODE_RAMIELLE = "ramielle"
 
     internal const val LEGACY_PREFS_NAME = "ai_saya_theme_prefs"
     internal const val LEGACY_KEY_THEME = "app_theme_mode"
@@ -45,6 +54,15 @@ object ThemeStorage {
         MODE_SUSTER -> MODE_SUSTER
         MODE_TOMBOY -> MODE_TOMBOY
         MODE_AKADEMI -> MODE_AKADEMI
+        MODE_ACHERON -> MODE_ACHERON
+        MODE_CYBERSOLDIER, "cyber soldier", "cyber_soldier" -> MODE_CYBERSOLDIER
+        MODE_HACHISAKU -> MODE_HACHISAKU
+        MODE_IMPERIAL, "imperial elegance", "imperial_elegance" -> MODE_IMPERIAL
+        MODE_KAFKA -> MODE_KAFKA
+        MODE_MAID -> MODE_MAID
+        MODE_MEDEA -> MODE_MEDEA
+        MODE_RAIDEN, "raiden shogun", "raiden_shogun" -> MODE_RAIDEN
+        MODE_RAMIELLE -> MODE_RAMIELLE
         else -> MODE_NORMAL
     }
 
@@ -99,6 +117,15 @@ object ThemeStorage {
         AppThemeMode.SUSTER -> com.example.R.drawable.latar_suster
         AppThemeMode.TOMBOY -> com.example.R.drawable.latar_tomboy
         AppThemeMode.AKADEMI -> com.example.R.drawable.latar_akademi
+        AppThemeMode.ACHERON -> com.example.R.drawable.latar_acheron
+        AppThemeMode.CYBERSOLDIER -> com.example.R.drawable.latar_cybersoldier
+        AppThemeMode.HACHISAKU -> com.example.R.drawable.latar_hachisaku
+        AppThemeMode.IMPERIAL -> com.example.R.drawable.latar_imperial
+        AppThemeMode.KAFKA -> com.example.R.drawable.latar_kafka
+        AppThemeMode.MAID -> com.example.R.drawable.latar_maid
+        AppThemeMode.MEDEA -> com.example.R.drawable.latar_medea
+        AppThemeMode.RAIDEN -> com.example.R.drawable.latar_raiden
+        AppThemeMode.RAMIELLE -> com.example.R.drawable.latar_ramielle
         AppThemeMode.NORMAL -> defaultRes
     }
 
@@ -119,6 +146,15 @@ object ThemeStorage {
         AppThemeMode.SUSTER -> com.example.R.drawable.latar_suster
         AppThemeMode.TOMBOY -> com.example.R.drawable.latar_tomboy
         AppThemeMode.AKADEMI -> com.example.R.drawable.latar_akademi
+        AppThemeMode.ACHERON -> com.example.R.drawable.latar_acheron
+        AppThemeMode.CYBERSOLDIER -> com.example.R.drawable.latar_cybersoldier
+        AppThemeMode.HACHISAKU -> com.example.R.drawable.latar_hachisaku
+        AppThemeMode.IMPERIAL -> com.example.R.drawable.latar_imperial
+        AppThemeMode.KAFKA -> com.example.R.drawable.latar_kafka
+        AppThemeMode.MAID -> com.example.R.drawable.latar_maid
+        AppThemeMode.MEDEA -> com.example.R.drawable.latar_medea
+        AppThemeMode.RAIDEN -> com.example.R.drawable.latar_raiden
+        AppThemeMode.RAMIELLE -> com.example.R.drawable.latar_ramielle
         AppThemeMode.NORMAL -> null
     }
 }

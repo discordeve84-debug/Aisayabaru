@@ -101,6 +101,15 @@ object HomeImagePreloader {
             R.drawable.latar_suster to Size(540, 960),
             R.drawable.latar_tomboy to Size(540, 960),
             R.drawable.latar_akademi to Size(540, 960),
+            R.drawable.latar_acheron to Size(540, 960),
+            R.drawable.latar_cybersoldier to Size(540, 960),
+            R.drawable.latar_hachisaku to Size(540, 960),
+            R.drawable.latar_imperial to Size(540, 960),
+            R.drawable.latar_kafka to Size(540, 960),
+            R.drawable.latar_maid to Size(540, 960),
+            R.drawable.latar_medea to Size(540, 960),
+            R.drawable.latar_raiden to Size(540, 960),
+            R.drawable.latar_ramielle to Size(540, 960),
         )
         targets.forEach { (resId, targetSize) ->
             loader.enqueue(

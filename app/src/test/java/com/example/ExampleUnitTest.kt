@@ -955,13 +955,13 @@ class ExampleUnitTest {
     fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 4.1.9 (debug)
-        assertEquals(47, BuildConfig.VERSION_CODE)
-        assertEquals("4.1.9-debug", BuildConfig.VERSION_NAME)
+        // Version 4.2.0 (debug)
+        assertEquals(48, BuildConfig.VERSION_CODE)
+        assertEquals("4.2.0-debug", BuildConfig.VERSION_NAME)
 
         // Drawer URL includes version query param and passes bridge whitelist
         val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
-        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.1.9-debug", drawerUrl)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.2.0-debug", drawerUrl)
         assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
         // Width follows min(84vw, 360dp)
@@ -1059,7 +1059,7 @@ class ExampleUnitTest {
         assertEquals("file:///android_asset/menu/home_banner_slide.html", webCfg.HOME_BANNER_SLIDE_URL)
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.HOME_SIDE_SLIDE_URL))
         assertEquals("file:///android_asset/menu/home_side_slide.html", webCfg.HOME_SIDE_SLIDE_URL)
-        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.1.9-debug")))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.2.0-debug")))
         assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))
@@ -1744,6 +1744,55 @@ class ExampleUnitTest {
             com.example.data.settings.AppThemeMode.fromId("  AkAdEmI "),
         )
         assertEquals(
+            com.example.data.settings.AppThemeMode.ACHERON,
+            com.example.data.settings.AppThemeMode.fromId("  AcHeRoN "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.CYBERSOLDIER,
+            com.example.data.settings.AppThemeMode.fromId("  CyBeRsOlDiEr "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.CYBERSOLDIER,
+            com.example.data.settings.AppThemeMode.fromId("cyber soldier"),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.HACHISAKU,
+            com.example.data.settings.AppThemeMode.fromId("  HaChIsAkU "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.IMPERIAL,
+            com.example.data.settings.AppThemeMode.fromId("  ImPeRiAl "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.IMPERIAL,
+            com.example.data.settings.AppThemeMode.fromId("imperial elegance"),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.KAFKA,
+            com.example.data.settings.AppThemeMode.fromId("  KaFkA "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.MAID,
+            com.example.data.settings.AppThemeMode.fromId("  MaId "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.MEDEA,
+            com.example.data.settings.AppThemeMode.fromId("  MeDeA "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.RAIDEN,
+            com.example.data.settings.AppThemeMode.fromId("  RaIdEn "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.RAIDEN,
+            com.example.data.settings.AppThemeMode.fromId("raiden shogun"),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.RAMIELLE,
+            com.example.data.settings.AppThemeMode.fromId("  RaMiElLe "),
+        )
+        assertEquals(26, com.example.data.settings.AppThemeMode.entries.size)
+        assertEquals(
             com.example.data.settings.LastUsedMenu.THEME,
             com.example.data.settings.LastUsedMenu.fromId("theme"),
         )
@@ -1783,6 +1832,15 @@ class ExampleUnitTest {
         assertEquals("suster", com.example.data.settings.ThemeStorage.normalizeMode("  Suster "))
         assertEquals("tomboy", com.example.data.settings.ThemeStorage.normalizeMode("  Tomboy "))
         assertEquals("akademi", com.example.data.settings.ThemeStorage.normalizeMode("  Akademi "))
+        assertEquals("acheron", com.example.data.settings.ThemeStorage.normalizeMode("  Acheron "))
+        assertEquals("cybersoldier", com.example.data.settings.ThemeStorage.normalizeMode("cyber soldier"))
+        assertEquals("hachisaku", com.example.data.settings.ThemeStorage.normalizeMode("  Hachisaku "))
+        assertEquals("imperial", com.example.data.settings.ThemeStorage.normalizeMode("imperial elegance"))
+        assertEquals("kafka", com.example.data.settings.ThemeStorage.normalizeMode("  Kafka "))
+        assertEquals("maid", com.example.data.settings.ThemeStorage.normalizeMode("  Maid "))
+        assertEquals("medea", com.example.data.settings.ThemeStorage.normalizeMode("  Medea "))
+        assertEquals("raiden", com.example.data.settings.ThemeStorage.normalizeMode("raiden shogun"))
+        assertEquals("ramielle", com.example.data.settings.ThemeStorage.normalizeMode("  Ramielle "))
         assertEquals(
             R.drawable.latar_bikini,
             com.example.data.settings.ThemeStorage.wallpaperOrDefault(
@@ -1892,6 +1950,69 @@ class ExampleUnitTest {
             R.drawable.latar_akademi,
             com.example.data.settings.ThemeStorage.wallpaperOrDefault(
                 com.example.data.settings.AppThemeMode.AKADEMI,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_acheron,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.ACHERON,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_cybersoldier,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.CYBERSOLDIER,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_hachisaku,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.HACHISAKU,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_imperial,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.IMPERIAL,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_kafka,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.KAFKA,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_maid,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.MAID,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_medea,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.MEDEA,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_raiden,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.RAIDEN,
+                R.drawable.latar_halaman,
+            ),
+        )
+        assertEquals(
+            R.drawable.latar_ramielle,
+            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                com.example.data.settings.AppThemeMode.RAMIELLE,
                 R.drawable.latar_halaman,
             ),
         )
@@ -2195,6 +2316,12 @@ class ExampleUnitTest {
         assertEquals(true, themeHtml.contains("window.__aisayaApplyPendingThemeAndExit"))
         assertEquals(true, themeHtml.contains("window.__aisayaCommitLoadingIfPending"))
         assertEquals(false, themeHtml.contains("LK+'_html'"))
+
+        com.example.data.settings.AppThemeMode.entries.forEach { mode ->
+            assertEquals(true, themeHtml.contains("""id="c-${mode.id}""""))
+            assertEquals(true, themeHtml.contains("""--bg-${mode.id}:url("data:image/"""))
+            assertEquals(true, themeHtml.contains("""--card-${mode.id}:url("data:image/"""))
+        }
     }
 
     @Test
@@ -2298,7 +2425,11 @@ class ExampleUnitTest {
         val sideFile = java.io.File("src/main/assets/menu/home_side_slide.html").takeIf { it.exists() }
             ?: java.io.File("app/src/main/assets/menu/home_side_slide.html")
 
-        listOf("witch", "2", "akademi").forEach { modeId ->
+        listOf(
+            "witch", "2", "akademi",
+            "acheron", "cybersoldier", "hachisaku", "imperial",
+            "kafka", "maid", "medea", "raiden", "ramielle",
+        ).forEach { modeId ->
             val heroSlots = bannerFile.inputStream().use { stream ->
                 com.example.data.settings.HomeThemeAssetResponder.extractModeDataUrisFromStream(stream, modeId)
             }

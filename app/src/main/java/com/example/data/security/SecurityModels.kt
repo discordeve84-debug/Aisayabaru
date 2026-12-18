@@ -213,6 +213,54 @@ object MenuWebViewConfig {
                 "menu/${stem}_akademi.$ext",
                 "menu/$cleanName",
             )
+            com.example.data.settings.AppThemeMode.ACHERON -> listOf(
+                "Acheron/$cleanName",
+                "menu/${stem}_acheron.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.CYBERSOLDIER -> listOf(
+                "Cyber Soldier/$cleanName",
+                "CyberSoldier/$cleanName",
+                "menu/${stem}_cybersoldier.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.HACHISAKU -> listOf(
+                "Hachisaku/$cleanName",
+                "menu/${stem}_hachisaku.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.IMPERIAL -> listOf(
+                "Imperial Elegance/$cleanName",
+                "Imperial/$cleanName",
+                "menu/${stem}_imperial.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.KAFKA -> listOf(
+                "Kafka/$cleanName",
+                "menu/${stem}_kafka.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.MAID -> listOf(
+                "Maid/$cleanName",
+                "menu/${stem}_maid.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.MEDEA -> listOf(
+                "Medea/$cleanName",
+                "menu/${stem}_medea.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.RAIDEN -> listOf(
+                "Raiden Shogun/$cleanName",
+                "Raiden/$cleanName",
+                "menu/${stem}_raiden.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.RAMIELLE -> listOf(
+                "Ramielle/$cleanName",
+                "menu/${stem}_ramielle.$ext",
+                "menu/$cleanName",
+            )
             com.example.data.settings.AppThemeMode.NORMAL -> listOf(
                 "Normal/$cleanName",
                 "Normal/Menu/$cleanName",

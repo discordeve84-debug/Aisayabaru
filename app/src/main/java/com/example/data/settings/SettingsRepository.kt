@@ -71,6 +71,15 @@ enum class AppThemeMode(val id: String, val label: String) {
     SUSTER("suster", "Suster"),
     TOMBOY("tomboy", "Tomboy"),
     AKADEMI("akademi", "Akademi"),
+    ACHERON("acheron", "Acheron"),
+    CYBERSOLDIER("cybersoldier", "Cyber Soldier"),
+    HACHISAKU("hachisaku", "Hachisaku"),
+    IMPERIAL("imperial", "Imperial Elegance"),
+    KAFKA("kafka", "Kafka"),
+    MAID("maid", "Maid"),
+    MEDEA("medea", "Medea"),
+    RAIDEN("raiden", "Raiden Shogun"),
+    RAMIELLE("ramielle", "Ramielle"),
     ;
 
     companion object {
@@ -91,6 +100,15 @@ enum class AppThemeMode(val id: String, val label: String) {
             "suster" -> SUSTER
             "tomboy" -> TOMBOY
             "akademi" -> AKADEMI
+            "acheron" -> ACHERON
+            "cybersoldier", "cyber soldier", "cyber_soldier" -> CYBERSOLDIER
+            "hachisaku" -> HACHISAKU
+            "imperial", "imperial elegance", "imperial_elegance" -> IMPERIAL
+            "kafka" -> KAFKA
+            "maid" -> MAID
+            "medea" -> MEDEA
+            "raiden", "raiden shogun", "raiden_shogun" -> RAIDEN
+            "ramielle" -> RAMIELLE
             else -> NORMAL
         }
     }

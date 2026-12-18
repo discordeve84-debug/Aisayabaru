@@ -194,10 +194,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `drawer and home slide assets exist and version matches 4_1_9`() {
+    fun `drawer and home slide assets exist and version matches 4_2_0`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(47, BuildConfig.VERSION_CODE)
-        assertEquals("4.1.9-debug", BuildConfig.VERSION_NAME)
+        assertEquals(48, BuildConfig.VERSION_CODE)
+        assertEquals("4.2.0-debug", BuildConfig.VERSION_NAME)
 
         val appDrawables = listOf(
             R.drawable.header_1,
@@ -222,6 +222,15 @@ class ExampleRobolectricTest {
             R.drawable.latar_suster,
             R.drawable.latar_tomboy,
             R.drawable.latar_akademi,
+            R.drawable.latar_acheron,
+            R.drawable.latar_cybersoldier,
+            R.drawable.latar_hachisaku,
+            R.drawable.latar_imperial,
+            R.drawable.latar_kafka,
+            R.drawable.latar_maid,
+            R.drawable.latar_medea,
+            R.drawable.latar_raiden,
+            R.drawable.latar_ramielle,
         )
         appDrawables.forEach { resId ->
             assertEquals(true, context.resources.getDrawable(resId, null) != null)
@@ -256,6 +265,12 @@ class ExampleRobolectricTest {
         assertEquals(true, drawerHtml.contains("Drawer.setToken") || drawerHtml.contains("setToken:function"))
         assertEquals(true, drawerHtml.contains("setActiveMenu"))
         assertEquals(true, drawerHtml.contains("setSafeInsets"))
+        listOf(
+            "acheron", "cybersoldier", "hachisaku", "imperial",
+            "kafka", "maid", "medea", "raiden", "ramielle",
+        ).forEach { modeId ->
+            assertEquals(true, drawerHtml.contains("\"$modeId\":{\"drawer\":\"data:image/webp;base64,"))
+        }
 
         val controller = com.example.ui.components.DrawerWebViewController()
         val wv = controller.obtainWebView(context, BuildConfig.VERSION_NAME)
@@ -339,7 +354,7 @@ class ExampleRobolectricTest {
             currentVersionName = BuildConfig.VERSION_NAME,
         )
         assertEquals(true, upgradeClear)
-        assertEquals("4.1.9-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
+        assertEquals("4.2.0-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
 
         val postUpgradeClear = com.example.ui.components.DrawerWebViewCacheManager.clearCacheIfVersionChanged(
             context = context,
