@@ -10,6 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,13 +36,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.InsertDriveFile
-import androidx.compose.material.icons.outlined.PictureAsPdf
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.InsertDriveFile
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
@@ -54,7 +55,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -72,35 +72,28 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.data.files.HermesFileCategory
 import com.example.data.files.HermesFileItem
 import com.example.data.files.HermesFileRepository
 import com.example.ui.FolderBreadcrumb
 import com.example.ui.RouterStatus
 import com.example.ui.theme.AppMotion
-import com.example.ui.theme.MagentaAccentText
-import com.example.ui.theme.MagentaBannerBg
-import com.example.ui.theme.MagentaBg
-import com.example.ui.theme.MagentaBorder
-import com.example.ui.theme.MagentaCard
-import com.example.ui.theme.MagentaChipBg
-import com.example.ui.theme.MagentaInputBg
-import com.example.ui.theme.MagentaOutlineButtonBorder
-import com.example.ui.theme.MagentaPrimary
-import com.example.ui.theme.MagentaPrimaryBright
-import com.example.ui.theme.MagentaPrimaryDeep
-import com.example.ui.theme.MagentaText
-import com.example.ui.theme.MagentaTextMuted
+import com.example.ui.theme.GlassTokens
+import com.example.ui.theme.LocalAppPalette
 import com.example.ui.theme.StatusError
 import com.example.ui.theme.StatusGreen
 import com.example.ui.theme.StatusWarning
+import com.example.ui.theme.glassSurface
 
 enum class WingOrnamentMode {
     BOTH,
@@ -118,6 +111,7 @@ fun MagentaPillButton(
     isLoading: Boolean = false,
     testTag: String? = null,
 ) {
+    val palette = LocalAppPalette.current
     val context = LocalContext.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -129,11 +123,11 @@ fun MagentaPillButton(
 
     val gradient = if (enabled) {
         Brush.verticalGradient(
-            colors = listOf(MagentaPrimaryBright, MagentaPrimary, MagentaPrimaryDeep),
+            colors = listOf(palette.accentBright, palette.accent, palette.accentDeep),
         )
     } else {
         Brush.horizontalGradient(
-            colors = listOf(MagentaBorder, MagentaBorder),
+            colors = listOf(palette.border, palette.border),
         )
     }
 
@@ -145,8 +139,8 @@ fun MagentaPillButton(
         colors = ButtonDefaults.buttonColors(
             containerColor = Color.Transparent,
             disabledContainerColor = Color.Transparent,
-            contentColor = MagentaText,
-            disabledContentColor = MagentaTextMuted,
+            contentColor = palette.textPrimary,
+            disabledContentColor = palette.textMuted,
         ),
         contentPadding = PaddingValues(0.dp),
         modifier = modifier
@@ -159,7 +153,7 @@ fun MagentaPillButton(
             .background(gradient)
             .border(
                 width = 1.2.dp,
-                color = if (enabled) MagentaPrimaryBright.copy(alpha = 0.78f) else MagentaBorder,
+                color = if (enabled) palette.accentBright.copy(alpha = 0.78f) else palette.glassBorder,
                 shape = CircleShape,
             )
             .let { if (testTag != null) it.testTag(testTag) else it },
@@ -171,7 +165,7 @@ fun MagentaPillButton(
         ) {
             if (isLoading) {
                 CircularProgressIndicator(
-                    color = MagentaText,
+                    color = palette.textPrimary,
                     strokeWidth = 2.dp,
                     modifier = Modifier.size(18.dp),
                 )
@@ -204,6 +198,7 @@ fun DarkOutlinedPillButton(
     enabled: Boolean = true,
     testTag: String? = null,
 ) {
+    val palette = LocalAppPalette.current
     val context = LocalContext.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -218,11 +213,11 @@ fun DarkOutlinedPillButton(
         enabled = enabled,
         interactionSource = interactionSource,
         shape = CircleShape,
-        border = BorderStroke(1.1.dp, MagentaOutlineButtonBorder),
+        border = BorderStroke(1.dp, palette.glassBorder),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = MagentaInputBg.copy(alpha = 0.92f),
-            contentColor = MagentaText,
-            disabledContentColor = MagentaTextMuted,
+            containerColor = palette.secondaryGlass,
+            contentColor = palette.textPrimary,
+            disabledContentColor = palette.textMuted,
         ),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
         modifier = modifier
@@ -237,7 +232,7 @@ fun DarkOutlinedPillButton(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = MagentaAccentText,
+                tint = palette.accentText,
                 modifier = Modifier.size(18.dp),
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -256,64 +251,12 @@ fun GothicStarEmblem(
     modifier: Modifier = Modifier,
     size: Dp = 36.dp,
 ) {
-    Canvas(modifier = modifier.size(size)) {
-        val cx = this.size.width / 2f
-        val cy = this.size.height / 2f
-        val r = this.size.minDimension / 2f
-
-        // Outer neon pink halo
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(MagentaPrimaryBright.copy(alpha = 0.60f), Color.Transparent),
-                center = Offset(cx, cy),
-                radius = r,
-            ),
-            radius = r,
-            center = Offset(cx, cy),
-        )
-
-        // Inner gothic ring
-        drawCircle(
-            color = MagentaPrimaryBright.copy(alpha = 0.85f),
-            radius = r * 0.44f,
-            center = Offset(cx, cy),
-            style = Stroke(width = r * 0.08f),
-        )
-
-        // Diagonal star rays
-        val diag = r * 0.56f
-        val diagStar = Path().apply {
-            moveTo(cx - diag, cy - diag)
-            lineTo(cx, cy - r * 0.14f)
-            lineTo(cx + diag, cy - diag)
-            lineTo(cx + r * 0.14f, cy)
-            lineTo(cx + diag, cy + diag)
-            lineTo(cx, cy + r * 0.14f)
-            lineTo(cx - diag, cy + diag)
-            lineTo(cx - r * 0.14f, cy)
-            close()
-        }
-        drawPath(diagStar, color = MagentaPrimary.copy(alpha = 0.8f))
-
-        // Main 4-pointed gothic star
-        val starPath = Path().apply {
-            moveTo(cx, cy - r * 0.94f)
-            lineTo(cx + r * 0.18f, cy - r * 0.18f)
-            lineTo(cx + r * 0.94f, cy)
-            lineTo(cx + r * 0.18f, cy + r * 0.18f)
-            lineTo(cx, cy + r * 0.94f)
-            lineTo(cx - r * 0.18f, cy + r * 0.18f)
-            lineTo(cx - r * 0.94f, cy)
-            lineTo(cx - r * 0.18f, cy - r * 0.18f)
-            close()
-        }
-        drawPath(
-            path = starPath,
-            brush = Brush.verticalGradient(
-                colors = listOf(MagentaText, MagentaPrimaryBright, MagentaPrimary),
-            ),
-        )
-    }
+    Image(
+        painter = painterResource(id = R.drawable.logo_kafka),
+        contentDescription = "Logo Kafka",
+        contentScale = ContentScale.Fit,
+        modifier = modifier.size(size),
+    )
 }
 
 @Composable
@@ -321,22 +264,21 @@ fun GothicAtmosphereBackdrop(
     modifier: Modifier = Modifier,
     wingMode: WingOrnamentMode = WingOrnamentMode.BOTH,
 ) {
+    val palette = LocalAppPalette.current
     Canvas(modifier = modifier) {
         drawRect(
             brush = Brush.verticalGradient(
                 colors = listOf(
-                    MagentaBg,
-                    Color(0xFF1C0E1B),
-                    MagentaBannerBg.copy(alpha = 0.36f),
-                    MagentaBg,
+                    palette.dominantBg,
+                    palette.bannerBg.copy(alpha = 0.34f),
+                    palette.dominantBg,
                 ),
             ),
         )
 
-        // Top ambient magenta bloom
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(MagentaBannerBg.copy(alpha = 0.50f), Color.Transparent),
+                colors = listOf(palette.accent.copy(alpha = 0.28f), Color.Transparent),
                 center = Offset(size.width * 0.5f, size.height * 0.10f),
                 radius = size.width * 0.80f,
             ),
@@ -345,12 +287,12 @@ fun GothicAtmosphereBackdrop(
         )
 
         val wingAlpha = when (wingMode) {
-            WingOrnamentMode.BOTH -> 0.55f
-            WingOrnamentMode.SUBTLE_BOTH -> 0.32f
-            WingOrnamentMode.TOP_RIGHT_ONLY -> 0.42f
+            WingOrnamentMode.BOTH -> 0.45f
+            WingOrnamentMode.SUBTLE_BOTH -> 0.28f
+            WingOrnamentMode.TOP_RIGHT_ONLY -> 0.35f
         }
-        val wingFill = MagentaBannerBg.copy(alpha = wingAlpha)
-        val wingEdge = MagentaPrimaryBright.copy(alpha = wingAlpha * 0.45f)
+        val wingFill = palette.bannerBg.copy(alpha = wingAlpha)
+        val wingEdge = palette.accentBright.copy(alpha = wingAlpha * 0.45f)
 
         if (wingMode == WingOrnamentMode.BOTH || wingMode == WingOrnamentMode.SUBTLE_BOTH) {
             val leftWing = Path().apply {
@@ -376,7 +318,6 @@ fun GothicAtmosphereBackdrop(
         drawPath(rightWing, color = wingFill)
         drawPath(rightWing, color = wingEdge, style = Stroke(width = 1.4f))
 
-        // Subtle starlight sparkles in upper backdrop
         val sparkles = listOf(
             Offset(size.width * 0.18f, size.height * 0.06f),
             Offset(size.width * 0.82f, size.height * 0.06f),
@@ -385,7 +326,7 @@ fun GothicAtmosphereBackdrop(
         )
         sparkles.forEach { pt ->
             drawCircle(
-                color = MagentaPrimaryBright.copy(alpha = 0.35f),
+                color = palette.accentBright.copy(alpha = 0.35f),
                 radius = 2.6f,
                 center = pt,
             )
@@ -409,14 +350,15 @@ fun HermesFilePickerSheet(
     onPickFolderClick: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val palette = LocalAppPalette.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MagentaCard,
-        contentColor = MagentaText,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        containerColor = palette.secondaryGlassStrong,
+        contentColor = palette.textPrimary,
+        shape = GlassTokens.SheetShape,
     ) {
         Column(
             modifier = Modifier
@@ -429,9 +371,9 @@ fun HermesFilePickerSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.FolderOpen,
+                    imageVector = Icons.Rounded.FolderOpen,
                     contentDescription = null,
-                    tint = MagentaAccentText,
+                    tint = palette.accentText,
                     modifier = Modifier.size(24.dp),
                 )
                 Spacer(modifier = Modifier.width(10.dp))
@@ -439,10 +381,12 @@ fun HermesFilePickerSheet(
                     Text(
                         text = "File Folder Hermes",
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = palette.textPrimary,
                     )
                     Text(
                         text = "Ketuk file untuk melampirkan ke Chat",
                         style = MaterialTheme.typography.bodySmall,
+                        color = palette.textMuted,
                     )
                 }
                 IconButton(
@@ -452,14 +396,14 @@ fun HermesFilePickerSheet(
                     Icon(
                         imageVector = Icons.Rounded.Refresh,
                         contentDescription = "Muat ulang daftar file",
-                        tint = MagentaAccentText,
+                        tint = palette.accentText,
                     )
                 }
                 IconButton(onClick = onPickFolderClick) {
                     Icon(
-                        imageVector = Icons.Outlined.Folder,
+                        imageVector = Icons.Rounded.Folder,
                         contentDescription = "Ganti Folder Hermes",
-                        tint = MagentaTextMuted,
+                        tint = palette.textMuted,
                     )
                 }
             }
@@ -475,21 +419,23 @@ fun HermesFilePickerSheet(
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                 contentDescription = null,
-                                tint = MagentaTextMuted,
+                                tint = palette.textMuted,
                                 modifier = Modifier.size(16.dp),
                             )
                         }
                         Surface(
                             shape = CircleShape,
-                            color = if (index == breadcrumbs.lastIndex) MagentaBannerBg else MagentaChipBg,
+                            color = if (index == breadcrumbs.lastIndex) palette.bannerBg else palette.chipBg,
+                            border = BorderStroke(1.dp, palette.glassBorder),
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .clip(CircleShape)
                                 .clickable { onBreadcrumbClick(index) },
                         ) {
                             Text(
                                 text = crumb.title,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = if (index == breadcrumbs.lastIndex) MagentaText else MagentaAccentText,
+                                color = if (index == breadcrumbs.lastIndex) palette.textPrimary else palette.accentText,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                             )
                         }
@@ -502,12 +448,12 @@ fun HermesFilePickerSheet(
             OutlinedTextField(
                 value = searchQuery,
                 onValueChange = onSearchChange,
-                placeholder = { Text("Cari nama file…", color = MagentaTextMuted) },
+                placeholder = { Text("Cari nama file…", color = palette.textMuted) },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = MagentaTextMuted,
+                        tint = palette.textMuted,
                     )
                 },
                 trailingIcon = {
@@ -516,21 +462,14 @@ fun HermesFilePickerSheet(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Hapus pencarian",
-                                tint = MagentaTextMuted,
+                                tint = palette.textMuted,
                             )
                         }
                     }
                 },
                 singleLine = true,
                 shape = CircleShape,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MagentaInputBg,
-                    unfocusedContainerColor = MagentaInputBg,
-                    focusedBorderColor = MagentaPrimary,
-                    unfocusedBorderColor = MagentaBorder,
-                    focusedTextColor = MagentaText,
-                    unfocusedTextColor = MagentaText,
-                ),
+                colors = GlassTokens.textFieldColors(palette),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("hermes_search_input"),
@@ -559,26 +498,28 @@ fun HermesFilePickerSheet(
                                 .padding(vertical = 32.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.FolderOpen,
+                                imageVector = Icons.Rounded.FolderOpen,
                                 contentDescription = null,
-                                tint = MagentaAccentText,
+                                tint = palette.accentText,
                                 modifier = Modifier.size(44.dp),
                             )
                             Spacer(modifier = Modifier.height(10.dp))
                             Text(
                                 text = "Folder Hermes belum dipilih",
                                 style = MaterialTheme.typography.titleMedium,
+                                color = palette.textPrimary,
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "Pilih folder Hermes di penyimpanan internal Anda.",
                                 style = MaterialTheme.typography.bodySmall,
+                                color = palette.textMuted,
                             )
                             Spacer(modifier = Modifier.height(16.dp))
                             MagentaPillButton(
                                 text = "Pilih Folder Hermes",
                                 onClick = onPickFolderClick,
-                                icon = Icons.Outlined.FolderOpen,
+                                icon = Icons.Rounded.FolderOpen,
                                 testTag = "sheet_pick_hermes_button",
                             )
                         }
@@ -591,7 +532,7 @@ fun HermesFilePickerSheet(
                                 .fillMaxWidth()
                                 .height(200.dp),
                         ) {
-                            CircularProgressIndicator(color = MagentaPrimaryBright)
+                            CircularProgressIndicator(color = palette.accentBright)
                         }
                     }
 
@@ -606,13 +547,13 @@ fun HermesFilePickerSheet(
                             Text(
                                 text = errorMessage,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MagentaAccentText,
+                                color = palette.accentText,
                             )
                             Spacer(modifier = Modifier.height(12.dp))
                             DarkOutlinedPillButton(
                                 text = "Pilih Ulang Folder",
                                 onClick = onPickFolderClick,
-                                icon = Icons.Outlined.FolderOpen,
+                                icon = Icons.Rounded.FolderOpen,
                             )
                         }
                     }
@@ -632,7 +573,7 @@ fun HermesFilePickerSheet(
                                     "Tidak ada file yang cocok dengan \"$searchQuery\""
                                 },
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MagentaTextMuted,
+                                color = palette.textMuted,
                             )
                         }
                     }
@@ -657,12 +598,13 @@ private fun HermesFileRow(
     item: HermesFileItem,
     onClick: () -> Unit,
 ) {
+    val palette = LocalAppPalette.current
     val icon = when (item.category) {
-        HermesFileCategory.FOLDER -> Icons.Outlined.Folder
-        HermesFileCategory.TEXT -> Icons.Outlined.Description
-        HermesFileCategory.IMAGE -> Icons.Outlined.Image
-        HermesFileCategory.PDF -> Icons.Outlined.PictureAsPdf
-        HermesFileCategory.UNSUPPORTED -> Icons.Outlined.InsertDriveFile
+        HermesFileCategory.FOLDER -> Icons.Rounded.Folder
+        HermesFileCategory.TEXT -> Icons.Rounded.Description
+        HermesFileCategory.IMAGE -> Icons.Rounded.Image
+        HermesFileCategory.PDF -> Icons.Rounded.PictureAsPdf
+        HermesFileCategory.UNSUPPORTED -> Icons.Rounded.InsertDriveFile
     }
     val typeLabel = when (item.category) {
         HermesFileCategory.FOLDER -> "Folder"
@@ -672,13 +614,10 @@ private fun HermesFileRow(
         HermesFileCategory.UNSUPPORTED -> "Belum didukung"
     }
 
-    Surface(
-        shape = RoundedCornerShape(14.dp),
-        color = MagentaInputBg,
-        border = BorderStroke(1.dp, MagentaBorder),
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
+            .glassSurface(palette = palette, shape = RoundedCornerShape(14.dp), elevation = 3.dp)
             .clickable(onClick = onClick)
             .testTag("hermes_file_item"),
     ) {
@@ -693,16 +632,16 @@ private fun HermesFileRow(
                     .clip(RoundedCornerShape(10.dp))
                     .background(
                         if (item.category == HermesFileCategory.UNSUPPORTED) {
-                            MagentaBorder.copy(alpha = 0.5f)
+                            palette.border.copy(alpha = 0.45f)
                         } else {
-                            MagentaBannerBg.copy(alpha = 0.7f)
+                            palette.bannerBg.copy(alpha = 0.72f)
                         },
                     ),
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = if (item.category == HermesFileCategory.UNSUPPORTED) MagentaTextMuted else MagentaAccentText,
+                    tint = if (item.category == HermesFileCategory.UNSUPPORTED) palette.textMuted else palette.accentText,
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -711,7 +650,7 @@ private fun HermesFileRow(
                 Text(
                     text = item.name,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = if (item.category == HermesFileCategory.UNSUPPORTED) MagentaTextMuted else MagentaText,
+                    color = if (item.category == HermesFileCategory.UNSUPPORTED) palette.textMuted else palette.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -723,14 +662,14 @@ private fun HermesFileRow(
                 Text(
                     text = meta,
                     style = MaterialTheme.typography.labelSmall,
-                    color = MagentaTextMuted,
+                    color = palette.textMuted,
                 )
             }
             if (item.isDirectory) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                     contentDescription = "Buka folder",
-                    tint = MagentaTextMuted,
+                    tint = palette.textMuted,
                 )
             }
         }
@@ -745,10 +684,11 @@ fun LiveConnectionIndicator(
     testTag: String = "live_connection_indicator",
     modifier: Modifier = Modifier,
 ) {
+    val palette = LocalAppPalette.current
     val targetColor = when (status) {
         is RouterStatus.Connected -> StatusGreen
         is RouterStatus.Starting -> StatusWarning
-        RouterStatus.Checking -> MagentaPrimaryBright
+        RouterStatus.Checking -> palette.accentBright
         is RouterStatus.Disconnected -> StatusError
     }
     val animatedColor by animateColorAsState(
@@ -785,10 +725,10 @@ fun LiveConnectionIndicator(
 
     val borderColor by animateColorAsState(
         targetValue = when (status) {
-            is RouterStatus.Connected -> StatusGreen.copy(alpha = 0.45f)
-            is RouterStatus.Starting -> StatusWarning.copy(alpha = 0.55f)
-            RouterStatus.Checking -> MagentaPrimaryBright.copy(alpha = 0.50f)
-            is RouterStatus.Disconnected -> MagentaBorder
+            is RouterStatus.Connected -> StatusGreen.copy(alpha = 0.55f)
+            is RouterStatus.Starting -> StatusWarning.copy(alpha = 0.6f)
+            RouterStatus.Checking -> palette.accentBright.copy(alpha = 0.6f)
+            is RouterStatus.Disconnected -> palette.glassBorder
         },
         animationSpec = tween(durationMillis = 350),
         label = "status_border_color",
@@ -796,7 +736,7 @@ fun LiveConnectionIndicator(
 
     Surface(
         shape = CircleShape,
-        color = MagentaInputBg.copy(alpha = 0.92f),
+        color = palette.secondaryGlass,
         border = BorderStroke(1.dp, borderColor),
         modifier = modifier
             .then(if (onClick != null) Modifier.minimumInteractiveComponentSize() else Modifier)
@@ -839,7 +779,7 @@ fun LiveConnectionIndicator(
                     fontSize = if (compact) 11.sp else 13.sp,
                     fontWeight = FontWeight.SemiBold,
                 ),
-                color = if (compact) animatedColor else MagentaText,
+                color = if (compact) animatedColor else palette.textPrimary,
                 maxLines = 1,
             )
         }

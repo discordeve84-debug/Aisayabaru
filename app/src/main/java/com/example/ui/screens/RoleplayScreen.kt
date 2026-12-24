@@ -56,7 +56,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MoreVert
@@ -266,15 +266,25 @@ private fun RoleplayModeSelectScreen(
             label = "roleplay_wallpaper_crossfade",
             modifier = Modifier.fillMaxSize(),
         ) { targetTheme ->
-            val targetIsThemed = targetTheme != AppThemeMode.NORMAL
-            val bgRequest = remember(context, targetTheme) {
+            val customBgFile = com.example.data.settings.CustomThemeStore.resolveActiveSlotFile(
+                context,
+                com.example.data.settings.HomeThemeAssetResponder.SLOT_BG_HOME,
+            )
+            val customBgStamp = customBgFile?.lastModified() ?: 0L
+            val targetIsThemed = targetTheme != AppThemeMode.NORMAL || customBgFile != null
+            val bgRequest = remember(context, customBgFile?.absolutePath, customBgStamp, targetTheme) {
                 ImageRequest.Builder(context)
                     .data(
-                        com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                        customBgFile ?: com.example.data.settings.ThemeStorage.wallpaperOrDefault(
                             targetTheme,
                             R.drawable.latar_pengaturan_tanpa_gelap,
                         ),
                     )
+                    .apply {
+                        if (customBgFile != null) {
+                            memoryCacheKey("custom_bg_${customBgFile.absolutePath}_$customBgStamp")
+                        }
+                    }
                     .size(if (targetIsThemed) Size(540, 960) else Size(540, 959))
                     .dispatcher(Dispatchers.IO)
                     .memoryCachePolicy(CachePolicy.ENABLED)
@@ -1515,7 +1525,7 @@ private fun RoleplayCharacterBubble(
                         .padding(top = 4.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
+                        imageVector = Icons.Rounded.ContentCopy,
                         contentDescription = "Salin pesan",
                         tint = RoleplayMuted.copy(alpha = 0.78f),
                         modifier = Modifier

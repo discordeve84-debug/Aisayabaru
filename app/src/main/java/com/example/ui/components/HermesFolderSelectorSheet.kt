@@ -25,10 +25,10 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.CreateNewFolder
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.CreateNewFolder
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Terminal
@@ -103,7 +103,7 @@ fun HermesFolderSelectorSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.FolderOpen,
+                    imageVector = Icons.Rounded.FolderOpen,
                     contentDescription = null,
                     tint = MagentaAccentText,
                     modifier = Modifier.size(24.dp),
@@ -205,14 +205,14 @@ fun HermesFolderSelectorSheet(
                             HermesFileRepository.buildTermuxInitialUri(HermesFileRepository.TERMUX_HOME_PATH),
                         )
                     },
-                    icon = Icons.Outlined.Folder,
+                    icon = Icons.Rounded.Folder,
                     testTag = "folder_selector_termux_home",
                     modifier = Modifier.weight(1f),
                 )
                 DarkOutlinedPillButton(
                     text = "Pilih Lainnya",
                     onClick = { onLaunchSystemPicker(null) },
-                    icon = Icons.Outlined.CreateNewFolder,
+                    icon = Icons.Rounded.CreateNewFolder,
                     testTag = "folder_selector_system",
                     modifier = Modifier.weight(1f),
                 )
@@ -231,7 +231,7 @@ fun HermesFolderSelectorSheet(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Info,
+                        imageVector = Icons.Rounded.Info,
                         contentDescription = null,
                         tint = MagentaAccentText,
                         modifier = Modifier
@@ -383,7 +383,7 @@ fun HermesFolderSelectorSheet(
                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Outlined.Folder,
+                                                imageVector = Icons.Rounded.Folder,
                                                 contentDescription = null,
                                                 tint = MagentaAccentText,
                                                 modifier = Modifier.size(20.dp),

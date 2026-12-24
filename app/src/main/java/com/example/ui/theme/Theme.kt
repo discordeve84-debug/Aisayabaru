@@ -5,30 +5,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
-
-private val DarkMagentaColorScheme = darkColorScheme(
-    primary = MagentaPrimary,
-    onPrimary = MagentaText,
-    primaryContainer = MagentaBannerBg,
-    onPrimaryContainer = MagentaAccentText,
-    secondary = MagentaAccentText,
-    onSecondary = MagentaBg,
-    secondaryContainer = MagentaCard,
-    onSecondaryContainer = MagentaText,
-    tertiary = MagentaPrimaryBright,
-    onTertiary = MagentaText,
-    background = MagentaBg,
-    onBackground = MagentaText,
-    surface = MagentaCard,
-    onSurface = MagentaText,
-    surfaceVariant = MagentaChipBg,
-    onSurfaceVariant = MagentaTextMuted,
-    outline = MagentaBorder,
-    outlineVariant = MagentaOutlineButtonBorder,
-    error = StatusError,
-    onError = MagentaBg,
-)
+import com.example.data.settings.AppThemeMode
 
 private val AiSayaShapes = Shapes(
     small = RoundedCornerShape(12.dp),
@@ -39,12 +19,41 @@ private val AiSayaShapes = Shapes(
 
 @Composable
 fun AiSayaTheme(
+    themeMode: AppThemeMode = AppThemeMode.NORMAL,
     content: @Composable () -> Unit,
 ) {
-    MaterialTheme(
-        colorScheme = DarkMagentaColorScheme,
-        typography = AiSayaTypography,
-        shapes = AiSayaShapes,
-        content = content,
-    )
+    val palette = remember(themeMode) { themeMode.colorPalette() }
+    val colorScheme = remember(palette) {
+        darkColorScheme(
+            primary = palette.accent,
+            onPrimary = palette.textPrimary,
+            primaryContainer = palette.bannerBg,
+            onPrimaryContainer = palette.accentText,
+            secondary = palette.accentText,
+            onSecondary = palette.dominantBg,
+            secondaryContainer = palette.secondaryGlassStrong,
+            onSecondaryContainer = palette.textPrimary,
+            tertiary = palette.accentBright,
+            onTertiary = palette.textPrimary,
+            background = palette.dominantBg,
+            onBackground = palette.textPrimary,
+            surface = palette.secondaryGlassStrong,
+            onSurface = palette.textPrimary,
+            surfaceVariant = palette.chipBg,
+            onSurfaceVariant = palette.textMuted,
+            outline = palette.border,
+            outlineVariant = palette.glassBorder,
+            error = StatusError,
+            onError = palette.dominantBg,
+        )
+    }
+
+    CompositionLocalProvider(LocalAppPalette provides palette) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = AiSayaTypography,
+            shapes = AiSayaShapes,
+            content = content,
+        )
+    }
 }

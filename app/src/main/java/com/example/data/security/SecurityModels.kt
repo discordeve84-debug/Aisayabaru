@@ -261,6 +261,81 @@ object MenuWebViewConfig {
                 "menu/${stem}_ramielle.$ext",
                 "menu/$cleanName",
             )
+            com.example.data.settings.AppThemeMode.ARLECHINO -> listOf(
+                "Arlechino/$cleanName",
+                "menu/${stem}_arlechino.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.COLUMBINA -> listOf(
+                "Columbina/$cleanName",
+                "menu/${stem}_columbina.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.PURE -> listOf(
+                "Pure/$cleanName",
+                "menu/${stem}_pure.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.TACTICAL -> listOf(
+                "Tactical/$cleanName",
+                "menu/${stem}_tactical.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.TSARITSA -> listOf(
+                "Tsaritsa/$cleanName",
+                "menu/${stem}_tsaritsa.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.BLACKCRIMSON -> listOf(
+                "Black Crimson/$cleanName",
+                "menu/${stem}_blackcrimson.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.GOTHICNUN -> listOf(
+                "Gothic Nun/$cleanName",
+                "menu/${stem}_gothicnun.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.OFFICELADY -> listOf(
+                "Office Lady/$cleanName",
+                "menu/${stem}_officelady.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.OFFICETEMP -> listOf(
+                "Office Temptations/$cleanName",
+                "menu/${stem}_officetemp.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.WINTERQUEEN -> listOf(
+                "Winter Queen/$cleanName",
+                "menu/${stem}_winterqueen.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.CRIMSON -> listOf(
+                "Crimson/$cleanName",
+                "menu/${stem}_crimson.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.FATAL -> listOf(
+                "Fatal Command/$cleanName",
+                "menu/${stem}_fatal.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.NOCTURNAL -> listOf(
+                "Nocturnal/$cleanName",
+                "menu/${stem}_nocturnal.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.SEDUCTIVE -> listOf(
+                "Seductive/$cleanName",
+                "menu/${stem}_seductive.$ext",
+                "menu/$cleanName",
+            )
+            com.example.data.settings.AppThemeMode.SHADOW -> listOf(
+                "Shadow Operative/$cleanName",
+                "menu/${stem}_shadow.$ext",
+                "menu/$cleanName",
+            )
             com.example.data.settings.AppThemeMode.NORMAL -> listOf(
                 "Normal/$cleanName",
                 "Normal/Menu/$cleanName",

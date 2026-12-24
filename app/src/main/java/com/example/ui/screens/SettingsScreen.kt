@@ -49,8 +49,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material3.AlertDialog
@@ -184,7 +184,7 @@ fun SettingsScreen(
         BuildConfig.VERSION_NAME.takeIf { it.isNotBlank() } ?: runCatching {
             @Suppress("DEPRECATION")
             context.packageManager.getPackageInfo(context.packageName, 0).versionName
-        }.getOrNull().orEmpty().ifBlank { "4.2.0" }
+        }.getOrNull().orEmpty().ifBlank { "4.7.1" }
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -236,16 +236,26 @@ fun SettingsScreen(
             label = "settings_wallpaper_crossfade",
             modifier = Modifier.fillMaxSize(),
         ) { targetTheme ->
-            val targetIsThemed = targetTheme != com.example.data.settings.AppThemeMode.NORMAL
+            val customBgFile = com.example.data.settings.CustomThemeStore.resolveActiveSlotFile(
+                context,
+                com.example.data.settings.HomeThemeAssetResponder.SLOT_BG_HOME,
+            )
+            val customBgStamp = customBgFile?.lastModified() ?: 0L
+            val targetIsThemed = targetTheme != com.example.data.settings.AppThemeMode.NORMAL || customBgFile != null
             // Fixed background (does not scroll): matching HTML #bg overlay per active theme
-            val bgRequest = remember(context, targetTheme) {
+            val bgRequest = remember(context, customBgFile?.absolutePath, customBgStamp, targetTheme) {
                 ImageRequest.Builder(context)
                     .data(
-                        com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                        customBgFile ?: com.example.data.settings.ThemeStorage.wallpaperOrDefault(
                             targetTheme,
                             R.drawable.drawer_bg,
                         ),
                     )
+                    .apply {
+                        if (customBgFile != null) {
+                            memoryCacheKey("custom_bg_${customBgFile.absolutePath}_$customBgStamp")
+                        }
+                    }
                     .size(Size(540, 960))
                     .dispatcher(Dispatchers.IO)
                     .memoryCachePolicy(CachePolicy.ENABLED)
@@ -356,7 +366,7 @@ fun SettingsScreen(
                                 .testTag("settings_apikey_eye_button"),
                         ) {
                             Icon(
-                                imageVector = if (apiKeyVisible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                imageVector = if (apiKeyVisible) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
                                 contentDescription = if (apiKeyVisible) "Sembunyikan" else "Lihat",
                                 tint = SettingsPalette.TextSub,
                                 modifier = Modifier.size(22.dp),
@@ -533,28 +543,43 @@ fun SettingsScreen(
                     )
                 }
 
-                // 7. Versi dinamis dari BuildConfig / PackageInfo
-                Spacer(modifier = Modifier.height(12.dp))
-                Text(
-                    text = "Versi $appVersionName",
-                    fontFamily = DmSansFontFamily,
-                    fontSize = 12.5.sp,
-                    color = SettingsPalette.TextMuted,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_version_text"),
-                )
+                // 7. Logo & Versi dinamis dari BuildConfig / PackageInfo
+                Spacer(modifier = Modifier.height(16.dp))
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.logo_kafka),
+                        contentDescription = "Logo Kafka",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .testTag("settings_logo_image"),
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = "Versi $appVersionName",
+                        fontFamily = DmSansFontFamily,
+                        fontSize = 12.5.sp,
+                        color = SettingsPalette.TextMuted,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_version_text"),
+                    )
+                }
             }
         }
     }
 
+    val appPalette = com.example.ui.theme.LocalAppPalette.current
     if (draft.showModelsSheet) {
         ModalBottomSheet(
             onDismissRequest = onDismissModelsSheet,
-            containerColor = MagentaCard,
-            contentColor = MagentaText,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            containerColor = appPalette.secondaryGlassStrong,
+            contentColor = appPalette.textPrimary,
+            shape = com.example.ui.theme.GlassTokens.SheetShape,
         ) {
             Column(
                 modifier = Modifier
@@ -565,11 +590,13 @@ fun SettingsScreen(
                 Text(
                     text = "Pilih Model 9Router",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = appPalette.textPrimary,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = "${draft.fetchedModels.size} model tersedia",
                     style = MaterialTheme.typography.bodySmall,
+                    color = appPalette.textMuted,
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 LazyColumn(
@@ -580,8 +607,8 @@ fun SettingsScreen(
                         val selected = model == draft.modelName
                         Surface(
                             shape = RoundedCornerShape(14.dp),
-                            color = if (selected) SettingsPalette.BadgeBg.copy(alpha = 0.65f) else MagentaInputBg,
-                            border = BorderStroke(1.dp, if (selected) MagentaPrimary else MagentaBorder),
+                            color = if (selected) appPalette.bannerBg.copy(alpha = 0.72f) else appPalette.secondaryGlass,
+                            border = BorderStroke(1.dp, if (selected) appPalette.accentBright else appPalette.glassBorder),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
@@ -594,14 +621,14 @@ fun SettingsScreen(
                                 Text(
                                     text = model,
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MagentaText,
+                                    color = appPalette.textPrimary,
                                     modifier = Modifier.weight(1f),
                                 )
                                 if (selected) {
                                     Icon(
                                         imageVector = Icons.Rounded.Check,
                                         contentDescription = "Aktif",
-                                        tint = MagentaAccentText,
+                                        tint = appPalette.accentText,
                                         modifier = Modifier.size(18.dp),
                                     )
                                 }
@@ -616,9 +643,9 @@ fun SettingsScreen(
     pendingRationaleMode?.let { modeToRequest ->
         AlertDialog(
             onDismissRequest = { pendingRationaleMode = null },
-            containerColor = MagentaCard,
-            titleContentColor = MagentaText,
-            textContentColor = MagentaText,
+            containerColor = appPalette.secondaryGlassStrong,
+            titleContentColor = appPalette.textPrimary,
+            textContentColor = appPalette.textPrimary,
             title = {
                 Text(
                     text = "Izin lokasi",

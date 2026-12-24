@@ -28,6 +28,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.location.LocationManagerCompat
 import com.example.data.security.MenuWebViewConfig
 import com.example.data.settings.AppExitHelper
+import com.example.data.settings.CustomThemeStore
 import com.example.data.settings.HomeThemeAssetResponder
 import com.example.data.settings.LoadingMediaAssetResponder
 import com.example.data.settings.LoadingRawAudioPlayer
@@ -56,7 +57,9 @@ class MenuAndroidJsBridge(
     private val onOpenDashboard: (String) -> Unit = {},
     private val onThemeSelected: (String) -> Unit = {},
     private val onGetTheme: () -> String = { ThemeStorage.MODE_NORMAL },
-    private val onSetThemeAndExit: (String) -> Unit = {},
+    private val onSetThemeAndExit: (String) -> Boolean = { false },
+    private val onGetCustomThemesJson: () -> String = { "[]" },
+    private val onGetActiveCustomThemeSlug: () -> String = { "" },
     private val onSaveLoadingHtml: (String, String, String) -> Boolean = { _, _, _ -> false },
     private val onLoadingSelectedCallback: (String, String) -> Boolean = { _, _ -> false },
     private val onGetLoadingIdCallback: () -> String = { LoadingStorage.DEFAULT_ID },
@@ -149,9 +152,16 @@ class MenuAndroidJsBridge(
     fun getTheme(): String = runCatching { onGetTheme() }.getOrDefault(ThemeStorage.MODE_NORMAL)
 
     @JavascriptInterface
-    fun setThemeAndExit(mode: String?) {
-        onSetThemeAndExit(mode.orEmpty())
-    }
+    fun setThemeAndExit(mode: String?): Boolean =
+        runCatching { onSetThemeAndExit(mode.orEmpty()) }.getOrDefault(false)
+
+    @JavascriptInterface
+    fun getCustomThemesJson(): String =
+        runCatching { onGetCustomThemesJson() }.getOrDefault("[]")
+
+    @JavascriptInterface
+    fun getActiveCustomThemeSlug(): String =
+        runCatching { onGetActiveCustomThemeSlug() }.getOrDefault("")
 
     @JavascriptInterface
     fun saveLoadingHtml(id: String?, nama: String?, html: String?): Boolean =
@@ -421,9 +431,39 @@ class MenuWebViewController {
     var onOpenHoroscopeSettingsAction: () -> Unit = {}
     var onBeforeLaunchTermuxAction: () -> Unit = {}
 
-    private fun buildSyncThemeScript(modeId: String): String {
+    private fun buildSyncThemeScript(modeId: String, forceReapply: Boolean = false): String {
         val quoted = org.json.JSONObject.quote(modeId)
-        return "if(window.Theme&&Theme.get&&Theme.set){if(Theme.get()!==$quoted)Theme.set($quoted);}else if(window.setTheme){window.setTheme($quoted);}"
+        val baseJs = if (forceReapply) {
+            "if(window.Theme&&Theme.set){Theme.set($quoted);}else if(window.setTheme){window.setTheme($quoted);}"
+        } else {
+            "if(window.Theme&&Theme.get&&Theme.set){if(Theme.get()!==$quoted)Theme.set($quoted);}else if(window.setTheme){window.setTheme($quoted);}"
+        }
+        val appCtx = webView?.context?.applicationContext ?: return baseJs
+        if (CustomThemeStore.getActiveSlug(appCtx) == null) {
+            return baseJs
+        }
+        val customSlots = listOf(
+            HomeThemeAssetResponder.SLOT_BG_HOME,
+            HomeThemeAssetResponder.SLOT_HERO_1,
+            HomeThemeAssetResponder.SLOT_HERO_2,
+            HomeThemeAssetResponder.SLOT_CARD_1,
+            HomeThemeAssetResponder.SLOT_CARD_2,
+            "bg-security",
+            "bg-statistik",
+            "bg-roleplay",
+            "bg-github",
+        )
+        val overrideBuilder = StringBuilder("try{var _r=document.documentElement.style;")
+        customSlots.forEach { slot ->
+            val file = CustomThemeStore.resolveActiveSlotFile(appCtx, slot)
+            if (file != null) {
+                val url = "${HomeThemeAssetResponder.assetUrlFor(modeId, slot)}?v=${file.lastModified()}"
+                val cssVal = org.json.JSONObject.quote("url(\"$url\")")
+                overrideBuilder.append("_r.setProperty('--img-").append(slot).append("',").append(cssVal).append(");")
+            }
+        }
+        overrideBuilder.append("}catch(e){}")
+        return "$baseJs$overrideBuilder"
     }
 
     private fun buildSyncLoadingScript(loadingId: String, loadingName: String): String {
@@ -434,6 +474,12 @@ class MenuWebViewController {
 
     fun syncLoadingPrefs(loadingId: String, loadingName: String) {
         evaluateJs(buildSyncLoadingScript(loadingId, loadingName))
+    }
+
+    fun syncCustomThemes(listJson: String, activeSlug: String) {
+        val safeJson = listJson.ifBlank { "[]" }
+        val slugQuoted = org.json.JSONObject.quote(activeSlug)
+        evaluateJs("if(window.Theme&&Theme.setCustomThemes){Theme.setCustomThemes($safeJson,$slugQuoted);}")
     }
 
     fun stopLoadingPreview() {
@@ -455,12 +501,12 @@ class MenuWebViewController {
         }
     }
 
-    fun syncTheme(modeId: String) {
+    fun syncTheme(modeId: String, forceReapply: Boolean = false) {
         val applyOnMain = Runnable {
             desiredThemeId = modeId
             val wv = webView ?: return@Runnable
             if (!isPageReady || isDrawerBusy) return@Runnable
-            wv.evaluateJavascript(buildSyncThemeScript(modeId), null)
+            wv.evaluateJavascript(buildSyncThemeScript(modeId, forceReapply), null)
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
             applyOnMain.run()
@@ -578,11 +624,51 @@ class MenuWebViewController {
             onOpenDashboard = { endpoint -> onOpenDashboardAction(endpoint) },
             onThemeSelected = { mode -> onThemeSelectedAction(mode) },
             onGetTheme = { ThemeStorage.getTheme(appContext) },
+            onGetCustomThemesJson = { CustomThemeStore.toThemeListJson(appContext) },
+            onGetActiveCustomThemeSlug = { CustomThemeStore.getActiveSlug(appContext).orEmpty() },
             onSetThemeAndExit = { rawMode ->
-                synchronized(LoadingStorage.writeLock) {
-                    ThemeStorage.setThemeCommit(appContext, rawMode)
+                if (CustomThemeStore.isCustomModeId(rawMode)) {
+                    val slug = CustomThemeStore.extractCustomSlug(rawMode)
+                    val packName = slug?.let { CustomThemeStore.getPackName(appContext, it) }
+                    val ok = slug != null && packName != null && CustomThemeStore.setActiveSlug(appContext, slug)
+                    val message = if (ok) {
+                        "Tema kustom $packName disimpan"
+                    } else {
+                        "Paket tema kustom tidak ditemukan"
+                    }
+                    mainHandler.post {
+                        Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+                    }
+                    if (ok) {
+                        closeAppCleanly()
+                    }
+                    ok
+                } else {
+                    val result = synchronized(LoadingStorage.writeLock) {
+                        val requestedValid = ThemeStorage.isKnownModeId(rawMode)
+                        val candidateMode = com.example.data.settings.AppThemeMode.fromId(rawMode)
+                        val assetsOk = requestedValid && ThemeStorage.hasValidThemeAssets(appContext, candidateMode)
+                        val targetMode = if (assetsOk) candidateMode else com.example.data.settings.AppThemeMode.NORMAL
+                        val (savedId, committed) = ThemeStorage.setThemeCommitStrict(appContext, targetMode.id)
+                        if (!assetsOk) {
+                            Triple(savedId, false, "File tema tidak ditemukan, memakai tema Normal")
+                        } else if (!committed) {
+                            ThemeStorage.setThemeCommitStrict(appContext, ThemeStorage.MODE_NORMAL)
+                            Triple(ThemeStorage.MODE_NORMAL, false, "Gagal menyimpan tema, memakai tema Normal")
+                        } else {
+                            CustomThemeStore.clearActiveCustomTheme(appContext)
+                            Triple(savedId, true, "Tema ${candidateMode.label} disimpan")
+                        }
+                    }
+                    val (_, ok, message) = result
+                    mainHandler.post {
+                        Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()
+                    }
+                    if (ok) {
+                        closeAppCleanly()
+                    }
+                    ok
                 }
-                closeAppCleanly()
             },
             onSaveLoadingHtml = { id, nama, html ->
                 LoadingStorage.saveLoadingHtml(appContext, id, nama, html)

@@ -9,8 +9,10 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import android.net.Uri
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.core.CubicBezierEasing
@@ -71,6 +73,8 @@ import com.example.data.local.ModelQuotaStatus
 import com.example.data.local.TokenBarQuotaMath
 import com.example.data.security.MenuWebViewConfig
 import com.example.data.settings.AppThemeMode
+import com.example.data.settings.CustomThemeStore
+import com.example.data.settings.HomeThemeAssetResponder
 import com.example.data.settings.ThemeStorage
 import com.example.data.settings.findActivity
 import com.example.ui.theme.AppMotion
@@ -86,6 +90,7 @@ enum class DrawerDestination(val key: String, val label: String) {
     ROLEPLAY_STATS("statrp", "Statistik token roleplay"),
     SECURITY("security", "Security"),
     THEME("theme", "Theme"),
+    THEME_BUILD("themebuild", "Theme Build"),
     HERMES("hermes", "File Hermes"),
     DASHBOARD("router", "Dashboard 9Router"),
     OPENCODE("opencode", "OpenCode Web"),
@@ -103,6 +108,7 @@ enum class DrawerDestination(val key: String, val label: String) {
                 "statrp", "statistik_roleplay", "statistik token roleplay" -> ROLEPLAY_STATS
                 "security" -> SECURITY
                 "theme" -> THEME
+                "themebuild", "theme_build", "theme build" -> THEME_BUILD
                 "hermes", "file" -> HERMES
                 "router" -> DASHBOARD
                 "opencode" -> OPENCODE
@@ -119,6 +125,7 @@ enum class DrawerDestination(val key: String, val label: String) {
             Routes.ROLEPLAY_STATS -> ROLEPLAY_STATS.key
             Routes.SECURITY -> SECURITY.key
             Routes.THEME -> THEME.key
+            Routes.THEME_BUILD -> THEME_BUILD.key
             Routes.SETTINGS, Routes.DEBUG, Routes.GITHUB -> SETTINGS.key
             else -> HOME.key
         }
@@ -146,6 +153,7 @@ object DrawerLayoutConfig {
         DrawerDestination.ROLEPLAY_STATS -> Routes.ROLEPLAY_STATS
         DrawerDestination.SECURITY -> Routes.SECURITY
         DrawerDestination.THEME -> Routes.THEME
+        DrawerDestination.THEME_BUILD -> Routes.THEME_BUILD
         DrawerDestination.SETTINGS -> Routes.SETTINGS
         DrawerDestination.HERMES,
         DrawerDestination.DASHBOARD,
@@ -184,7 +192,7 @@ class DrawerAndroidJsBridge(
     private val onCloseDrawerCallback: () -> Unit,
     private val onThemeSelectedCallback: (String) -> Unit = {},
     private val onGetThemeCallback: () -> String = { ThemeStorage.MODE_NORMAL },
-    private val onSetThemeAndExitCallback: (String) -> Unit = {},
+    private val onSetThemeAndExitCallback: (String) -> Boolean = { false },
     private val onQuotaCountdownElapsedCallback: () -> Unit = {},
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -214,9 +222,8 @@ class DrawerAndroidJsBridge(
     fun getTheme(): String = runCatching { onGetThemeCallback() }.getOrDefault(ThemeStorage.MODE_NORMAL)
 
     @JavascriptInterface
-    fun setThemeAndExit(mode: String?) {
-        onSetThemeAndExitCallback(mode.orEmpty())
-    }
+    fun setThemeAndExit(mode: String?): Boolean =
+        runCatching { onSetThemeAndExitCallback(mode.orEmpty()) }.getOrDefault(false)
 
     @JavascriptInterface
     fun onQuotaCountdownElapsed() {
@@ -353,12 +360,26 @@ class DrawerWebViewController {
         evaluateJs("if(window.setActiveMenu){window.setActiveMenu(${JSONObject.quote(menuId)});}")
     }
 
-    fun syncTheme(modeId: String) {
+    fun syncTheme(modeId: String, forceReapply: Boolean = false) {
         lastSyncedThemeId = modeId
         val quoted = JSONObject.quote(modeId)
-        evaluateJs(
-            "if(window.Theme&&Theme.get&&Theme.set){if(Theme.get()!==$quoted)Theme.set($quoted);}else if(window.setTheme){window.setTheme($quoted);}",
-        )
+        val appCtx = webView?.context?.applicationContext
+        val customDrawerFile = appCtx?.let {
+            CustomThemeStore.resolveActiveSlotFile(it, HomeThemeAssetResponder.SLOT_DRAWER)
+        }
+        val baseJs = if (forceReapply) {
+            "if(window.Theme&&Theme.set){Theme.set($quoted);}else if(window.setTheme){window.setTheme($quoted);}"
+        } else {
+            "if(window.Theme&&Theme.get&&Theme.set){if(Theme.get()!==$quoted)Theme.set($quoted);}else if(window.setTheme){window.setTheme($quoted);}"
+        }
+        val overrideJs = if (customDrawerFile != null) {
+            val url = "${HomeThemeAssetResponder.assetUrlFor(modeId, HomeThemeAssetResponder.SLOT_DRAWER)}?v=${customDrawerFile.lastModified()}"
+            val cssVal = JSONObject.quote("url(\"$url\")")
+            "try{document.documentElement.style.setProperty('--img-drawer',$cssVal);}catch(e){}"
+        } else {
+            ""
+        }
+        evaluateJs("$baseJs$overrideJs")
     }
 
     fun preload(
@@ -417,17 +438,35 @@ class DrawerWebViewController {
             },
             onGetThemeCallback = { ThemeStorage.getTheme(appContext) },
             onSetThemeAndExitCallback = { rawMode ->
-                val cleanMode = synchronized(com.example.data.settings.LoadingStorage.writeLock) {
-                    ThemeStorage.setThemeCommit(appContext, rawMode)
+                val result = synchronized(com.example.data.settings.LoadingStorage.writeLock) {
+                    val requestedValid = ThemeStorage.isKnownModeId(rawMode)
+                    val candidateMode = AppThemeMode.fromId(rawMode)
+                    val assetsOk = requestedValid && ThemeStorage.hasValidThemeAssets(appContext, candidateMode)
+                    val targetMode = if (assetsOk) candidateMode else AppThemeMode.NORMAL
+                    val (savedId, committed) = ThemeStorage.setThemeCommitStrict(appContext, targetMode.id)
+                    if (!assetsOk) {
+                        Triple(savedId, false, "File tema tidak ditemukan, memakai tema Normal")
+                    } else if (!committed) {
+                        ThemeStorage.setThemeCommitStrict(appContext, ThemeStorage.MODE_NORMAL)
+                        Triple(ThemeStorage.MODE_NORMAL, false, "Gagal menyimpan tema, memakai tema Normal")
+                    } else {
+                        CustomThemeStore.clearActiveCustomTheme(appContext)
+                        Triple(savedId, true, "Tema ${candidateMode.label} disimpan")
+                    }
                 }
+                val (cleanMode, ok, message) = result
                 mainHandler.post {
+                    android.widget.Toast.makeText(appContext, message, android.widget.Toast.LENGTH_SHORT).show()
                     lastSyncedThemeId = cleanMode
                     onThemeSelectedAction(cleanMode)
-                    com.example.data.settings.AppExitHelper.closeAppCleanly(
-                        context = appContext,
-                        activity = hostActivity ?: context.findActivity(),
-                    )
+                    if (ok) {
+                        com.example.data.settings.AppExitHelper.closeAppCleanly(
+                            context = appContext,
+                            activity = hostActivity ?: context.findActivity(),
+                        )
+                    }
                 }
+                ok
             },
             onQuotaCountdownElapsedCallback = { onQuotaCountdownElapsedAction() },
         )
@@ -461,16 +500,32 @@ class DrawerWebViewController {
             addJavascriptInterface(bridge, "Android")
 
             webViewClient = object : WebViewClient() {
+                override fun shouldInterceptRequest(
+                    view: WebView?,
+                    request: WebResourceRequest?,
+                ): WebResourceResponse? {
+                    return HomeThemeAssetResponder.tryIntercept(appContext, request)
+                        ?: super.shouldInterceptRequest(view, request)
+                }
+
                 override fun shouldOverrideUrlLoading(
                     view: WebView?,
                     request: WebResourceRequest?,
                 ): Boolean {
-                    val reqUrl = request?.url?.toString()
+                    val reqUri = request?.url
+                    if (HomeThemeAssetResponder.isHomeThemeAssetUrl(reqUri)) {
+                        return false
+                    }
+                    val reqUrl = reqUri?.toString()
                     return !MenuWebViewConfig.isAllowedBridgeUrl(reqUrl)
                 }
 
                 @Deprecated("Deprecated in Java")
                 override fun shouldOverrideUrlLoading(view: WebView?, url: String?): Boolean {
+                    val parsed = url?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                    if (HomeThemeAssetResponder.isHomeThemeAssetUrl(parsed)) {
+                        return false
+                    }
                     return !MenuWebViewConfig.isAllowedBridgeUrl(url)
                 }
 
@@ -634,6 +689,7 @@ fun EdgeToEdgeDrawerHost(
     onSelectDestination: (DrawerDestination) -> Unit,
     modifier: Modifier = Modifier,
     themeMode: AppThemeMode = AppThemeMode.NORMAL,
+    customThemeRevision: Int = 0,
     onThemeSelected: (String) -> Unit = {},
     roleplayUsedTokens: Long = 0L,
     roleplayDailyTokenLimit: Long = dailyTokenLimit,
@@ -694,9 +750,9 @@ fun EdgeToEdgeDrawerHost(
         }
     }
 
-    LaunchedEffect(pageReady, themeMode) {
+    LaunchedEffect(pageReady, themeMode, customThemeRevision) {
         if (pageReady) {
-            drawerController.syncTheme(themeMode.id)
+            drawerController.syncTheme(themeMode.id, forceReapply = customThemeRevision > 0)
         }
     }
 

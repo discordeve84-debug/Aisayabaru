@@ -955,13 +955,13 @@ class ExampleUnitTest {
     fun drawerWebViewConfigAndLayoutPreservesRoutesWidthAndVersion() {
         val cfg = com.example.ui.components.DrawerLayoutConfig
 
-        // Version 4.2.0 (debug)
-        assertEquals(48, BuildConfig.VERSION_CODE)
-        assertEquals("4.2.0-debug", BuildConfig.VERSION_NAME)
+        // Version 4.7.1 (debug)
+        assertEquals(50, BuildConfig.VERSION_CODE)
+        assertEquals("4.7.1-debug", BuildConfig.VERSION_NAME)
 
         // Drawer URL includes version query param and passes bridge whitelist
         val drawerUrl = com.example.data.security.MenuWebViewConfig.drawerUrl(BuildConfig.VERSION_NAME)
-        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.2.0-debug", drawerUrl)
+        assertEquals("file:///android_asset/menu/navigation_drawer.html?v=4.7.1-debug", drawerUrl)
         assertEquals(true, com.example.data.security.MenuWebViewConfig.isAllowedBridgeUrl(drawerUrl))
 
         // Width follows min(84vw, 360dp)
@@ -1059,7 +1059,7 @@ class ExampleUnitTest {
         assertEquals("file:///android_asset/menu/home_banner_slide.html", webCfg.HOME_BANNER_SLIDE_URL)
         assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.HOME_SIDE_SLIDE_URL))
         assertEquals("file:///android_asset/menu/home_side_slide.html", webCfg.HOME_SIDE_SLIDE_URL)
-        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.2.0-debug")))
+        assertEquals(true, webCfg.isAllowedBridgeUrl(webCfg.drawerUrl("4.7.1-debug")))
         assertEquals(false, webCfg.isAllowedBridgeUrl("https://evil.example/menu/security.html"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("http://127.0.0.1:20128/dashboard"))
         assertEquals(false, webCfg.isAllowedBridgeUrl("file:///etc/passwd"))
@@ -1791,7 +1791,39 @@ class ExampleUnitTest {
             com.example.data.settings.AppThemeMode.RAMIELLE,
             com.example.data.settings.AppThemeMode.fromId("  RaMiElLe "),
         )
-        assertEquals(26, com.example.data.settings.AppThemeMode.entries.size)
+        assertEquals(
+            com.example.data.settings.AppThemeMode.ARLECHINO,
+            com.example.data.settings.AppThemeMode.fromId("  ArLeChInO "),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.BLACKCRIMSON,
+            com.example.data.settings.AppThemeMode.fromId("black crimson"),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.GOTHICNUN,
+            com.example.data.settings.AppThemeMode.fromId("gothic nun"),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.OFFICELADY,
+            com.example.data.settings.AppThemeMode.fromId("office lady"),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.OFFICETEMP,
+            com.example.data.settings.AppThemeMode.fromId("office temptations"),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.WINTERQUEEN,
+            com.example.data.settings.AppThemeMode.fromId("winter queen"),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.FATAL,
+            com.example.data.settings.AppThemeMode.fromId("fatal command"),
+        )
+        assertEquals(
+            com.example.data.settings.AppThemeMode.SHADOW,
+            com.example.data.settings.AppThemeMode.fromId("shadow operative"),
+        )
+        assertEquals(41, com.example.data.settings.AppThemeMode.entries.size)
         assertEquals(
             com.example.data.settings.LastUsedMenu.THEME,
             com.example.data.settings.LastUsedMenu.fromId("theme"),
@@ -1841,6 +1873,21 @@ class ExampleUnitTest {
         assertEquals("medea", com.example.data.settings.ThemeStorage.normalizeMode("  Medea "))
         assertEquals("raiden", com.example.data.settings.ThemeStorage.normalizeMode("raiden shogun"))
         assertEquals("ramielle", com.example.data.settings.ThemeStorage.normalizeMode("  Ramielle "))
+        assertEquals("arlechino", com.example.data.settings.ThemeStorage.normalizeMode("  Arlechino "))
+        assertEquals("columbina", com.example.data.settings.ThemeStorage.normalizeMode("  Columbina "))
+        assertEquals("pure", com.example.data.settings.ThemeStorage.normalizeMode("  Pure "))
+        assertEquals("tactical", com.example.data.settings.ThemeStorage.normalizeMode("  Tactical "))
+        assertEquals("tsaritsa", com.example.data.settings.ThemeStorage.normalizeMode("  Tsaritsa "))
+        assertEquals("blackcrimson", com.example.data.settings.ThemeStorage.normalizeMode("black crimson"))
+        assertEquals("gothicnun", com.example.data.settings.ThemeStorage.normalizeMode("gothic nun"))
+        assertEquals("officelady", com.example.data.settings.ThemeStorage.normalizeMode("office lady"))
+        assertEquals("officetemp", com.example.data.settings.ThemeStorage.normalizeMode("office temptations"))
+        assertEquals("winterqueen", com.example.data.settings.ThemeStorage.normalizeMode("winter queen"))
+        assertEquals("crimson", com.example.data.settings.ThemeStorage.normalizeMode("  Crimson "))
+        assertEquals("fatal", com.example.data.settings.ThemeStorage.normalizeMode("fatal command"))
+        assertEquals("nocturnal", com.example.data.settings.ThemeStorage.normalizeMode("  Nocturnal "))
+        assertEquals("seductive", com.example.data.settings.ThemeStorage.normalizeMode("  Seductive "))
+        assertEquals("shadow", com.example.data.settings.ThemeStorage.normalizeMode("shadow operative"))
         assertEquals(
             R.drawable.latar_bikini,
             com.example.data.settings.ThemeStorage.wallpaperOrDefault(
@@ -2016,6 +2063,28 @@ class ExampleUnitTest {
                 R.drawable.latar_halaman,
             ),
         )
+        listOf(
+            com.example.data.settings.AppThemeMode.ARLECHINO to R.drawable.latar_arlechino,
+            com.example.data.settings.AppThemeMode.COLUMBINA to R.drawable.latar_columbina,
+            com.example.data.settings.AppThemeMode.PURE to R.drawable.latar_pure,
+            com.example.data.settings.AppThemeMode.TACTICAL to R.drawable.latar_tactical,
+            com.example.data.settings.AppThemeMode.TSARITSA to R.drawable.latar_tsaritsa,
+            com.example.data.settings.AppThemeMode.BLACKCRIMSON to R.drawable.latar_blackcrimson,
+            com.example.data.settings.AppThemeMode.GOTHICNUN to R.drawable.latar_gothicnun,
+            com.example.data.settings.AppThemeMode.OFFICELADY to R.drawable.latar_officelady,
+            com.example.data.settings.AppThemeMode.OFFICETEMP to R.drawable.latar_officetemp,
+            com.example.data.settings.AppThemeMode.WINTERQUEEN to R.drawable.latar_winterqueen,
+            com.example.data.settings.AppThemeMode.CRIMSON to R.drawable.latar_crimson,
+            com.example.data.settings.AppThemeMode.FATAL to R.drawable.latar_fatal,
+            com.example.data.settings.AppThemeMode.NOCTURNAL to R.drawable.latar_nocturnal,
+            com.example.data.settings.AppThemeMode.SEDUCTIVE to R.drawable.latar_seductive,
+            com.example.data.settings.AppThemeMode.SHADOW to R.drawable.latar_shadow,
+        ).forEach { (mode, drawable) ->
+            assertEquals(
+                drawable,
+                com.example.data.settings.ThemeStorage.wallpaperOrDefault(mode, R.drawable.latar_halaman),
+            )
+        }
         assertEquals(
             R.drawable.latar_halaman,
             com.example.data.settings.ThemeStorage.wallpaperOrDefault(
@@ -2301,26 +2370,45 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `theme html uses unified Pakai button and exits for both theme and loading`() {
+    fun `theme html uses new Theme-v2 41-card sheet with external JPEG assets and bridge`() {
         val themeFile = java.io.File("src/main/assets/menu/theme.html").takeIf { it.exists() }
             ?: java.io.File("app/src/main/assets/menu/theme.html")
+        val cardsDir = java.io.File("src/main/assets/menu/theme_cards").takeIf { it.exists() }
+            ?: java.io.File("app/src/main/assets/menu/theme_cards")
         val themeHtml = themeFile.readText(Charsets.UTF_8)
 
-        assertEquals(true, themeHtml.contains("""<button class="btn p" id="apply-ld">Pakai</button>"""))
-        assertEquals(true, themeHtml.contains("""<button class="btn p" id="apply">Pakai</button>"""))
-        assertEquals(false, themeHtml.contains("Pakai theme ini"))
-        assertEquals(false, themeHtml.contains("Pakai loading ini"))
-        assertEquals(true, themeHtml.contains("if(!quiet){try{if(window.Android&&Android.onThemeSelected)"))
-        assertEquals(true, themeHtml.contains("Android.setThemeAndExit(m)"))
-        assertEquals(true, themeHtml.contains("Android.exitApp()"))
-        assertEquals(true, themeHtml.contains("window.__aisayaApplyPendingThemeAndExit"))
-        assertEquals(true, themeHtml.contains("window.__aisayaCommitLoadingIfPending"))
-        assertEquals(false, themeHtml.contains("LK+'_html'"))
+        assertEquals(true, themeHtml.length < 150_000)
+        assertEquals(false, themeHtml.contains("data:image/"))
+        assertEquals(true, themeHtml.contains("""id="cari""""))
+        assertEquals(true, themeHtml.contains("""id="gbtn""""))
+        assertEquals(true, themeHtml.contains("""id="glist""""))
+        assertEquals(true, themeHtml.contains("""id="sbtn""""))
+        assertEquals(true, themeHtml.contains("""id="slist""""))
+        assertEquals(true, themeHtml.contains("Urutan awal"))
+        assertEquals(true, themeHtml.contains("Genre A-Z"))
+        assertEquals(true, themeHtml.contains("""id="apply""""))
+        assertEquals(true, themeHtml.contains("Pakai theme ini"))
+        assertEquals(true, themeHtml.contains("Theme sedang dipakai"))
+        assertEquals(true, themeHtml.contains("position:sticky;bottom:"))
+        assertEquals(false, themeHtml.contains("selectAndExit"))
+        assertEquals(true, themeHtml.contains("""<button class="btn s" id="reset">Kembali ke normal</button>"""))
+        assertEquals(true, themeHtml.contains("Android.getTheme()"))
+        assertEquals(true, themeHtml.contains("Android.setThemeAndExit(next)"))
+        assertEquals(true, themeHtml.contains("Android.openDrawer()"))
+        assertEquals(true, themeHtml.contains("window.Theme="))
+        assertEquals(true, themeHtml.contains("IntersectionObserver"))
+        assertEquals(true, themeHtml.contains("Tema gagal dimuat, kembali ke Normal"))
+        assertEquals(41, com.example.data.settings.AppThemeMode.entries.size)
+        assertEquals(true, com.example.data.settings.ThemeStorage.isKnownModeId("normal"))
+        assertEquals(true, com.example.data.settings.ThemeStorage.isKnownModeId("arlechino"))
+        assertEquals(true, com.example.data.settings.ThemeStorage.isKnownModeId("shadow operative"))
+        assertEquals(false, com.example.data.settings.ThemeStorage.isKnownModeId("tema_lama_dihapus"))
 
         com.example.data.settings.AppThemeMode.entries.forEach { mode ->
             assertEquals(true, themeHtml.contains("""id="c-${mode.id}""""))
-            assertEquals(true, themeHtml.contains("""--bg-${mode.id}:url("data:image/"""))
-            assertEquals(true, themeHtml.contains("""--card-${mode.id}:url("data:image/"""))
+            assertEquals(true, themeHtml.contains("""--card-${mode.id}:url("https://appassets.androidplatform.net/home-theme/${mode.id}/theme-card")"""))
+            val cardFile = java.io.File(cardsDir, "${mode.id}.jpg")
+            assertEquals(true, cardFile.exists() && cardFile.length() > 10_000L)
         }
     }
 
@@ -2425,22 +2513,24 @@ class ExampleUnitTest {
         val sideFile = java.io.File("src/main/assets/menu/home_side_slide.html").takeIf { it.exists() }
             ?: java.io.File("app/src/main/assets/menu/home_side_slide.html")
 
-        listOf(
-            "witch", "2", "akademi",
-            "acheron", "cybersoldier", "hachisaku", "imperial",
-            "kafka", "maid", "medea", "raiden", "ramielle",
-        ).forEach { modeId ->
+        // Ensure home.html does not embed stale inline slider images for normal/bikini
+        assertEquals(false, homeHtml.contains("\"home-hero-1\":\"data:image/"))
+        assertEquals(false, homeHtml.contains("\"home-hero-2\":\"data:image/"))
+        assertEquals(false, homeHtml.contains("\"home-card-1\":\"data:image/"))
+        assertEquals(false, homeHtml.contains("\"home-card-2\":\"data:image/"))
+
+        com.example.data.settings.AppThemeMode.entries.map { it.id }.forEach { modeId ->
             val heroSlots = bannerFile.inputStream().use { stream ->
                 com.example.data.settings.HomeThemeAssetResponder.extractModeDataUrisFromStream(stream, modeId)
             }
-            assertEquals(true, heroSlots["home-hero-1"]?.startsWith("data:image/") == true)
-            assertEquals(true, heroSlots["home-hero-2"]?.startsWith("data:image/") == true)
+            assertEquals("Missing home-hero-1 for $modeId", true, heroSlots["home-hero-1"]?.startsWith("data:image/webp;base64,") == true)
+            assertEquals("Missing home-hero-2 for $modeId", true, heroSlots["home-hero-2"]?.startsWith("data:image/webp;base64,") == true)
 
             val cardSlots = sideFile.inputStream().use { stream ->
                 com.example.data.settings.HomeThemeAssetResponder.extractModeDataUrisFromStream(stream, modeId)
             }
-            assertEquals(true, cardSlots["home-card-1"]?.startsWith("data:image/") == true)
-            assertEquals(true, cardSlots["home-card-2"]?.startsWith("data:image/") == true)
+            assertEquals("Missing home-card-1 for $modeId", true, cardSlots["home-card-1"]?.startsWith("data:image/webp;base64,") == true)
+            assertEquals("Missing home-card-2 for $modeId", true, cardSlots["home-card-2"]?.startsWith("data:image/webp;base64,") == true)
         }
     }
 }

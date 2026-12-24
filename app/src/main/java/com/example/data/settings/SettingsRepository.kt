@@ -80,6 +80,21 @@ enum class AppThemeMode(val id: String, val label: String) {
     MEDEA("medea", "Medea"),
     RAIDEN("raiden", "Raiden Shogun"),
     RAMIELLE("ramielle", "Ramielle"),
+    ARLECHINO("arlechino", "Arlechino"),
+    COLUMBINA("columbina", "Columbina"),
+    PURE("pure", "Pure"),
+    TACTICAL("tactical", "Tactical"),
+    TSARITSA("tsaritsa", "Tsaritsa"),
+    BLACKCRIMSON("blackcrimson", "Black Crimson"),
+    GOTHICNUN("gothicnun", "Gothic Nun"),
+    OFFICELADY("officelady", "Office Lady"),
+    OFFICETEMP("officetemp", "Office Temptations"),
+    WINTERQUEEN("winterqueen", "Winter Queen"),
+    CRIMSON("crimson", "Crimson"),
+    FATAL("fatal", "Fatal Command"),
+    NOCTURNAL("nocturnal", "Nocturnal"),
+    SEDUCTIVE("seductive", "Seductive"),
+    SHADOW("shadow", "Shadow Operative"),
     ;
 
     companion object {
@@ -109,6 +124,21 @@ enum class AppThemeMode(val id: String, val label: String) {
             "medea" -> MEDEA
             "raiden", "raiden shogun", "raiden_shogun" -> RAIDEN
             "ramielle" -> RAMIELLE
+            "arlechino" -> ARLECHINO
+            "columbina" -> COLUMBINA
+            "pure" -> PURE
+            "tactical" -> TACTICAL
+            "tsaritsa" -> TSARITSA
+            "blackcrimson", "black crimson", "black_crimson" -> BLACKCRIMSON
+            "gothicnun", "gothic nun", "gothic_nun" -> GOTHICNUN
+            "officelady", "office lady", "office_lady" -> OFFICELADY
+            "officetemp", "office temptations", "office_temptations", "officetemptations" -> OFFICETEMP
+            "winterqueen", "winter queen", "winter_queen" -> WINTERQUEEN
+            "crimson" -> CRIMSON
+            "fatal", "fatal command", "fatal_command" -> FATAL
+            "nocturnal", "nocturnal obsession", "nocturnal obssesion", "nocturnal_obsession" -> NOCTURNAL
+            "seductive" -> SEDUCTIVE
+            "shadow", "shadow operative", "shadow_operative" -> SHADOW
             else -> NORMAL
         }
     }

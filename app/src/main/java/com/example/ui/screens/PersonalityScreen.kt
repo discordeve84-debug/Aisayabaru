@@ -124,14 +124,24 @@ fun PersonalityScreen(
                 animationSpec = AppMotion.tweenSpec(context, AppMotion.CROSSFADE_DURATION_MS),
                 label = "personality_wallpaper_crossfade",
             ) { activeMode ->
-                val themed = activeMode != AppThemeMode.NORMAL
+                val customBgFile = com.example.data.settings.CustomThemeStore.resolveActiveSlotFile(
+                    context,
+                    com.example.data.settings.HomeThemeAssetResponder.SLOT_BG_HOME,
+                )
+                val customBgStamp = customBgFile?.lastModified() ?: 0L
+                val themed = activeMode != AppThemeMode.NORMAL || customBgFile != null
                 val bgRes = com.example.data.settings.ThemeStorage.wallpaperOrDefault(
                     activeMode,
                     R.drawable.latar_halaman,
                 )
-                val bgRequest = remember(context, bgRes, themed) {
+                val bgRequest = remember(context, customBgFile?.absolutePath, customBgStamp, bgRes, themed) {
                     ImageRequest.Builder(context)
-                        .data(bgRes)
+                        .data(customBgFile ?: bgRes)
+                        .apply {
+                            if (customBgFile != null) {
+                                memoryCacheKey("custom_bg_${customBgFile.absolutePath}_$customBgStamp")
+                            }
+                        }
                         .size(if (themed) Size(540, 960) else Size(540, 1200))
                         .dispatcher(Dispatchers.IO)
                         .memoryCachePolicy(CachePolicy.ENABLED)

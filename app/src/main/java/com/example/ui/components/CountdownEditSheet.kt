@@ -19,7 +19,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CalendarMonth
+import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
@@ -226,7 +226,7 @@ fun CountdownEditSheet(
                         color = if (selectedDate != null) Color.White else TextMuted,
                     )
                     Icon(
-                        imageVector = Icons.Outlined.CalendarMonth,
+                        imageVector = Icons.Rounded.CalendarMonth,
                         contentDescription = "Pilih tanggal",
                         tint = PinkTitle.copy(alpha = 0.9f),
                         modifier = Modifier.size(19.dp),

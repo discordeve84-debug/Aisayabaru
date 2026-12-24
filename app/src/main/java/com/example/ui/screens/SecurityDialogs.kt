@@ -20,7 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -310,7 +310,7 @@ internal fun SecurityReportSheet(
                         modifier = Modifier.testTag("security_copy_report_button"),
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
+                            imageVector = Icons.Rounded.ContentCopy,
                             contentDescription = "Salin laporan",
                             tint = MagentaAccentText,
                             modifier = Modifier.size(16.dp),
@@ -411,7 +411,7 @@ internal fun SecurityReportSheet(
                 Spacer(modifier = Modifier.height(12.dp))
                 MagentaPillButton(
                     text = "Salin laporan",
-                    icon = Icons.Outlined.ContentCopy,
+                    icon = Icons.Rounded.ContentCopy,
                     onClick = {
                         clipboard.setText(AnnotatedString(record.buildPlainTextReport(formattedDate)))
                         onCopied("Laporan disalin ke clipboard")

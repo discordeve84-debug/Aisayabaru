@@ -15,11 +15,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
 import com.example.data.security.MenuWebViewConfig
 import com.example.data.settings.AppThemeMode
+import com.example.data.settings.CustomThemeStore
 import com.example.data.settings.LoadingStorage
 import com.example.ui.components.MenuWebViewController
 
@@ -31,6 +31,7 @@ fun ThemeScreen(
     onBackClick: () -> Unit,
     onThemeSelected: (String) -> Unit,
     modifier: Modifier = Modifier,
+    customThemeRevision: Int = 0,
 ) {
     BackHandler(onBack = onBackClick)
 
@@ -66,9 +67,13 @@ fun ThemeScreen(
 
     val context = androidx.compose.ui.platform.LocalContext.current
 
-    LaunchedEffect(pageReady, themeMode) {
+    LaunchedEffect(pageReady, themeMode, customThemeRevision) {
         if (pageReady) {
-            controller.syncTheme(themeMode.id)
+            controller.syncTheme(themeMode.id, forceReapply = customThemeRevision > 0)
+            controller.syncCustomThemes(
+                listJson = CustomThemeStore.toThemeListJson(context),
+                activeSlug = CustomThemeStore.getActiveSlug(context).orEmpty(),
+            )
         }
     }
 
@@ -84,10 +89,11 @@ fun ThemeScreen(
         MenuWebViewConfig.resolveThemeUrl(context, themeMode)
     }
 
+    val appPalette = com.example.ui.theme.LocalAppPalette.current
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF12060F)),
+            .background(appPalette.dominantBg),
     ) {
         Box(
             modifier = Modifier

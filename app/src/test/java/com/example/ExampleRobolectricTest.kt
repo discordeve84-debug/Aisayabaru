@@ -194,10 +194,10 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `drawer and home slide assets exist and version matches 4_2_0`() {
+    fun `drawer and home slide assets exist and version matches 4_7_1`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(48, BuildConfig.VERSION_CODE)
-        assertEquals("4.2.0-debug", BuildConfig.VERSION_NAME)
+        assertEquals(50, BuildConfig.VERSION_CODE)
+        assertEquals("4.7.1-debug", BuildConfig.VERSION_NAME)
 
         val appDrawables = listOf(
             R.drawable.header_1,
@@ -231,6 +231,22 @@ class ExampleRobolectricTest {
             R.drawable.latar_medea,
             R.drawable.latar_raiden,
             R.drawable.latar_ramielle,
+            R.drawable.latar_arlechino,
+            R.drawable.latar_columbina,
+            R.drawable.latar_pure,
+            R.drawable.latar_tactical,
+            R.drawable.latar_tsaritsa,
+            R.drawable.latar_blackcrimson,
+            R.drawable.latar_gothicnun,
+            R.drawable.latar_officelady,
+            R.drawable.latar_officetemp,
+            R.drawable.latar_winterqueen,
+            R.drawable.latar_crimson,
+            R.drawable.latar_fatal,
+            R.drawable.latar_nocturnal,
+            R.drawable.latar_seductive,
+            R.drawable.latar_shadow,
+            R.drawable.logo_kafka,
         )
         appDrawables.forEach { resId ->
             assertEquals(true, context.resources.getDrawable(resId, null) != null)
@@ -268,6 +284,9 @@ class ExampleRobolectricTest {
         listOf(
             "acheron", "cybersoldier", "hachisaku", "imperial",
             "kafka", "maid", "medea", "raiden", "ramielle",
+            "arlechino", "columbina", "pure", "tactical", "tsaritsa",
+            "blackcrimson", "gothicnun", "officelady", "officetemp", "winterqueen",
+            "crimson", "fatal", "nocturnal", "seductive", "shadow",
         ).forEach { modeId ->
             assertEquals(true, drawerHtml.contains("\"$modeId\":{\"drawer\":\"data:image/webp;base64,"))
         }
@@ -354,7 +373,7 @@ class ExampleRobolectricTest {
             currentVersionName = BuildConfig.VERSION_NAME,
         )
         assertEquals(true, upgradeClear)
-        assertEquals("4.2.0-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
+        assertEquals("4.7.1-debug", com.example.ui.components.DrawerWebViewCacheManager.getLastCachedVersion(context))
 
         val postUpgradeClear = com.example.ui.components.DrawerWebViewCacheManager.clearCacheIfVersionChanged(
             context = context,

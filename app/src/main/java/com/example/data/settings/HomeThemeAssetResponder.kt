@@ -21,9 +21,12 @@ object HomeThemeAssetResponder {
     const val SLOT_HERO_2 = "home-hero-2"
     const val SLOT_CARD_1 = "home-card-1"
     const val SLOT_CARD_2 = "home-card-2"
+    const val SLOT_THEME_CARD = "theme-card"
+    const val SLOT_DRAWER = "drawer"
 
     private const val ASSET_BANNER_SLIDE = "menu/home_banner_slide.html"
     private const val ASSET_SIDE_SLIDE = "menu/home_side_slide.html"
+    private const val ASSET_THEME_CARDS_DIR = "menu/theme_cards"
 
     internal data class CachedImageData(
         val mimeType: String,
@@ -32,10 +35,23 @@ object HomeThemeAssetResponder {
 
     private val imageCache = LruCache<String, CachedImageData>(16)
 
+    fun evictCache() {
+        imageCache.evictAll()
+    }
+
     fun assetUrlFor(modeId: String, slotName: String): String {
         val cleanMode = ThemeStorage.normalizeMode(modeId)
         return "https://$HOST$PATH_PREFIX${Uri.encode(cleanMode)}/${Uri.encode(slotName)}"
     }
+
+    fun customCardUrlFor(slug: String, version: Long): String =
+        "https://$HOST${PATH_PREFIX}custom/$slug/card?v=$version"
+
+    fun customBgUrlFor(slug: String, version: Long): String =
+        "https://$HOST${PATH_PREFIX}custom/$slug/bg?v=$version"
+
+    fun previewSlotUrlFor(slotName: String, version: Long): String =
+        "https://$HOST${PATH_PREFIX}preview/${Uri.encode(slotName)}?v=$version"
 
     fun isHomeThemeAssetUrl(url: Uri?): Boolean {
         if (url == null) return false
@@ -66,11 +82,68 @@ object HomeThemeAssetResponder {
         }
 
         val segments = url.pathSegments
-        // Expected: ["home-theme", "<mode>", "<slot>"]
+        // Expected: ["home-theme", "<mode>", "<slot>"], ["home-theme", "preview", "<slot>"], or ["home-theme", "custom", "<slug>", "<card|bg>"]
         if (segments.size < 3 || segments[0] != "home-theme") return null
+        val isHead = request.method.equals("HEAD", ignoreCase = true)
+
+        if (segments[1] == "preview") {
+            val slotKey = segments[2]
+            val file = CustomThemeStore.resolveStagedSlotFile(context, slotKey) ?: return null
+            val mime = CustomThemeStore.detectMimeType(file)
+            headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+            headers["Content-Length"] = file.length().toString()
+            val bodyStream = if (isHead) {
+                ByteArrayInputStream(ByteArray(0))
+            } else {
+                runCatching { file.inputStream() }.getOrNull() ?: return null
+            }
+            return WebResourceResponse(mime, null, 200, "OK", headers, bodyStream)
+        }
+
+        if (segments[1] == "custom" && segments.size >= 4) {
+            val slug = segments[2]
+            val kind = segments[3]
+            val slotKey = when (kind) {
+                "card" -> CustomThemeStore.SLOT_CARD_SHEET
+                "bg" -> SLOT_BG_HOME
+                else -> return null
+            }
+            val file = CustomThemeStore.resolveSlotFile(CustomThemeStore.rootDir(context), slug, slotKey)
+                ?: return null
+            val mime = CustomThemeStore.detectMimeType(file)
+            headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+            headers["Content-Length"] = file.length().toString()
+            val bodyStream = if (isHead) {
+                ByteArrayInputStream(ByteArray(0))
+            } else {
+                runCatching { file.inputStream() }.getOrNull() ?: return null
+            }
+            return WebResourceResponse(mime, null, 200, "OK", headers, bodyStream)
+        }
+
         val modeId = ThemeStorage.normalizeMode(segments[1])
         val slotName = segments[2]
-        val isHead = request.method.equals("HEAD", ignoreCase = true)
+
+        // Custom Theme Build pack overrides take precedence over built-in assets.
+        if (slotName != SLOT_THEME_CARD) {
+            val customFile = CustomThemeStore.resolveActiveSlotFile(context, slotName)
+            if (customFile != null) {
+                val customMime = CustomThemeStore.detectMimeType(customFile)
+                headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+                headers["Content-Length"] = customFile.length().toString()
+                val bodyStream = if (isHead) {
+                    ByteArrayInputStream(ByteArray(0))
+                } else {
+                    runCatching { customFile.inputStream() }.getOrNull() ?: return null
+                }
+                return WebResourceResponse(customMime, null, 200, "OK", headers, bodyStream)
+            }
+        }
+
+        if (slotName == SLOT_DRAWER) {
+            // Drawer built-in assets are bundled inside navigation_drawer.html; only custom packs serve this slot.
+            return null
+        }
 
         if (slotName == SLOT_BG_HOME) {
             val mode = AppThemeMode.fromId(modeId)
@@ -81,6 +154,15 @@ object HomeThemeAssetResponder {
             }
             val stream = runCatching { context.resources.openRawResource(resId) }.getOrNull() ?: return null
             return WebResourceResponse(mime, null, 200, "OK", headers, stream)
+        }
+
+        if (slotName == SLOT_THEME_CARD) {
+            if (isHead) {
+                return WebResourceResponse("image/jpeg", null, 200, "OK", headers, ByteArrayInputStream(ByteArray(0)))
+            }
+            val assetPath = "$ASSET_THEME_CARDS_DIR/$modeId.jpg"
+            val stream = runCatching { context.assets.open(assetPath) }.getOrNull() ?: return null
+            return WebResourceResponse("image/jpeg", null, 200, "OK", headers, stream)
         }
 
         val assetFile = when (slotName) {

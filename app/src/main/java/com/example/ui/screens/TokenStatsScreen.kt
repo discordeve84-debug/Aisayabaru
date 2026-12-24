@@ -185,15 +185,25 @@ fun TokenStatsScreen(
                 label = "stats_wallpaper_crossfade",
                 modifier = Modifier.fillMaxSize(),
             ) { targetTheme ->
-                val bgRequest = remember(context, targetTheme) {
+                val customBgFile = com.example.data.settings.CustomThemeStore.resolveActiveSlotFile(
+                    context,
+                    com.example.data.settings.HomeThemeAssetResponder.SLOT_BG_HOME,
+                )
+                val customBgStamp = customBgFile?.lastModified() ?: 0L
+                val bgRequest = remember(context, customBgFile?.absolutePath, customBgStamp, targetTheme) {
                     ImageRequest.Builder(context)
                         .data(
-                            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                            customBgFile ?: com.example.data.settings.ThemeStorage.wallpaperOrDefault(
                                 targetTheme,
                                 R.drawable.latar_halaman,
                             ),
                         )
-                        .size(if (targetTheme == AppThemeMode.NORMAL) Size(540, 1200) else Size(540, 960))
+                        .apply {
+                            if (customBgFile != null) {
+                                memoryCacheKey("custom_bg_${customBgFile.absolutePath}_$customBgStamp")
+                            }
+                        }
+                        .size(if (targetTheme == AppThemeMode.NORMAL && customBgFile == null) Size(540, 1200) else Size(540, 960))
                         .dispatcher(Dispatchers.IO)
                         .memoryCachePolicy(CachePolicy.ENABLED)
                         .crossfade(false)
@@ -399,15 +409,25 @@ fun RoleplayTokenStatsScreen(
                 label = "roleplay_stats_wallpaper_crossfade",
                 modifier = Modifier.fillMaxSize(),
             ) { targetTheme ->
-                val targetIsThemed = targetTheme != AppThemeMode.NORMAL
-                val bgRequest = remember(context, targetTheme) {
+                val customBgFile = com.example.data.settings.CustomThemeStore.resolveActiveSlotFile(
+                    context,
+                    com.example.data.settings.HomeThemeAssetResponder.SLOT_BG_HOME,
+                )
+                val customBgStamp = customBgFile?.lastModified() ?: 0L
+                val targetIsThemed = targetTheme != AppThemeMode.NORMAL || customBgFile != null
+                val bgRequest = remember(context, customBgFile?.absolutePath, customBgStamp, targetTheme) {
                     ImageRequest.Builder(context)
                         .data(
-                            com.example.data.settings.ThemeStorage.wallpaperOrDefault(
+                            customBgFile ?: com.example.data.settings.ThemeStorage.wallpaperOrDefault(
                                 targetTheme,
                                 R.drawable.latar_halaman,
                             ),
                         )
+                        .apply {
+                            if (customBgFile != null) {
+                                memoryCacheKey("custom_bg_${customBgFile.absolutePath}_$customBgStamp")
+                            }
+                        }
                         .size(if (targetIsThemed) Size(540, 960) else Size(540, 1200))
                         .dispatcher(Dispatchers.IO)
                         .memoryCachePolicy(CachePolicy.ENABLED)

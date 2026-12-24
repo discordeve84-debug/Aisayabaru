@@ -28,8 +28,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Terminal
@@ -153,11 +153,21 @@ fun DebugScreen(
             label = "debug_wallpaper_crossfade",
             modifier = Modifier.fillMaxSize(),
         ) { targetTheme ->
+            val customBgFile = com.example.data.settings.CustomThemeStore.resolveActiveSlotFile(
+                context,
+                com.example.data.settings.HomeThemeAssetResponder.SLOT_BG_HOME,
+            )
+            val customBgStamp = customBgFile?.lastModified() ?: 0L
             val targetThemedRes = com.example.data.settings.ThemeStorage.themedWallpaperOrNull(targetTheme)
-            if (targetThemedRes != null) {
-                val bgRequest = remember(context, targetThemedRes) {
+            if (customBgFile != null || targetThemedRes != null) {
+                val bgRequest = remember(context, customBgFile?.absolutePath, customBgStamp, targetThemedRes) {
                     ImageRequest.Builder(context)
-                        .data(targetThemedRes)
+                        .data(customBgFile ?: targetThemedRes)
+                        .apply {
+                            if (customBgFile != null) {
+                                memoryCacheKey("custom_bg_${customBgFile.absolutePath}_$customBgStamp")
+                            }
+                        }
                         .size(Size(540, 960))
                         .dispatcher(Dispatchers.IO)
                         .memoryCachePolicy(CachePolicy.ENABLED)
@@ -251,7 +261,7 @@ fun DebugScreen(
                     modifier = Modifier.testTag("debug_copy_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.ContentCopy,
+                        imageVector = Icons.Rounded.ContentCopy,
                         contentDescription = "Salin semua log",
                         tint = MagentaAccentText,
                     )
@@ -261,7 +271,7 @@ fun DebugScreen(
                     modifier = Modifier.testTag("debug_clear_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.DeleteSweep,
+                        imageVector = Icons.Rounded.DeleteSweep,
                         contentDescription = "Bersihkan log",
                         tint = MagentaTextMuted,
                     )

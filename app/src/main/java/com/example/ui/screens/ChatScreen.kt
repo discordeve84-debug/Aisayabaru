@@ -42,16 +42,16 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
-import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.FolderOpen
-import androidx.compose.material.icons.outlined.Image
-import androidx.compose.material.icons.outlined.Language
-import androidx.compose.material.icons.outlined.OpenInNew
-import androidx.compose.material.icons.outlined.PictureAsPdf
-import androidx.compose.material.icons.outlined.Psychology
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
@@ -262,14 +262,24 @@ fun ChatScreen(
             animationSpec = AppMotion.tweenSpec(context, AppMotion.CROSSFADE_DURATION_MS),
             label = "chat_wallpaper_crossfade",
         ) { activeMode ->
-            val themed = activeMode != AppThemeMode.NORMAL
+            val customBgFile = com.example.data.settings.CustomThemeStore.resolveActiveSlotFile(
+                context,
+                com.example.data.settings.HomeThemeAssetResponder.SLOT_BG_HOME,
+            )
+            val customBgStamp = customBgFile?.lastModified() ?: 0L
+            val themed = activeMode != AppThemeMode.NORMAL || customBgFile != null
             val bgRes = com.example.data.settings.ThemeStorage.wallpaperOrDefault(
                 activeMode,
                 R.drawable.latar_halaman,
             )
-            val bgRequest = remember(context, bgRes, themed) {
+            val bgRequest = remember(context, customBgFile?.absolutePath, customBgStamp, bgRes, themed) {
                 ImageRequest.Builder(context)
-                    .data(bgRes)
+                    .data(customBgFile ?: bgRes)
+                    .apply {
+                        if (customBgFile != null) {
+                            memoryCacheKey("custom_bg_${customBgFile.absolutePath}_$customBgStamp")
+                        }
+                    }
                     .size(if (themed) Size(540, 960) else Size(540, 1200))
                     .dispatcher(Dispatchers.IO)
                     .memoryCachePolicy(CachePolicy.ENABLED)
@@ -915,7 +925,7 @@ fun ChatScreen(
                                     }
                                     IconButton(onClick = { onDeleteSession(session.id) }) {
                                         Icon(
-                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            imageVector = Icons.Rounded.Delete,
                                             contentDescription = "Hapus riwayat",
                                             tint = MagentaTextMuted,
                                         )
@@ -1168,7 +1178,7 @@ private fun AssistantChatBubble(
                                     }
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Icon(
-                                        imageVector = Icons.Outlined.OpenInNew,
+                                        imageVector = Icons.Rounded.OpenInNew,
                                         contentDescription = "Buka sumber di Chrome",
                                         tint = MagentaAccentText,
                                         modifier = Modifier.size(15.dp),
@@ -1188,7 +1198,7 @@ private fun AssistantChatBubble(
                         modifier = Modifier.height(30.dp),
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
+                            imageVector = Icons.Rounded.ContentCopy,
                             contentDescription = "Salin jawaban",
                             tint = MagentaAccentText,
                             modifier = Modifier.size(14.dp),
@@ -1358,7 +1368,7 @@ private fun WebSearchToggleChip(
                 modifier = Modifier.padding(horizontal = 12.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Language,
+                    imageVector = Icons.Rounded.Language,
                     contentDescription = if (enabled) "Pencarian Web aktif" else "Pencarian Web nonaktif",
                     tint = if (enabled) Color.White else ReplicaToolChipText,
                     modifier = Modifier.size(16.dp),
@@ -1412,7 +1422,7 @@ private fun AgentSelectorChip(
                 modifier = Modifier.padding(horizontal = 12.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Psychology,
+                    imageVector = Icons.Rounded.Psychology,
                     contentDescription = if (hasActiveAgent) "Agent aktif: $activeAgentName" else "Pilih Agent",
                     tint = if (hasActiveAgent) Color.White else ReplicaToolChipText,
                     modifier = Modifier.size(16.dp),
@@ -1548,7 +1558,7 @@ private fun AgentPickerBottomSheet(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.Psychology,
+                    imageVector = Icons.Rounded.Psychology,
                     contentDescription = null,
                     tint = MagentaAccentText,
                     modifier = Modifier.size(24.dp),
@@ -1580,7 +1590,7 @@ private fun AgentPickerBottomSheet(
                     modifier = Modifier.testTag("agent_header_pick_folder_button"),
                 ) {
                     Icon(
-                        imageVector = Icons.Outlined.Folder,
+                        imageVector = Icons.Rounded.Folder,
                         contentDescription = "Pilih Folder Hermes",
                         tint = MagentaTextMuted,
                     )
@@ -1713,7 +1723,7 @@ private fun AgentPickerBottomSheet(
                                 .padding(vertical = 20.dp, horizontal = 8.dp),
                         ) {
                             Icon(
-                                imageVector = Icons.Outlined.FolderOpen,
+                                imageVector = Icons.Rounded.FolderOpen,
                                 contentDescription = null,
                                 tint = MagentaAccentText,
                                 modifier = Modifier.size(40.dp),
@@ -1729,7 +1739,7 @@ private fun AgentPickerBottomSheet(
                             MagentaPillButton(
                                 text = "Pilih Folder Hermes",
                                 onClick = onPickFolderClick,
-                                icon = Icons.Outlined.FolderOpen,
+                                icon = Icons.Rounded.FolderOpen,
                                 testTag = "agent_pick_folder_button",
                             )
                         }
@@ -1758,7 +1768,7 @@ private fun AgentPickerBottomSheet(
                                 DarkOutlinedPillButton(
                                     text = "Pilih Folder",
                                     onClick = onPickFolderClick,
-                                    icon = Icons.Outlined.FolderOpen,
+                                    icon = Icons.Rounded.FolderOpen,
                                 )
                             }
                         }
@@ -1859,9 +1869,9 @@ private fun PendingAttachmentChip(
     onRemove: () -> Unit,
 ) {
     val icon = when (item.file.category) {
-        HermesFileCategory.IMAGE -> Icons.Outlined.Image
-        HermesFileCategory.PDF -> Icons.Outlined.PictureAsPdf
-        else -> Icons.Outlined.Description
+        HermesFileCategory.IMAGE -> Icons.Rounded.Image
+        HermesFileCategory.PDF -> Icons.Rounded.PictureAsPdf
+        else -> Icons.Rounded.Description
     }
     Surface(
         shape = CircleShape,
@@ -1905,9 +1915,9 @@ private fun PendingAttachmentChip(
 @Composable
 private fun AttachmentBadgePill(badge: MessageAttachmentBadge) {
     val icon = when (badge.type) {
-        "image" -> Icons.Outlined.Image
-        "pdf" -> Icons.Outlined.PictureAsPdf
-        else -> Icons.Outlined.Description
+        "image" -> Icons.Rounded.Image
+        "pdf" -> Icons.Rounded.PictureAsPdf
+        else -> Icons.Rounded.Description
     }
     Surface(
         shape = CircleShape,

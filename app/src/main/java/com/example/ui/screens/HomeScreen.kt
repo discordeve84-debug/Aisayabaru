@@ -110,6 +110,21 @@ object HomeImagePreloader {
             R.drawable.latar_medea to Size(540, 960),
             R.drawable.latar_raiden to Size(540, 960),
             R.drawable.latar_ramielle to Size(540, 960),
+            R.drawable.latar_arlechino to Size(540, 960),
+            R.drawable.latar_columbina to Size(540, 960),
+            R.drawable.latar_pure to Size(540, 960),
+            R.drawable.latar_tactical to Size(540, 960),
+            R.drawable.latar_tsaritsa to Size(540, 960),
+            R.drawable.latar_blackcrimson to Size(540, 960),
+            R.drawable.latar_gothicnun to Size(540, 960),
+            R.drawable.latar_officelady to Size(540, 960),
+            R.drawable.latar_officetemp to Size(540, 960),
+            R.drawable.latar_winterqueen to Size(540, 960),
+            R.drawable.latar_crimson to Size(540, 960),
+            R.drawable.latar_fatal to Size(540, 960),
+            R.drawable.latar_nocturnal to Size(540, 960),
+            R.drawable.latar_seductive to Size(540, 960),
+            R.drawable.latar_shadow to Size(540, 960),
         )
         targets.forEach { (resId, targetSize) ->
             loader.enqueue(

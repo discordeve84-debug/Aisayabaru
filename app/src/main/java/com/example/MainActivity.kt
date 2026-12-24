@@ -59,6 +59,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.local.TokenBarQuotaMath
 import com.example.data.settings.AppSettings
+import com.example.data.settings.CustomThemeStore
 import com.example.data.settings.LastUsedMenu
 import com.example.data.settings.ThemeStorage
 import com.example.termux.TermuxController
@@ -80,15 +81,13 @@ import androidx.compose.runtime.withFrameNanos
 import com.example.data.settings.LoadingStorage
 import com.example.ui.screens.SecurityScreen
 import com.example.ui.screens.SettingsScreen
-import com.example.ui.screens.StartupLoadingWebScreen
+import com.example.ui.screens.SplashKafkaAutoScreen
+import com.example.ui.screens.ThemeBuildScreen
 import com.example.ui.screens.ThemeScreen
 import com.example.ui.screens.TokenStatsScreen
 import com.example.ui.theme.AiSayaTheme
 import com.example.ui.theme.AppMotion
-import com.example.ui.theme.MagentaAccentText
-import com.example.ui.theme.MagentaBg
-import com.example.ui.theme.MagentaCard
-import com.example.ui.theme.MagentaText
+import com.example.ui.theme.LocalAppPalette
 import com.example.util.BrowserLauncher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -98,6 +97,7 @@ object Routes {
     const val CHAT = "chat"
     const val SECURITY = "security"
     const val THEME = "theme"
+    const val THEME_BUILD = "theme_build"
     const val SETTINGS = "settings"
     const val DEBUG = "debug"
     const val GITHUB = "github"
@@ -122,10 +122,10 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         // Read native theme & loading mode synchronously before any WebView initializes
-        ThemeStorage.getThemeMode(this)
+        val initialThemeMode = ThemeStorage.getThemeMode(this)
         LoadingStorage.getLoadingId(this)
         setContent {
-            AiSayaTheme {
+            AiSayaTheme(themeMode = initialThemeMode) {
                 AiSayaApp()
             }
         }
@@ -210,18 +210,22 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
     val roleplayStatsWebController = remember { MenuWebViewController() }
     val githubWebController = remember { MenuWebViewController() }
     val homeWebController = remember { MenuWebViewController() }
+    var customThemeRevision by remember { mutableStateOf(0) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    LaunchedEffect(settings.themeMode) {
-        val modeId = settings.themeMode.id
-        themeWebController.syncTheme(modeId)
-        securityWebController.syncTheme(modeId)
-        statsWebController.syncTheme(modeId)
-        roleplayStatsWebController.syncTheme(modeId)
-        githubWebController.syncTheme(modeId)
-        homeWebController.syncTheme(modeId)
+    val refreshAllWebControllersTheme: (String, Boolean) -> Unit = { modeId, forceReapply ->
+        themeWebController.syncTheme(modeId, forceReapply)
+        securityWebController.syncTheme(modeId, forceReapply)
+        statsWebController.syncTheme(modeId, forceReapply)
+        roleplayStatsWebController.syncTheme(modeId, forceReapply)
+        githubWebController.syncTheme(modeId, forceReapply)
+        homeWebController.syncTheme(modeId, forceReapply)
+    }
+
+    LaunchedEffect(settings.themeMode, customThemeRevision) {
+        refreshAllWebControllersTheme(settings.themeMode.id, customThemeRevision > 0)
     }
 
     DisposableEffect(Unit) {
@@ -509,80 +513,83 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
         DrawerDestination.activeMenuIdForRoute(currentRoute)
     }
 
-    EdgeToEdgeDrawerHost(
-        isOpen = isDrawerOpen,
-        allowPreload = allowDeferredStartup,
-        activeMenuId = activeDrawerMenuId,
-        usedTokens = todayUsedTokens,
-        roleplayUsedTokens = todayRoleplayUsedTokens,
-        dailyTokenLimit = settings.dailyTokenLimit,
-        roleplayDailyTokenLimit = settings.roleplayDailyTokenLimit,
-        modelQuotaStatus = modelQuotaStatus,
-        onQuotaCountdownElapsed = { viewModel.refreshQuotaIfExpired() },
-        themeMode = settings.themeMode,
-        onCloseDrawer = { isDrawerOpen = false },
-        onSelectDestination = { destination ->
-            isDrawerOpen = false
-            when (destination) {
-                DrawerDestination.HOME -> navigateToTab(Routes.HOME)
-                DrawerDestination.CHAT -> navigateToTab(Routes.CHAT)
-                DrawerDestination.PERSONALITY -> navigateToTab(Routes.PERSONALITY)
-                DrawerDestination.ROLEPLAY -> navigateToTab(Routes.ROLEPLAY)
-                DrawerDestination.STATS -> navigateToTab(Routes.STATS)
-                DrawerDestination.ROLEPLAY_STATS -> navigateToTab(Routes.ROLEPLAY_STATS)
-                DrawerDestination.SECURITY -> navigateToTab(Routes.SECURITY)
-                DrawerDestination.THEME -> navigateToTab(Routes.THEME)
-                DrawerDestination.HERMES -> openHermesSheet(true)
-                DrawerDestination.DASHBOARD -> openDashboard(settings.serverUrl)
-                DrawerDestination.OPENCODE -> openOpenCodeWeb()
-                DrawerDestination.SETTINGS -> navigateToTab(Routes.SETTINGS)
-            }
-        },
-        onDrawerBusyChanged = { busy ->
-            securityWebController.setDrawerBusy(busy)
-            themeWebController.setDrawerBusy(busy)
-            statsWebController.setDrawerBusy(busy)
-            roleplayStatsWebController.setDrawerBusy(busy)
-            githubWebController.setDrawerBusy(busy)
-            homeWebController.setDrawerBusy(busy)
-        },
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        Scaffold(
-            containerColor = MagentaBg,
-            contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            snackbarHost = {
-                SnackbarHost(hostState = snackbarHostState) { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        containerColor = MagentaCard,
-                        contentColor = MagentaText,
-                        actionColor = MagentaAccentText,
-                        shape = RoundedCornerShape(16.dp),
-                    )
+    AiSayaTheme(themeMode = settings.themeMode) {
+        val appPalette = LocalAppPalette.current
+        EdgeToEdgeDrawerHost(
+            isOpen = isDrawerOpen,
+            allowPreload = allowDeferredStartup,
+            activeMenuId = activeDrawerMenuId,
+            usedTokens = todayUsedTokens,
+            roleplayUsedTokens = todayRoleplayUsedTokens,
+            dailyTokenLimit = settings.dailyTokenLimit,
+            roleplayDailyTokenLimit = settings.roleplayDailyTokenLimit,
+            modelQuotaStatus = modelQuotaStatus,
+            onQuotaCountdownElapsed = { viewModel.refreshQuotaIfExpired() },
+            themeMode = settings.themeMode,
+            customThemeRevision = customThemeRevision,
+            onCloseDrawer = { isDrawerOpen = false },
+            onSelectDestination = { destination ->
+                isDrawerOpen = false
+                when (destination) {
+                    DrawerDestination.HOME -> navigateToTab(Routes.HOME)
+                    DrawerDestination.CHAT -> navigateToTab(Routes.CHAT)
+                    DrawerDestination.PERSONALITY -> navigateToTab(Routes.PERSONALITY)
+                    DrawerDestination.ROLEPLAY -> navigateToTab(Routes.ROLEPLAY)
+                    DrawerDestination.STATS -> navigateToTab(Routes.STATS)
+                    DrawerDestination.ROLEPLAY_STATS -> navigateToTab(Routes.ROLEPLAY_STATS)
+                    DrawerDestination.SECURITY -> navigateToTab(Routes.SECURITY)
+                    DrawerDestination.THEME -> navigateToTab(Routes.THEME)
+                    DrawerDestination.THEME_BUILD -> navigateToTab(Routes.THEME_BUILD)
+                    DrawerDestination.HERMES -> openHermesSheet(true)
+                    DrawerDestination.DASHBOARD -> openDashboard(settings.serverUrl)
+                    DrawerDestination.OPENCODE -> openOpenCodeWeb()
+                    DrawerDestination.SETTINGS -> navigateToTab(Routes.SETTINGS)
                 }
             },
-        ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MagentaBg)
-                    .padding(innerPadding)
-                    .consumeWindowInsets(innerPadding),
-            ) {
-                if (keepSplashMounted) {
-                    StartupLoadingWebScreen(
-                        isMenuReady = isMenuReady,
-                        onFinished = { showIntroSplash = false },
-                    )
-                }
-
-                AnimatedVisibility(
-                    visible = !showIntroSplash,
-                    enter = fadeIn(animationSpec = AppMotion.fadeInSpec(context)),
-                    exit = ExitTransition.None,
-                    modifier = Modifier.fillMaxSize(),
+            onDrawerBusyChanged = { busy ->
+                securityWebController.setDrawerBusy(busy)
+                themeWebController.setDrawerBusy(busy)
+                statsWebController.setDrawerBusy(busy)
+                roleplayStatsWebController.setDrawerBusy(busy)
+                githubWebController.setDrawerBusy(busy)
+                homeWebController.setDrawerBusy(busy)
+            },
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Scaffold(
+                containerColor = appPalette.dominantBg,
+                contentWindowInsets = WindowInsets(0, 0, 0, 0),
+                snackbarHost = {
+                    SnackbarHost(hostState = snackbarHostState) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            containerColor = appPalette.secondaryGlassStrong,
+                            contentColor = appPalette.textPrimary,
+                            actionColor = appPalette.accentText,
+                            shape = RoundedCornerShape(16.dp),
+                        )
+                    }
+                },
+            ) { innerPadding ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(appPalette.dominantBg)
+                        .padding(innerPadding)
+                        .consumeWindowInsets(innerPadding),
                 ) {
+                    if (keepSplashMounted) {
+                        SplashKafkaAutoScreen(
+                            onFinished = { showIntroSplash = false },
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = !showIntroSplash,
+                        enter = fadeIn(animationSpec = AppMotion.fadeInSpec(context)),
+                        exit = ExitTransition.None,
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
                     NavHost(
                         navController = navController,
                         startDestination = Routes.HOME,
@@ -717,9 +724,37 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
                         ThemeScreen(
                             controller = themeWebController,
                             themeMode = settings.themeMode,
+                            customThemeRevision = customThemeRevision,
                             onMenuClick = openDrawer,
                             onBackClick = { navController.popBackStack() },
-                            onThemeSelected = { mode -> viewModel.setThemeModeById(mode) },
+                            onThemeSelected = { mode ->
+                                if (CustomThemeStore.isCustomModeId(mode)) {
+                                    val slug = CustomThemeStore.extractCustomSlug(mode)
+                                    if (slug != null && CustomThemeStore.setActiveSlug(context, slug)) {
+                                        customThemeRevision++
+                                        refreshAllWebControllersTheme(settings.themeMode.id, true)
+                                    }
+                                } else {
+                                    CustomThemeStore.clearActiveCustomTheme(context)
+                                    customThemeRevision++
+                                    viewModel.setThemeModeById(mode)
+                                }
+                            },
+                        )
+                    }
+
+                    composable(Routes.THEME_BUILD) {
+                        ThemeBuildScreen(
+                            themeMode = settings.themeMode,
+                            onMenuClick = openDrawer,
+                            onBackClick = { navController.popBackStack() },
+                            onCustomThemeChanged = {
+                                customThemeRevision++
+                                refreshAllWebControllersTheme(settings.themeMode.id, true)
+                            },
+                            serverUrl = settings.serverUrl,
+                            apiKey = settings.apiKey,
+                            modelName = settings.modelName,
                         )
                     }
 
@@ -965,5 +1000,6 @@ fun AiSayaApp(viewModel: AiSayaViewModel = viewModel()) {
             },
             onDismiss = { showFolderSelectorSheet = false },
         )
+    }
     }
 }
