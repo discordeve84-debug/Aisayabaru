@@ -60,8 +60,7 @@ jobs:
 
       - name: Simpan APK terbaru
         env:
-          GH_ACTOR: ${{ github.actor }}
-          GH_ACTOR_ID: ${{ github.actor_id }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -e
 
@@ -72,34 +71,11 @@ jobs:
             exit 1
           fi
 
-          APK_BYTES=$(stat -c%s "$APK")
-          echo "Ukuran APK: $APK_BYTES bytes ($(numfmt --to=iec-i --suffix=B "$APK_BYTES"))"
-          if [ "$APK_BYTES" -ge 104857600 ]; then
-            echo "Ukuran APK melebihi batas 100 MiB GitHub!"
-            exit 1
-          fi
-
-          # Simpan APK hasil build sementara
           cp "$APK" /tmp/ai-saya.apk
 
-          # Ambil kondisi GitHub terbaru
-          git fetch origin main
-          git reset --hard origin/main
-
-          # Timpa APK lama dengan APK baru
-          mkdir -p unduh
-          cp /tmp/ai-saya.apk unduh/ai-saya.apk
-
-          # Identitas GitHub
-          git config user.name "$GH_ACTOR"
-          git config user.email "${GH_ACTOR_ID}+${GH_ACTOR}@users.noreply.github.com"
-
-          git add -f unduh/ai-saya.apk
-
-          if git diff --cached --quiet; then
-            echo "APK tidak berubah."
-            exit 0
+          if ! gh release view apk-terbaru >/dev/null 2>&1; then
+            gh release create apk-terbaru --target "$GITHUB_SHA" \
+              --title "APK terbaru" --notes "Build otomatis"
           fi
 
-          git commit -m "Perbarui APK"
-          git push origin HEAD:main
+          gh release upload apk-terbaru /tmp/ai-saya.apk --clobber

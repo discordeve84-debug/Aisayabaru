@@ -494,7 +494,7 @@ fun ThemeBuildScreen(
                                 if (CustomThemeStore.setActiveSlug(context, pack.slug)) {
                                     activeSlug = pack.slug
                                     feedbackIsError = false
-                                    feedbackMessage = "Tema kustom \"${pack.name}\" sedang dipakai."
+                                    feedbackMessage = "Tema \"${pack.name}\" sedang dipakai."
                                     onCustomThemeChanged()
                                 }
                             },

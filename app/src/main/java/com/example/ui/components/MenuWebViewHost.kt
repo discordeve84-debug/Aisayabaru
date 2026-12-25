@@ -632,9 +632,9 @@ class MenuWebViewController {
                     val packName = slug?.let { CustomThemeStore.getPackName(appContext, it) }
                     val ok = slug != null && packName != null && CustomThemeStore.setActiveSlug(appContext, slug)
                     val message = if (ok) {
-                        "Tema kustom $packName disimpan"
+                        "Tema $packName disimpan"
                     } else {
-                        "Paket tema kustom tidak ditemukan"
+                        "Paket tema tidak ditemukan"
                     }
                     mainHandler.post {
                         Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show()

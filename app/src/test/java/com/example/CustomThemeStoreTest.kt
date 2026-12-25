@@ -293,4 +293,33 @@ class CustomThemeStoreTest {
         assertTrue(json.contains("\"genre\":\"Gothic\""))
         assertFalse(json.contains("\"Kustom\""))
     }
+
+    @Test
+    fun `theme build preview uses real html assets and no leftover kustom user copy`() {
+        fun locate(rel: String): File {
+            return File(rel).takeIf { it.isFile }
+                ?: File("app/$rel").takeIf { it.isFile }
+                ?: error("File not found: $rel")
+        }
+
+        val dialogs = locate("src/main/java/com/example/ui/screens/ThemeBuildDialogs.kt").readText(Charsets.UTF_8)
+        assertTrue(dialogs.contains("file:///android_asset/menu/home.html?theme=normal"))
+        assertTrue(dialogs.contains("file:///android_asset/menu/navigation_drawer.html?theme=normal&embed=1"))
+        assertTrue(dialogs.contains("tryInterceptAsPreview"))
+
+        val host = locate("src/main/java/com/example/ui/components/MenuWebViewHost.kt").readText(Charsets.UTF_8)
+        assertFalse(host.contains("Tema kustom"))
+        assertFalse(host.contains("tema kustom"))
+
+        val drawer = locate("src/main/java/com/example/ui/components/NavigationDrawerSheet.kt").readText(Charsets.UTF_8)
+        assertTrue(drawer.contains("CustomThemeStore.isCustomModeId(rawMode)"))
+        assertFalse(drawer.contains("Tema kustom"))
+        assertFalse(drawer.contains("tema kustom"))
+
+        val screen = locate("src/main/java/com/example/ui/screens/ThemeBuildScreen.kt").readText(Charsets.UTF_8)
+        assertFalse(screen.contains("Tema kustom"))
+
+        val strings = locate("src/main/res/values/strings.xml").readText(Charsets.UTF_8)
+        assertFalse(strings.contains("Kustom"))
+    }
 }

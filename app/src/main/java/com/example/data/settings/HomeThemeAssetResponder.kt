@@ -61,6 +61,39 @@ object HomeThemeAssetResponder {
         return path.startsWith(PATH_PREFIX)
     }
 
+    fun tryInterceptAsPreview(context: Context, request: WebResourceRequest?): WebResourceResponse? {
+        val url = request?.url ?: return null
+        if (!isHomeThemeAssetUrl(url)) return null
+        val headers = mutableMapOf(
+            "Access-Control-Allow-Origin" to "*",
+            "Access-Control-Allow-Methods" to "GET, HEAD, OPTIONS",
+            "Cache-Control" to "no-store, no-cache, must-revalidate",
+        )
+        if (request.method.equals("OPTIONS", ignoreCase = true)) {
+            return WebResourceResponse(
+                "text/plain",
+                "UTF-8",
+                204,
+                "No Content",
+                headers,
+                ByteArrayInputStream(ByteArray(0)),
+            )
+        }
+        val segments = url.pathSegments
+        if (segments.size < 3 || segments[0] != "home-theme") return null
+        val slotKey = segments[2]
+        val file = CustomThemeStore.resolveStagedSlotFile(context, slotKey) ?: return null
+        val mime = CustomThemeStore.detectMimeType(file)
+        headers["Content-Length"] = file.length().toString()
+        val isHead = request.method.equals("HEAD", ignoreCase = true)
+        val bodyStream = if (isHead) {
+            ByteArrayInputStream(ByteArray(0))
+        } else {
+            runCatching { file.inputStream() }.getOrNull() ?: return null
+        }
+        return WebResourceResponse(mime, null, 200, "OK", headers, bodyStream)
+    }
+
     fun tryIntercept(context: Context, request: WebResourceRequest?): WebResourceResponse? {
         val url = request?.url ?: return null
         if (!isHomeThemeAssetUrl(url)) return null

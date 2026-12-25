@@ -57,7 +57,7 @@
     <string name="theme_build_preview_cancel">Ganti / Batal</string>
     <string name="theme_build_preview_save">Simpan Tema</string>
     <string name="theme_build_save_title">Simpan ke Menu Theme</string>
-    <string name="theme_build_save_subtitle">Genre ditentukan otomatis dari card model sheet dan tidak memakai label Kustom.</string>
+    <string name="theme_build_save_subtitle">Unggah card model sheet dan beri nama theme. Genre ditentukan otomatis dari kartu.</string>
     <string name="theme_build_card_sheet_label">Card Model Sheet</string>
     <string name="theme_build_pick_card_sheet">Pilih Card Model Sheet</string>
     <string name="theme_build_pick_card_hint">Dipakai untuk kartu Menu Theme &amp; deteksi genre otomatis (3:2)</string>

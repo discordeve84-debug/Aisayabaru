@@ -89,10 +89,10 @@ import com.example.data.settings.ThemeGenreClassifier.DetectionResult
 import com.example.ui.theme.GlassTokens
 import com.example.ui.theme.LocalAppPalette
 
-private enum class PreviewTab(val jsId: String, val label: String, val testTag: String) {
-    HOME("home", "Home", "preview_tab_home"),
-    DRAWER("drawer", "Drawer", "preview_tab_drawer"),
-    ALL_MENUS("all", "Semua Menu", "preview_tab_all"),
+private enum class PreviewTab(val label: String, val testTag: String) {
+    HOME("Home", "preview_tab_home"),
+    DRAWER("Drawer", "preview_tab_drawer"),
+    ALL_MENUS("Semua Menu", "preview_tab_all"),
 }
 
 @SuppressLint("SetJavaScriptEnabled")
@@ -105,14 +105,38 @@ fun ThemePreviewHtmlDialog(
     val context = LocalContext.current
     val palette = LocalAppPalette.current
     var selectedTab by remember { mutableStateOf(PreviewTab.HOME) }
+    var lastLoadedTab by remember { mutableStateOf<PreviewTab?>(null) }
+    var lastLoadedStamp by remember { mutableStateOf<Long?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
-    val previewHtml = remember(staged.versionStamp) {
-        buildLivePreviewHtml(staged.versionStamp)
+    val versionStamp = staged.versionStamp
+    val loadTabContent: (WebView, PreviewTab) -> Unit = { wv, tab ->
+        if (lastLoadedTab != tab || lastLoadedStamp != versionStamp) {
+            lastLoadedTab = tab
+            lastLoadedStamp = versionStamp
+            when (tab) {
+                PreviewTab.HOME -> {
+                    wv.loadUrl("file:///android_asset/menu/home.html?theme=normal")
+                }
+                PreviewTab.DRAWER -> {
+                    wv.loadUrl("file:///android_asset/menu/navigation_drawer.html?theme=normal&embed=1")
+                }
+                PreviewTab.ALL_MENUS -> {
+                    wv.loadDataWithBaseURL(
+                        "https://${HomeThemeAssetResponder.HOST}/",
+                        buildAllMenuPreviewHtml(versionStamp),
+                        "text/html",
+                        "UTF-8",
+                        null,
+                    )
+                }
+            }
+        }
     }
 
-    LaunchedEffect(selectedTab, webViewRef) {
-        webViewRef?.evaluateJavascript("window.showTab && window.showTab('${selectedTab.jsId}');", null)
+    LaunchedEffect(selectedTab, webViewRef, versionStamp) {
+        val wv = webViewRef ?: return@LaunchedEffect
+        loadTabContent(wv, selectedTab)
     }
 
     DisposableEffect(Unit) {
@@ -225,40 +249,59 @@ fun ThemePreviewHtmlDialog(
                 }
             }
 
-            // Live HTML preview WebView
+            // Live HTML preview WebView (sandboxed — no Android JS bridge attached)
             AndroidView(
                 factory = { ctx ->
                     WebView(ctx).apply {
                         setBackgroundColor(android.graphics.Color.TRANSPARENT)
                         settings.javaScriptEnabled = true
                         settings.domStorageEnabled = false
-                        settings.allowFileAccess = false
+                        settings.allowFileAccess = true
                         settings.allowContentAccess = false
+                        @Suppress("DEPRECATION")
+                        settings.allowUniversalAccessFromFileURLs = false
+                        @Suppress("DEPRECATION")
+                        settings.allowFileAccessFromFileURLs = false
+                        settings.useWideViewPort = true
+                        settings.loadWithOverviewMode = false
+                        settings.textZoom = 100
                         settings.cacheMode = WebSettings.LOAD_NO_CACHE
+                        isVerticalScrollBarEnabled = false
+                        isHorizontalScrollBarEnabled = false
                         webViewClient = object : WebViewClient() {
                             override fun shouldInterceptRequest(
                                 view: WebView?,
                                 request: WebResourceRequest?,
                             ): WebResourceResponse? {
-                                return HomeThemeAssetResponder.tryIntercept(context, request)
+                                return HomeThemeAssetResponder.tryInterceptAsPreview(context, request)
+                            }
+
+                            override fun shouldOverrideUrlLoading(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                            ): Boolean {
+                                val reqUri = request?.url
+                                if (HomeThemeAssetResponder.isHomeThemeAssetUrl(reqUri)) return false
+                                val raw = reqUri?.toString().orEmpty()
+                                if (raw.startsWith("file:///android_asset/menu/")) return false
+                                return true
                             }
 
                             override fun onPageFinished(view: WebView?, url: String?) {
                                 super.onPageFinished(view, url)
-                                view?.evaluateJavascript(
-                                    "window.showTab && window.showTab('${selectedTab.jsId}');",
-                                    null,
-                                )
+                                val currentUrl = url.orEmpty()
+                                val injectJs = when {
+                                    currentUrl.contains("home.html") -> buildHomePreviewInjectJs(versionStamp)
+                                    currentUrl.contains("navigation_drawer.html") -> buildDrawerPreviewInjectJs(versionStamp)
+                                    else -> null
+                                }
+                                if (injectJs != null) {
+                                    view?.evaluateJavascript(injectJs, null)
+                                }
                             }
                         }
-                        loadDataWithBaseURL(
-                            "https://${HomeThemeAssetResponder.HOST}/",
-                            previewHtml,
-                            "text/html",
-                            "UTF-8",
-                            null,
-                        )
                         webViewRef = this
+                        loadTabContent(this, selectedTab)
                     }
                 },
                 modifier = Modifier
@@ -405,6 +448,8 @@ fun SaveThemeSheet(
             modifier = Modifier
                 .fillMaxSize()
                 .background(Color.Black.copy(alpha = 0.65f))
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .imePadding()
                 .padding(16.dp),
             contentAlignment = Alignment.Center,
@@ -818,13 +863,43 @@ fun SaveThemeSheet(
     }
 }
 
-private fun buildLivePreviewHtml(versionStamp: Long): String {
+private fun buildHomePreviewInjectJs(versionStamp: Long): String {
     val bgHome = HomeThemeAssetResponder.previewSlotUrlFor(HomeThemeAssetResponder.SLOT_BG_HOME, versionStamp)
-    val drawerBg = HomeThemeAssetResponder.previewSlotUrlFor(HomeThemeAssetResponder.SLOT_DRAWER, versionStamp)
     val hero1 = HomeThemeAssetResponder.previewSlotUrlFor(HomeThemeAssetResponder.SLOT_HERO_1, versionStamp)
     val hero2 = HomeThemeAssetResponder.previewSlotUrlFor(HomeThemeAssetResponder.SLOT_HERO_2, versionStamp)
     val card1 = HomeThemeAssetResponder.previewSlotUrlFor(HomeThemeAssetResponder.SLOT_CARD_1, versionStamp)
     val card2 = HomeThemeAssetResponder.previewSlotUrlFor(HomeThemeAssetResponder.SLOT_CARD_2, versionStamp)
+    return """
+        (function(){
+          try{
+            var r=document.documentElement.style;
+            r.setProperty('--img-bg-home','url("$bgHome")');
+            r.setProperty('--img-home-hero-1','url("$hero1")');
+            r.setProperty('--img-home-hero-2','url("$hero2")');
+            r.setProperty('--img-home-card-1','url("$card1")');
+            r.setProperty('--img-home-card-2','url("$card2")');
+            if(document.documentElement.setAttribute){
+              document.documentElement.setAttribute('data-theme','normal');
+            }
+          }catch(e){}
+        })();
+    """.trimIndent()
+}
+
+private fun buildDrawerPreviewInjectJs(versionStamp: Long): String {
+    val drawerBg = HomeThemeAssetResponder.previewSlotUrlFor(HomeThemeAssetResponder.SLOT_DRAWER, versionStamp)
+    return """
+        (function(){
+          try{
+            document.documentElement.classList.add('emb');
+            document.documentElement.style.setProperty('--img-drawer','url("$drawerBg")');
+          }catch(e){}
+        })();
+    """.trimIndent()
+}
+
+private fun buildAllMenuPreviewHtml(versionStamp: Long): String {
+    val bgHome = HomeThemeAssetResponder.previewSlotUrlFor(HomeThemeAssetResponder.SLOT_BG_HOME, versionStamp)
     return """
 <!doctype html>
 <html lang="id">
@@ -833,92 +908,38 @@ private fun buildLivePreviewHtml(versionStamp: Long): String {
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <style>
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;font-family:system-ui,-apple-system,sans-serif;color:#fff5f9;background:#120c18;overflow:hidden}
-.pane{position:fixed;inset:0;display:none;flex-direction:column;background-size:cover;background-position:center top;background-repeat:no-repeat;overflow-y:auto}
-.pane.on{display:flex}
-.scrim{min-height:100%;padding:16px 14px 28px;background:linear-gradient(180deg,rgba(14,10,18,.34),rgba(14,10,18,.62) 48%,rgba(14,10,18,.84))}
-.top{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:999px;background:rgba(28,18,32,.62);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(12px);margin-bottom:14px}
+html,body{height:100%;font-family:system-ui,-apple-system,sans-serif;color:#fff5f9;background:#120c18;overflow-y:auto}
+.pane{min-height:100%;background-size:cover;background-position:center top;background-repeat:no-repeat;background-image:url('$bgHome')}
+.scrim{min-height:100%;padding:16px 14px 28px;background:linear-gradient(180deg,rgba(14,10,18,.38),rgba(14,10,18,.68) 48%,rgba(14,10,18,.88))}
+.top{display:flex;align-items:center;gap:10px;padding:10px 14px;border-radius:999px;background:rgba(28,18,32,.64);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(12px);margin-bottom:14px}
 .dot{width:34px;height:34px;border-radius:50%;background:linear-gradient(180deg,#ff5fc4,#9e154e);border:1.5px solid rgba(255,255,255,.5);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:15px}
 .top b{font-size:16px;letter-spacing:.3px}
 .pill{margin-left:auto;font-size:11px;font-weight:700;padding:4px 10px;border-radius:999px;background:rgba(214,36,110,.3);border:1px solid rgba(255,95,196,.55);color:#ffd2ec}
-.label{font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;color:#f798c8;margin:10px 2px 6px}
-.slides{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:4px}
-.hero{flex:0 0 88%;scroll-snap-align:start;aspect-ratio:16/9;border-radius:16px;background-size:cover;background-position:center;border:1px solid rgba(255,255,255,.28);position:relative;overflow:hidden;box-shadow:0 10px 24px rgba(0,0,0,.4)}
-.hero span,.side span{position:absolute;left:8px;bottom:8px;font-size:11px;font-weight:700;padding:3px 9px;border-radius:999px;background:rgba(0,0,0,.62);border:1px solid rgba(255,255,255,.25)}
-.glass{border-radius:16px;background:rgba(28,18,32,.60);border:1px solid rgba(255,255,255,.20);backdrop-filter:blur(12px);padding:12px;margin-top:10px}
-.split{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-.side{aspect-ratio:9/16;border-radius:16px;background-size:cover;background-position:center top;border:1px solid rgba(255,255,255,.28);position:relative;overflow:hidden;box-shadow:0 10px 24px rgba(0,0,0,.4)}
-.drawer-wrap{display:flex;flex-direction:column;gap:8px;margin-top:10px;max-width:300px}
-.d-item{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:rgba(20,14,26,.58);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(12px);font-size:14px;font-weight:600}
-.d-item.act{background:linear-gradient(90deg,rgba(214,36,110,.65),rgba(158,21,78,.55));border-color:#ff8cc8}
-.d-badge{width:8px;height:8px;border-radius:50%;background:#ff8cc8}
-.menu-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
-.m-card{padding:16px 12px;border-radius:16px;background:rgba(28,18,32,.60);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(12px)}
+.glass{border-radius:16px;background:rgba(28,18,32,.62);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(12px);padding:14px;margin-top:10px}
+.menu-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.m-card{padding:16px 12px;border-radius:16px;background:rgba(28,18,32,.62);border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(12px)}
 .m-card b{display:block;font-size:14px;margin-bottom:4px}
 .m-card small{font-size:11.5px;color:#dcc8d6}
 </style>
 </head>
 <body>
-  <section id="tab-home" class="pane on" style="background-image:url('$bgHome')">
-    <div class="scrim">
-      <div class="top"><span class="dot">&#9829;</span><b>Home Preview</b><span class="pill">Pratinjau</span></div>
-      <div class="label">Kartu Atas Hitung Mundur (1 &amp; 2)</div>
-      <div class="slides">
-        <div class="hero" style="background-image:url('$hero1')"><span>Slide Atas 1</span></div>
-        <div class="hero" style="background-image:url('$hero2')"><span>Slide Atas 2</span></div>
-      </div>
-      <div class="glass">
-        <b style="font-size:14px">Hitung Mundur</b>
-        <div style="font-size:12px;color:#e6d4e0;margin-top:3px">Contoh keterbacaan teks di atas background baru.</div>
-      </div>
-      <div class="label">Kartu Samping &amp; Horoskop (1 &amp; 2)</div>
-      <div class="split">
-        <div class="side" style="background-image:url('$card1')"><span>Samping 1</span></div>
-        <div class="side" style="background-image:url('$card2')"><span>Samping 2</span></div>
-      </div>
-    </div>
-  </section>
-
-  <section id="tab-drawer" class="pane" style="background-image:url('$drawerBg')">
-    <div class="scrim">
-      <div class="top"><span class="dot">&#9829;</span><b>Navigation Drawer</b><span class="pill">Pratinjau</span></div>
-      <div class="label">Simulasi Daftar Menu Drawer</div>
-      <div class="drawer-wrap">
-        <div class="d-item act"><span class="d-badge"></span>Home</div>
-        <div class="d-item"><span class="d-badge"></span>Chat</div>
-        <div class="d-item"><span class="d-badge"></span>Roleplay</div>
-        <div class="d-item"><span class="d-badge"></span>Theme</div>
-        <div class="d-item"><span class="d-badge"></span>Theme Build</div>
-        <div class="d-item"><span class="d-badge"></span>Pengaturan</div>
-      </div>
-    </div>
-  </section>
-
-  <section id="tab-all" class="pane" style="background-image:url('$bgHome')">
+  <section class="pane">
     <div class="scrim">
       <div class="top"><span class="dot">&#9829;</span><b>Semua Menu</b><span class="pill">Pratinjau</span></div>
       <div class="glass">
         <b style="font-size:15px">Background Global Semua Menu</b>
-        <div style="font-size:12.5px;color:#e6d4e0;margin-top:4px">Gambar ini dipakai sebagai latar di Chat, Pengaturan, Roleplay, Statistik, Keamanan, Kepribadian, Debug, dan Theme Build.</div>
+        <div style="font-size:12.5px;color:#e6d4e0;margin-top:4px">Gambar ini dipakai sebagai latar di Chat, Pengaturan, Roleplay, Statistik, Keamanan, Kepribadian, GitHub, Debug, dan Theme Build.</div>
       </div>
       <div class="menu-grid">
         <div class="m-card"><b>Chat</b><small>Latar kaca transparan</small></div>
         <div class="m-card"><b>Roleplay</b><small>Kartu cerita &amp; profil</small></div>
         <div class="m-card"><b>Pengaturan</b><small>Endpoint &amp; model</small></div>
         <div class="m-card"><b>Statistik</b><small>Pemakaian token</small></div>
+        <div class="m-card"><b>Keamanan</b><small>Pemindai perangkat</small></div>
+        <div class="m-card"><b>GitHub</b><small>Status &amp; pembaruan</small></div>
       </div>
     </div>
   </section>
-<script>
-window.showTab=function(id){
-  var map={home:'tab-home',drawer:'tab-drawer',all:'tab-all'};
-  var target=map[id]||'tab-home';
-  ['tab-home','tab-drawer','tab-all'].forEach(function(k){
-    var el=document.getElementById(k);
-    if(el)el.classList.toggle('on',k===target);
-  });
-};
-</script>
 </body>
 </html>
     """.trimIndent()

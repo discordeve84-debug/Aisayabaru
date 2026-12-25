@@ -438,35 +438,57 @@ class DrawerWebViewController {
             },
             onGetThemeCallback = { ThemeStorage.getTheme(appContext) },
             onSetThemeAndExitCallback = { rawMode ->
-                val result = synchronized(com.example.data.settings.LoadingStorage.writeLock) {
-                    val requestedValid = ThemeStorage.isKnownModeId(rawMode)
-                    val candidateMode = AppThemeMode.fromId(rawMode)
-                    val assetsOk = requestedValid && ThemeStorage.hasValidThemeAssets(appContext, candidateMode)
-                    val targetMode = if (assetsOk) candidateMode else AppThemeMode.NORMAL
-                    val (savedId, committed) = ThemeStorage.setThemeCommitStrict(appContext, targetMode.id)
-                    if (!assetsOk) {
-                        Triple(savedId, false, "File tema tidak ditemukan, memakai tema Normal")
-                    } else if (!committed) {
-                        ThemeStorage.setThemeCommitStrict(appContext, ThemeStorage.MODE_NORMAL)
-                        Triple(ThemeStorage.MODE_NORMAL, false, "Gagal menyimpan tema, memakai tema Normal")
+                if (CustomThemeStore.isCustomModeId(rawMode)) {
+                    val slug = CustomThemeStore.extractCustomSlug(rawMode)
+                    val packName = slug?.let { CustomThemeStore.getPackName(appContext, it) }
+                    val ok = slug != null && packName != null && CustomThemeStore.setActiveSlug(appContext, slug)
+                    val message = if (ok) {
+                        "Tema $packName disimpan"
                     } else {
-                        CustomThemeStore.clearActiveCustomTheme(appContext)
-                        Triple(savedId, true, "Tema ${candidateMode.label} disimpan")
+                        "Paket tema tidak ditemukan"
                     }
-                }
-                val (cleanMode, ok, message) = result
-                mainHandler.post {
-                    android.widget.Toast.makeText(appContext, message, android.widget.Toast.LENGTH_SHORT).show()
-                    lastSyncedThemeId = cleanMode
-                    onThemeSelectedAction(cleanMode)
-                    if (ok) {
-                        com.example.data.settings.AppExitHelper.closeAppCleanly(
-                            context = appContext,
-                            activity = hostActivity ?: context.findActivity(),
-                        )
+                    mainHandler.post {
+                        android.widget.Toast.makeText(appContext, message, android.widget.Toast.LENGTH_SHORT).show()
+                        if (ok) {
+                            onThemeSelectedAction(rawMode)
+                            com.example.data.settings.AppExitHelper.closeAppCleanly(
+                                context = appContext,
+                                activity = hostActivity ?: context.findActivity(),
+                            )
+                        }
                     }
+                    ok
+                } else {
+                    val result = synchronized(com.example.data.settings.LoadingStorage.writeLock) {
+                        val requestedValid = ThemeStorage.isKnownModeId(rawMode)
+                        val candidateMode = AppThemeMode.fromId(rawMode)
+                        val assetsOk = requestedValid && ThemeStorage.hasValidThemeAssets(appContext, candidateMode)
+                        val targetMode = if (assetsOk) candidateMode else AppThemeMode.NORMAL
+                        val (savedId, committed) = ThemeStorage.setThemeCommitStrict(appContext, targetMode.id)
+                        if (!assetsOk) {
+                            Triple(savedId, false, "File tema tidak ditemukan, memakai tema Normal")
+                        } else if (!committed) {
+                            ThemeStorage.setThemeCommitStrict(appContext, ThemeStorage.MODE_NORMAL)
+                            Triple(ThemeStorage.MODE_NORMAL, false, "Gagal menyimpan tema, memakai tema Normal")
+                        } else {
+                            CustomThemeStore.clearActiveCustomTheme(appContext)
+                            Triple(savedId, true, "Tema ${candidateMode.label} disimpan")
+                        }
+                    }
+                    val (cleanMode, ok, message) = result
+                    mainHandler.post {
+                        android.widget.Toast.makeText(appContext, message, android.widget.Toast.LENGTH_SHORT).show()
+                        lastSyncedThemeId = cleanMode
+                        onThemeSelectedAction(cleanMode)
+                        if (ok) {
+                            com.example.data.settings.AppExitHelper.closeAppCleanly(
+                                context = appContext,
+                                activity = hostActivity ?: context.findActivity(),
+                            )
+                        }
+                    }
+                    ok
                 }
-                ok
             },
             onQuotaCountdownElapsedCallback = { onQuotaCountdownElapsedAction() },
         )
